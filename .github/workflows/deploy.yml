@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
         env:
           # Settings → Secrets and variables → Actions → Variables (public values only)
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://pehbhgfgqscpthyquide.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
       # SPA fallback for deep links
