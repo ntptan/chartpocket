@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: #3b82f6;
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+}
+
+:root {
+  --bg: #f7f8fa;
+  --panel: #ffffff;
+  --panel2: #eef0f4;
+  --line: #e2e5ea;
+  --fg: #111827;
+  --muted: #6b7280;
+  --up: #16a34a;
+  --down: #dc2626;
+}
+.dark {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel2: #1f232c;
+  --line: #2a2f3a;
+  --fg: #e5e7eb;
+  --muted: #8b93a3;
+  --up: #22c55e;
+  --down: #ef4444;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+input,
+select,
+textarea {
+  font-size: 16px; /* prevents iOS zoom on focus */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.app {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+}
+.chart-host {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility tap {
+  min-height: 44px;
+  min-width: 44px;
+}
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* landscape on phones: chart fills the screen */
+@media (orientation: landscape) and (max-height: 500px) {
+  .hide-landscape {
+    display: none !important;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.sheet-anim {
+  animation: sheet-up 0.22s ease-out;
+}
+
+@utility field {
+  @apply w-full rounded-lg border border-line bg-panel2 px-3 py-2.5 text-fg outline-none focus:border-accent;
+}
+@utility btn {
+  @apply tap inline-flex items-center justify-center gap-2 rounded-lg px-4 font-medium active:opacity-70 disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-white;
+}
+@utility btn-ghost {
+  @apply btn bg-panel2 text-fg;
+}
+@utility btn-danger {
+  @apply btn bg-down/15 text-down;
+}
+@utility chip {
+  @apply inline-flex min-h-9 items-center rounded-full border border-line px-3 text-sm;
+}
+@utility chip-on {
+  @apply border-accent bg-accent/15 text-accent;
+}
+@utility label {
+  @apply mb-1 block text-xs font-medium text-muted;
+}

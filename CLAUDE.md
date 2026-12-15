@@ -19,13 +19,21 @@
 - ทุกตาราง Supabase เปิด RLS `user_id = auth.uid()`, เปลี่ยน schema ผ่านไฟล์ migration ใหม่เท่านั้น
 - Alpaca key ผู้ใช้กรอกใน Settings เก็บ localStorage เท่านั้น ห้ามอยู่ใน repo หรือ bundle
 
+## หมายเหตุการ implement
+- indicators อยู่ใน `src/lib/indicators/index.ts` ไฟล์เดียว (ไม่แยกไฟล์ตาม spec หัวข้อ 6)
+- logic ที่ใช้ทั้งแอปและ Edge Function: `src/lib/{alerts,portfolio,indicators}` + `src/lib/data/marketClock.ts` → `npm run sync-shared` คัดลอกไป `supabase/functions/_shared` (อย่าแก้ไฟล์ใน _shared ตรงๆ)
+- Zustand v5: selector ห้ามคืน array/object ใหม่ทุกครั้ง (เช่น `.filter()` ใน selector) → loop ไม่รู้จบ ให้เลือก state ดิบแล้วใช้ `useMemo`
+- Tailwind v4: class ที่ใช้กับ `@apply` ต้องประกาศด้วย `@utility`
+- ทดสอบ UI: Playwright ที่ 390×844 โดย mock Binance REST + WebSocket (เครื่อง cloud ต่อ Binance/Alpaca ตรงไม่ได้)
+- Supabase migration ใหม่ต้องเป็นไฟล์ใหม่ใน `supabase/migrations/` และรันซ้ำได้
+
 ## Phase
-- [ ] Phase 1 — Chart พื้นฐาน
-- [ ] Phase 2 — Indicators
-- [ ] Phase 3 — Watchlist + Search + Persist
-- [ ] Phase 3.5 — หุ้น US (Alpaca)
-- [ ] Phase 4 — Drawing Tools + In-app Alerts (price / hline)
-- [ ] Phase 4.5 — Portfolio (บันทึกซื้อขาย รอบแรก) + alert จากทุนเฉลี่ย
-- [ ] Phase 5 — PWA + Supabase Sync + Deploy
-- [ ] Phase 6 — Background Push Alerts
-- [ ] Phase 6.5 — Portfolio + Alerts รอบถัดไป (split, ปันผล, เงินบาท, CSV, alert indicator/trailing)
+- [x] Phase 1 — Chart พื้นฐาน
+- [x] Phase 2 — Indicators
+- [x] Phase 3 — Watchlist + Search + Persist
+- [x] Phase 3.5 — หุ้น US (Alpaca)
+- [x] Phase 4 — Drawing Tools + In-app Alerts (price / hline)
+- [x] Phase 4.5 — Portfolio (บันทึกซื้อขาย รอบแรก) + alert จากทุนเฉลี่ย
+- [x] Phase 5 — PWA + Supabase Sync + Deploy
+- [x] Phase 6 — Background Push Alerts
+- [x] Phase 6.5 — Portfolio + Alerts รอบถัดไป (split, ปันผล, เงินบาท, CSV, alert indicator/trailing)

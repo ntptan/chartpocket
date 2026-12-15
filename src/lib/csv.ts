@@ -1,0 +1,170 @@
+// Minimal RFC-4180 CSV parser / writer + trade import mapping.
+import type { Trade, TradeType } from '../types';
+
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let q = false;
+  const s = text.replace(/^﻿/, '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (q) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else q = false;
+      } else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === ',' || ch === ';' || ch === '\t') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && s[i + 1] === '\n') i++;
+      row.push(cell);
+      if (row.some((c) => c.trim() !== '')) rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim() !== '')) rows.push(row);
+  return rows;
+}
+
+const esc = (v: unknown) => {
+  const s = v == null ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export const TRADE_FIELDS = ['symbol', 'type', 'date', 'time', 'qty', 'price', 'fee', 'tax', 'fxRate', 'account', 'note', 'tags'] as const;
+export type TradeField = (typeof TRADE_FIELDS)[number];
+
+export function tradesToCsv(trades: Trade[]): string {
+  const head = TRADE_FIELDS.join(',');
+  const lines = trades
+    .filter((t) => !t.deletedAt)
+    .map((t) =>
+      [t.symbol, t.type, t.date, t.time ?? '', t.qty, t.price, t.fee, t.tax ?? '', t.fxRate ?? '', t.account ?? '', t.note ?? '', (t.tags ?? []).join('|')]
+        .map(esc)
+        .join(','),
+    );
+  return [head, ...lines].join('\n');
+}
+
+/** Guess which column holds which field from header names. */
+export function guessMapping(header: string[]): Partial<Record<TradeField, number>> {
+  const m: Partial<Record<TradeField, number>> = {};
+  const norm = header.map((h) => h.toLowerCase().replace(/[^a-z]/g, ''));
+  const find = (...keys: string[]) => norm.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
+  const pairs: [TradeField, string[]][] = [
+    ['symbol', ['symbol', 'ticker', 'stock', 'asset']],
+    ['type', ['type', 'side', 'action', 'transaction']],
+    ['date', ['date', 'tradedate']],
+    ['time', ['time']],
+    ['qty', ['qty', 'quantity', 'shares', 'units', 'amount']],
+    ['price', ['price', 'unitprice']],
+    ['fee', ['fee', 'commission']],
+    ['tax', ['tax', 'withholding']],
+    ['fxRate', ['fxrate', 'fx', 'exchangerate', 'rate']],
+    ['account', ['account', 'broker']],
+    ['note', ['note', 'memo', 'comment']],
+    ['tags', ['tags', 'tag']],
+  ];
+  const used = new Set<number>();
+  for (const [f, keys] of pairs) {
+    const i = find(...keys);
+    if (i >= 0 && !used.has(i)) {
+      m[f] = i;
+      used.add(i);
+    }
+  }
+  return m;
+}
+
+const TYPE_ALIASES: Record<string, TradeType> = {
+  buy: 'buy',
+  b: 'buy',
+  bought: 'buy',
+  purchase: 'buy',
+  sell: 'sell',
+  s: 'sell',
+  sold: 'sell',
+  dividend: 'dividend',
+  div: 'dividend',
+  dividends: 'dividend',
+  split: 'split',
+  fee: 'fee',
+  fees: 'fee',
+  commission: 'fee',
+};
+
+function toDate(v: string): string | null {
+  const s = v.trim();
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); // DD/MM/YYYY
+  if (m) {
+    let y = +m[3];
+    if (y > 2400) y -= 543; // Buddhist year
+    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+const toNum = (v: string | undefined) => {
+  if (v == null || v.trim() === '') return undefined;
+  const n = Number(v.replace(/[,$฿\s]/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+};
+
+export interface ImportRow {
+  trade?: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'>;
+  error?: string;
+  line: number;
+}
+
+export function mapRows(rows: string[][], map: Partial<Record<TradeField, number>>, defaultMarket: 'US' | 'BINANCE'): ImportRow[] {
+  return rows.map((r, i) => {
+    const get = (f: TradeField) => (map[f] === undefined ? undefined : (r[map[f]!] ?? '').trim());
+    const line = i + 2;
+    const rawSym = get('symbol');
+    if (!rawSym) return { line, error: 'Missing symbol' };
+    const symbol = rawSym.includes(':') ? rawSym.toUpperCase() : `${defaultMarket}:${rawSym.toUpperCase()}`;
+    const type = TYPE_ALIASES[(get('type') ?? 'buy').toLowerCase()];
+    if (!type) return { line, error: `Unknown type "${get('type')}"` };
+    const date = toDate(get('date') ?? '');
+    if (!date) return { line, error: 'Bad date' };
+    let qty = toNum(get('qty')) ?? 0;
+    const price = toNum(get('price')) ?? 0;
+    if (Number.isNaN(qty) || Number.isNaN(price)) return { line, error: 'Bad number' };
+    qty = Math.abs(qty);
+    if ((type === 'buy' || type === 'sell') && (!(qty > 0) || !(price > 0))) return { line, error: 'Quantity and price must be > 0' };
+    const fee = Math.abs(toNum(get('fee')) ?? 0);
+    const tax = toNum(get('tax'));
+    const fxRate = toNum(get('fxRate'));
+    const time = get('time');
+    return {
+      line,
+      trade: {
+        symbol,
+        type,
+        date,
+        time: time && /^\d{1,2}:\d{2}/.test(time) ? time.slice(0, 5).padStart(5, '0') : undefined,
+        qty,
+        price,
+        fee: Number.isNaN(fee) ? 0 : fee,
+        tax: tax === undefined || Number.isNaN(tax) ? undefined : Math.abs(tax),
+        fxRate: fxRate === undefined || Number.isNaN(fxRate) ? undefined : fxRate,
+        account: get('account') || undefined,
+        note: get('note') || undefined,
+        tags: get('tags') ? get('tags')!.split(/[|;]/).map((x) => x.trim()).filter(Boolean) : undefined,
+        source: 'csv',
+      },
+    };
+  });
+}
+
+export const tradeKey = (t: Pick<Trade, 'symbol' | 'type' | 'date' | 'qty' | 'price'>) =>
+  `${t.symbol}|${t.type}|${t.date}|${+t.qty.toFixed(8)}|${+t.price.toFixed(8)}`;

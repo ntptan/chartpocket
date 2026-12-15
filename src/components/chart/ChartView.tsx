@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AreaSeries,
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  createChart,
+  createSeriesMarkers,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type MouseEventParams,
+  type SeriesMarker,
+  type SeriesType,
+  type Time,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import { create } from 'zustand';
+import type { Candle } from '../../types';
+import { TF_SECONDS } from '../../types';
+import { useChart } from '../../store/chartStore';
+import { useSettings } from '../../store/settingsStore';
+import { useDrawings } from '../../store/drawingStore';
+import { useAlerts } from '../../store/alertStore';
+import { usePortfolio } from '../../store/portfolioStore';
+import { useUi, toast } from '../../store/uiStore';
+import { providerFor } from '../../lib/data/providers';
+import { isUS } from '../../lib/data/symbols';
+import { ProviderError } from '../../lib/data/DataProvider';
+import { heikinAshi, nextHeikin } from '../../lib/heikinAshi';
+import { computePortfolio, splitFactorAfter } from '../../lib/portfolio';
+import { crosshairLabel, tickLabel, zonedToUtc } from '../../lib/time';
+import { fmtPrice, fmtQty, vibrate } from '../../lib/format';
+import { IndicatorLayer } from './indicatorSeries';
+import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
+import { DrawOverlay } from './drawings/DrawOverlay';
+import { DrawingToolbar } from './drawings/DrawingToolbar';
+
+const MAX_BARS = 5000;
+const T = (t: number) => t as UTCTimestamp;
+
+/** Hovered bar (long-press crosshair) for the OHLC legend. */
+export const useHover = create<{ bar: Candle | null; price: number | null; set: (b: Candle | null, p: number | null) => void }>((set) => ({
+  bar: null,
+  price: null,
+  set: (bar, price) => set({ bar, price }),
+}));
+
+/** Last price / change for the header. */
+export const useLast = create<{ price: number | null; ref: number | null; set: (p: number | null, r: number | null) => void }>((set) => ({
+  price: null,
+  ref: null,
+  set: (price, ref) => set({ price, ref }),
+}));
+
+function themeOptions(dark: boolean) {
+  return {
+    layout: {
+      background: { type: ColorType.Solid, color: dark ? '#0f1115' : '#ffffff' },
+      textColor: dark ? '#9aa3b2' : '#4b5563',
+      panes: { separatorColor: dark ? '#2a2f3a' : '#e5e7eb' },
+    },
+    grid: {
+      vertLines: { color: dark ? '#1b1f27' : '#f1f3f6' },
+      horzLines: { color: dark ? '#1b1f27' : '#f1f3f6' },
+    },
+    rightPriceScale: { borderColor: dark ? '#2a2f3a' : '#e5e7eb' },
+    timeScale: { borderColor: dark ? '#2a2f3a' : '#e5e7eb' },
+  };
+}
+
+export function ChartView() {
+  const host = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
+  const volRef = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const candlesRef = useRef<Candle[]>([]);
+  const haRef = useRef<Candle[]>([]);
+  const indRef = useRef<IndicatorLayer | null>(null);
+  const primRef = useRef<DrawingsPrimitive | null>(null);
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const linesRef = useRef<IPriceLine[]>([]);
+  const loadingMore = useRef(false);
+  const exhausted = useRef(false);
+  const pendingFlush = useRef(false);
+  const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [dataVersion, setDataVersion] = useState(0);
+
+  const symbol = useChart((s) => s.symbol);
+  const tf = useChart((s) => s.tf);
+  const chartType = useChart((s) => s.chartType);
+  const indicators = useChart((s) => s.indicators);
+  const theme = useSettings((s) => s.theme);
+  const upColor = useSettings((s) => s.upColor);
+  const downColor = useSettings((s) => s.downColor);
+  const tz = useSettings((s) => s.timezone);
+  const alpacaKey = useSettings((s) => s.alpacaKey);
+  const tfRef = useRef(tf);
+  tfRef.current = tf;
+  const typeRef = useRef(chartType);
+  typeRef.current = chartType;
+
+  // ---------- chart instance ----------
+  useEffect(() => {
+    const el = host.current!;
+    const chart = createChart(el, {
+      autoSize: true,
+      ...themeOptions(useSettings.getState().theme === 'dark'),
+      crosshair: { mode: CrosshairMode.Normal },
+      rightPriceScale: { scaleMargins: { top: 0.08, bottom: 0.22 } },
+      timeScale: { rightOffset: 6, barSpacing: 7, timeVisible: true, secondsVisible: false },
+      handleScale: { axisPressedMouseMove: true, pinch: true, mouseWheel: true },
+      handleScroll: { horzTouchDrag: true, vertTouchDrag: false, pressedMouseMove: true, mouseWheel: true },
+      kineticScroll: { touch: true, mouse: false },
+    });
+    chartRef.current = chart;
+    const vol = chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    volRef.current = vol;
+    indRef.current = new IndicatorLayer(chart);
+    primRef.current = new DrawingsPrimitive(
+      () => candlesRef.current,
+      () => TF_SECONDS[tfRef.current],
+    );
+
+    const onDbl = () => {
+      chart.timeScale().resetTimeScale();
+      chart.priceScale('right').setAutoScale(true);
+    };
+    chart.subscribeDblClick(onDbl);
+    return () => {
+      chart.unsubscribeDblClick(onDbl);
+      chart.remove();
+      chartRef.current = null;
+    };
+  }, []);
+
+  // ---------- theme / colors / time zone ----------
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.applyOptions({
+      ...themeOptions(theme === 'dark'),
+      localization: {
+        timeFormatter: (t: Time) => crosshairLabel(t as number, tz, TF_SECONDS[tfRef.current] < 86400),
+      },
+      timeScale: { tickMarkFormatter: (t: Time, type: number) => tickLabel(t as number, type, tz) },
+    });
+    mainRef.current?.applyOptions(
+      chartType === 'candle' || chartType === 'heikin'
+        ? { upColor, downColor, borderUpColor: upColor, borderDownColor: downColor, wickUpColor: upColor, wickDownColor: downColor }
+        : {},
+    );
+    setDataVersion((v) => v + 1); // repaint volume colors
+  }, [theme, upColor, downColor, tz, chartType]);
+
+  // ---------- main series by chart type ----------
+  const toMain = useCallback(
+    (c: Candle[]) => {
+      if (chartType === 'heikin') return heikinAshi(c).map((x) => ({ time: T(x.time), open: x.open, high: x.high, low: x.low, close: x.close }));
+      if (chartType === 'candle') return c.map((x) => ({ time: T(x.time), open: x.open, high: x.high, low: x.low, close: x.close }));
+      return c.map((x) => ({ time: T(x.time), value: x.close }));
+    },
+    [chartType],
+  );
+
+  const toMainRef = useRef(toMain);
+  toMainRef.current = toMain;
+
+  useEffect(() => {
+    const chart = chartRef.current!;
+    const { upColor: up, downColor: down } = useSettings.getState();
+    let s: ISeriesApi<SeriesType>;
+    if (chartType === 'line') s = chart.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2 });
+    else if (chartType === 'area')
+      s = chart.addSeries(AreaSeries, { lineColor: '#3b82f6', topColor: '#3b82f655', bottomColor: '#3b82f605', lineWidth: 2 });
+    else
+      s = chart.addSeries(CandlestickSeries, {
+        upColor: up,
+        downColor: down,
+        borderUpColor: up,
+        borderDownColor: down,
+        wickUpColor: up,
+        wickDownColor: down,
+      });
+    s.attachPrimitive(primRef.current!);
+    mainRef.current = s;
+    markersRef.current = createSeriesMarkers(s, []);
+    if (candlesRef.current.length) {
+      s.setData(toMain(candlesRef.current));
+      haRef.current = heikinAshi(candlesRef.current);
+    }
+    setDataVersion((v) => v + 1);
+    return () => {
+      s.detachPrimitive(primRef.current!);
+      markersRef.current?.detach();
+      markersRef.current = null;
+      linesRef.current = [];
+      chart.removeSeries(s);
+      mainRef.current = null;
+    };
+  }, [chartType, toMain]);
+
+  // ---------- data: history + live ----------
+  const volData = useCallback((c: Candle[]) => {
+    const { upColor: up, downColor: down } = useSettings.getState();
+    return c.map((x) => ({ time: T(x.time), value: x.volume, color: (x.close >= x.open ? up : down) + '66' }));
+  }, []);
+
+  const flush = useCallback(() => {
+    pendingFlush.current = false;
+    const c = candlesRef.current;
+    const last = c[c.length - 1];
+    if (!last || !mainRef.current) return;
+    const type = typeRef.current;
+    if (type === 'heikin') {
+      const ha = haRef.current;
+      if (ha.length && ha[ha.length - 1].time === last.time) ha[ha.length - 1] = nextHeikin(ha[ha.length - 2], last);
+      else ha.push(nextHeikin(ha[ha.length - 1], last));
+      const h = ha[ha.length - 1];
+      mainRef.current.update({ time: T(h.time), open: h.open, high: h.high, low: h.low, close: h.close });
+    } else if (type === 'candle') {
+      mainRef.current.update({ time: T(last.time), open: last.open, high: last.high, low: last.low, close: last.close });
+    } else {
+      mainRef.current.update({ time: T(last.time), value: last.close });
+    }
+    const { upColor: up, downColor: down } = useSettings.getState();
+    volRef.current?.update({ time: T(last.time), value: last.volume, color: (last.close >= last.open ? up : down) + '66' });
+    indRef.current?.update(c);
+    useLast.getState().set(last.close, useLast.getState().ref);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const provider = providerFor(symbol);
+    exhausted.current = false;
+    candlesRef.current = [];
+    haRef.current = [];
+    setStatus('loading');
+    setError('');
+    useLast.getState().set(null, null);
+    useHover.getState().set(null, null);
+
+    let unsub: (() => void) | null = null;
+    provider
+      .getCandles(symbol, tf, { limit: 500 })
+      .then((rows) => {
+        if (cancelled) return;
+        candlesRef.current = rows;
+        haRef.current = heikinAshi(rows);
+        mainRef.current?.setData(toMainRef.current(rows));
+        volRef.current?.setData(volData(rows));
+        chartRef.current?.timeScale().resetTimeScale();
+        chartRef.current?.priceScale('right').setAutoScale(true);
+        setStatus('ok');
+        setDataVersion((v) => v + 1);
+        const last = rows[rows.length - 1];
+        if (last) useLast.getState().set(last.close, null);
+        unsub = provider.subscribeCandles(symbol, tf, (c) => {
+          const arr = candlesRef.current;
+          const lastC = arr[arr.length - 1];
+          if (lastC && c.time === lastC.time) arr[arr.length - 1] = c;
+          else if (!lastC || c.time > lastC.time) {
+            arr.push(c);
+            if (arr.length > MAX_BARS) {
+              arr.splice(0, arr.length - MAX_BARS);
+              haRef.current = heikinAshi(arr);
+            }
+          } else return;
+          if (!pendingFlush.current) {
+            pendingFlush.current = true;
+            requestAnimationFrame(flush);
+          }
+        });
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setStatus('error');
+        setError(e instanceof ProviderError || e instanceof Error ? e.message : 'Could not load chart data');
+      });
+
+    // reference price for % change in the header (24h open / previous close)
+    provider
+      .getQuotes([symbol])
+      .then((q) => !cancelled && q[0] && useLast.getState().set(useLast.getState().price ?? q[0].price, q[0].ref))
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [symbol, tf, reload, alpacaKey, volData, flush]);
+
+  // ---------- infinite scroll: load older bars ----------
+  useEffect(() => {
+    const chart = chartRef.current!;
+    const onRange = (range: { from: number; to: number } | null) => {
+      if (!range || range.from > 30 || loadingMore.current || exhausted.current) return;
+      const c = candlesRef.current;
+      if (!c.length || c.length >= MAX_BARS) return;
+      loadingMore.current = true;
+      const sym = useChart.getState().symbol;
+      const ctf = useChart.getState().tf;
+      providerFor(sym)
+        .getCandles(sym, ctf, { endTime: c[0].time, limit: 500 })
+        .then((older) => {
+          if (sym !== useChart.getState().symbol || ctf !== useChart.getState().tf) return;
+          const fresh = older.filter((o) => o.time < c[0].time);
+          if (!fresh.length) {
+            exhausted.current = true;
+            return;
+          }
+          const vr = chart.timeScale().getVisibleLogicalRange();
+          const merged = [...fresh, ...candlesRef.current].slice(0, MAX_BARS);
+          candlesRef.current = merged;
+          haRef.current = heikinAshi(merged);
+          mainRef.current?.setData(toMainRef.current(merged));
+          volRef.current?.setData(volData(merged));
+          indRef.current?.setAll(merged);
+          if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + fresh.length, to: vr.to + fresh.length });
+          setDataVersion((v) => v + 1);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          // simple debounce so fast swipes don't hammer the API
+          setTimeout(() => (loadingMore.current = false), 400);
+        });
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+    return () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
+  }, [volData]);
+
+  // ---------- indicators ----------
+  useEffect(() => {
+    if (status !== 'ok') return;
+    indRef.current?.rebuild(indicators, candlesRef.current, isUS(symbol));
+  }, [indicators, status, symbol, tf]);
+
+  // ---------- crosshair legend ----------
+  useEffect(() => {
+    const chart = chartRef.current!;
+    const onMove = (p: MouseEventParams<Time>) => {
+      if (!p.time || !p.point) return useHover.getState().set(null, null);
+      const t = p.time as number;
+      const bar = candlesRef.current.find((c) => c.time === t) ?? null;
+      const price = mainRef.current?.coordinateToPrice(p.point.y) ?? null;
+      useHover.getState().set(bar, price as number | null);
+    };
+    chart.subscribeCrosshairMove(onMove);
+    return () => chart.unsubscribeCrosshairMove(onMove);
+  }, []);
+
+  // ---------- drawings ----------
+  const drawings = useDrawings((s) => s.drawings);
+  const tool = useDrawings((s) => s.tool);
+  const pending = useDrawings((s) => s.pending);
+  const selectedId = useDrawings((s) => s.selectedId);
+  const hidden = useDrawings((s) => s.hidden);
+  const [moving, setMoving] = useState<{ id: string; handle: number } | null>(null);
+
+  useEffect(() => {
+    primRef.current?.setState({
+      drawings: drawings.filter((d) => d.symbol === symbol && !d.deletedAt),
+      pending,
+      pendingType: tool,
+      selectedId,
+      hidden,
+    });
+  }, [drawings, pending, tool, selectedId, hidden, symbol, dataVersion]);
+
+  // tap to select a drawing / handle (when no tool is active)
+  useEffect(() => {
+    const chart = chartRef.current!;
+    const onClick = (p: MouseEventParams<Time>) => {
+      if (!p.point || useDrawings.getState().tool) return;
+      const w = host.current?.clientWidth ?? 0;
+      const hit = primRef.current?.hit(p.point.x, p.point.y, w);
+      if (!hit) return useDrawings.getState().select(null);
+      const d = useDrawings.getState().drawings.find((x) => x.id === hit.id);
+      if (hit.handle != null && d && !d.locked && hit.id === useDrawings.getState().selectedId) {
+        setMoving({ id: hit.id, handle: hit.handle });
+        vibrate(15);
+      } else useDrawings.getState().select(hit.id);
+    };
+    chart.subscribeClick(onClick);
+    return () => chart.unsubscribeClick(onClick);
+  }, []);
+
+  // ---------- alert lines ----------
+  const alerts = useAlerts((s) => s.alerts);
+  const trades = usePortfolio((s) => s.trades);
+  const showMarkers = useSettings((s) => s.showTradeMarkers);
+  const showAvg = useSettings((s) => s.showAvgCostLine);
+
+  useEffect(() => {
+    const s = mainRef.current;
+    if (!s) return;
+    for (const l of linesRef.current) s.removePriceLine(l);
+    linesRef.current = [];
+    const holding = computePortfolio(trades).holdings[symbol];
+    for (const a of alerts) {
+      if (a.deletedAt || !a.active || a.symbol !== symbol) continue;
+      let price: number | undefined;
+      if (a.type === 'price' || a.type === 'hline') price = a.params.price;
+      if (a.type === 'avg_cost' && holding?.qty && a.params.pct !== undefined) price = holding.avgCost * (1 + a.params.pct / 100);
+      if (price === undefined) continue;
+      linesRef.current.push(
+        s.createPriceLine({ price, color: '#eab308', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: true, title: '🔔' }),
+      );
+    }
+    if (showAvg && holding && holding.qty > 0) {
+      linesRef.current.push(
+        s.createPriceLine({ price: holding.avgCost, color: '#a855f7', lineStyle: LineStyle.Dotted, lineWidth: 2, axisLabelVisible: true, title: 'Avg cost' }),
+      );
+    }
+  }, [alerts, trades, symbol, showAvg, dataVersion]);
+
+  // ---------- trade markers ----------
+  useEffect(() => {
+    const m = markersRef.current;
+    if (!m) return;
+    const c = candlesRef.current;
+    if (!showMarkers || !c.length) return m.setMarkers([]);
+    const own = trades.filter((t) => !t.deletedAt && t.symbol === symbol && (t.type === 'buy' || t.type === 'sell'));
+    const out: SeriesMarker<Time>[] = [];
+    for (const t of own) {
+      const ts = Math.floor(zonedToUtc(t.date, t.time, tz) / 1000);
+      // bar that contains the trade time
+      let lo = 0;
+      let hi = c.length - 1;
+      if (ts < c[0].time || ts > c[hi].time + TF_SECONDS[tf]) continue;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (c[mid].time <= ts) lo = mid;
+        else hi = mid - 1;
+      }
+      const f = splitFactorAfter(trades, symbol, t.id);
+      const buy = t.type === 'buy';
+      out.push({
+        time: T(c[lo].time),
+        position: buy ? 'belowBar' : 'aboveBar',
+        shape: buy ? 'arrowUp' : 'arrowDown',
+        color: buy ? '#22c55e' : '#ef4444',
+        text: `${buy ? 'B' : 'S'} ${fmtQty(t.qty * f)} @ ${fmtPrice(t.price / f)}`,
+      });
+    }
+    out.sort((a, b) => (a.time as number) - (b.time as number));
+    m.setMarkers(out);
+  }, [trades, symbol, tf, tz, showMarkers, dataVersion]);
+
+  // ---------- placing points ----------
+  const onPlace = useCallback(
+    (x: number, y: number) => {
+      const pt = primRef.current?.geo?.toPoint(x, y);
+      if (!pt) return;
+      vibrate(20);
+      if (moving) {
+        const d = useDrawings.getState().drawings.find((z) => z.id === moving.id);
+        if (d) {
+          const pts = d.points.map((p, i) => (i === moving.handle ? (d.type === 'hline' ? { ...p, price: pt.price } : pt) : p));
+          useDrawings.getState().update(d.id, { points: pts });
+          // keep a linked alert in sync with its line
+          if (d.type === 'hline')
+            for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))
+              useAlerts.getState().update(a.id, { params: { ...a.params, price: pt.price }, lastPrice: undefined });
+        }
+        setMoving(null);
+        return;
+      }
+      const made = useDrawings.getState().addPoint(useChart.getState().symbol, pt);
+      if (made) toast('Drawing added — tap it to edit', 'success', 2000);
+    },
+    [moving],
+  );
+
+  const onHover = useCallback((x: number | null, y: number | null) => {
+    const pt = x == null || y == null ? null : (primRef.current?.geo?.toPoint(x, y) ?? null);
+    primRef.current?.setState({ hoverPoint: pt });
+  }, []);
+
+  const placing = !!tool || !!moving;
+
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div ref={host} className="chart-host absolute inset-0" />
+      {placing && (
+        <DrawOverlay
+          chart={() => chartRef.current}
+          priceAt={(y) => (mainRef.current?.coordinateToPrice(y) as number | null) ?? null}
+          onPlace={onPlace}
+          onHover={onHover}
+          hint={moving ? 'Tap where the point should go' : undefined}
+          onCancel={() => {
+            setMoving(null);
+            useDrawings.getState().setTool(null);
+          }}
+        />
+      )}
+      {!placing && selectedId && <DrawingToolbar />}
+      {status === 'loading' && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">Loading…</div>
+      )}
+      {status === 'error' && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-sm text-muted">{error}</p>
+          <div className="flex gap-2">
+            <button className="btn-ghost" onClick={() => setReload((r) => r + 1)}>
+              Retry
+            </button>
+            {isUS(symbol) && (
+              <button className="btn-primary" onClick={() => useUi.getState().open('settings')}>
+                Settings
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

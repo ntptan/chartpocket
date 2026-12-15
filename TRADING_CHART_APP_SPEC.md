@@ -122,24 +122,24 @@ interface DataProvider {
 ## 4. Features
 
 ### 4.1 Chart (core)
-- [ ] Candlestick + Volume histogram (pane ล่าง)
-- [ ] เปลี่ยนประเภทกราฟ: Candle / Heikin-Ashi / Line / Area
-- [ ] Pinch zoom, drag pan, double-tap = reset zoom
-- [ ] Long-press = crosshair + แสดง OHLCV ด้านบน (ไม่ใช่ hover แบบ desktop)
-- [ ] Infinite scroll ซ้าย = โหลดประวัติเพิ่ม
-- [ ] ราคาล่าสุด + % change แสดงบน header
-- [ ] Dark / Light theme (default dark)
+- [x] Candlestick + Volume histogram (pane ล่าง)
+- [x] เปลี่ยนประเภทกราฟ: Candle / Heikin-Ashi / Line / Area
+- [x] Pinch zoom, drag pan, double-tap = reset zoom
+- [x] Long-press = crosshair + แสดง OHLCV ด้านบน (ไม่ใช่ hover แบบ desktop)
+- [x] Infinite scroll ซ้าย = โหลดประวัติเพิ่ม
+- [x] ราคาล่าสุด + % change แสดงบน header
+- [x] Dark / Light theme (default dark)
 
 ### 4.2 Indicators
 Overlay บนกราฟราคา:
-- [ ] SMA, EMA (ตั้ง period ได้, หลายเส้นได้)
-- [ ] Bollinger Bands
-- [ ] VWAP
+- [x] SMA, EMA (ตั้ง period ได้, หลายเส้นได้)
+- [x] Bollinger Bands
+- [x] VWAP
 
 Pane แยกด้านล่าง:
-- [ ] RSI (14) + เส้น 30/70
-- [ ] MACD (12, 26, 9)
-- [ ] Stochastic RSI
+- [x] RSI (14) + เส้น 30/70
+- [x] MACD (12, 26, 9)
+- [x] Stochastic RSI
 
 ข้อกำหนด:
 - indicator ทุกตัวเป็น pure function `(candles: Candle[], params) => Point[]` อยู่ใน `src/lib/indicators/`
@@ -149,21 +149,21 @@ Pane แยกด้านล่าง:
 
 ### 4.3 Drawing Tools
 lightweight-charts ไม่มี drawing tools ในตัว → ทำเองด้วย **Series Primitives API** (หรือ canvas overlay)
-- [ ] Horizontal line (ใช้ทำแนวรับ-แนวต้าน + ผูกกับ alert ได้)
-- [ ] Trend line
-- [ ] Rectangle (zone)
-- [ ] Fibonacci retracement
-- [ ] ลบ / แก้ไข / ซ่อนทั้งหมด
+- [x] Horizontal line (ใช้ทำแนวรับ-แนวต้าน + ผูกกับ alert ได้)
+- [x] Trend line
+- [x] Rectangle (zone)
+- [x] Fibonacci retracement
+- [x] ลบ / แก้ไข / ซ่อนทั้งหมด
 - บันทึก drawings แยกตาม symbol (เก็บเป็นพิกัด `time` + `price` ไม่ใช่ pixel)
 - บนมือถือ: แตะเลือกเครื่องมือ → แตะจุดที่ 1 → แตะจุดที่ 2 (ไม่ใช้ drag เพราะชนกับ pan)
 - มีแว่นขยาย (magnifier) ตอนวางจุด เพราะนิ้วบังกราฟ
 
 ### 4.4 Watchlist
-- [ ] รายการ symbol + ราคาสด + % 24h (สีเขียว/แดง)
-- [ ] เพิ่ม/ลบ/ลากเรียงลำดับ
-- [ ] Mini sparkline (optional)
-- [ ] แตะ = เปิดกราฟ symbol นั้น
-- [ ] Symbol search (ค้นจาก `GET /api/v3/exchangeInfo`, cache ไว้ใน localStorage 24 ชม.)
+- [x] รายการ symbol + ราคาสด + % 24h (สีเขียว/แดง)
+- [x] เพิ่ม/ลบ/ลากเรียงลำดับ
+- [ ] Mini sparkline (optional — ยังไม่ทำ)
+- [x] แตะ = เปิดกราฟ symbol นั้น
+- [x] Symbol search (ค้นจาก `GET /api/v3/exchangeInfo`, cache ไว้ใน localStorage 24 ชม.)
 
 ### 4.5 Alerts (ระบบแจ้งเตือน)
 
@@ -215,11 +215,11 @@ lightweight-charts ไม่มี drawing tools ในตัว → ทำเ�
 - VAPID private key อยู่ใน Supabase Secrets เท่านั้น
 
 ### 4.6 Layout / Settings
-- [ ] จำ symbol, timeframe, indicators ล่าสุด (persist)
-- [ ] ตั้งค่า timezone (default Asia/Bangkok)
-- [ ] สีแท่งเทียน custom
-- [ ] ช่องกรอก Alpaca API key/secret (เก็บในเครื่องเท่านั้น) + ปุ่มทดสอบการเชื่อมต่อ
-- [ ] ปุ่มทดสอบแจ้งเตือน, ช่วงห้ามรบกวน, เปิด/ปิดหุ้นที่ถือใน watchlist
+- [x] จำ symbol, timeframe, indicators ล่าสุด (persist)
+- [x] ตั้งค่า timezone (default Asia/Bangkok)
+- [x] สีแท่งเทียน custom
+- [x] ช่องกรอก Alpaca API key/secret (เก็บในเครื่องเท่านั้น) + ปุ่มทดสอบการเชื่อมต่อ
+- [x] ปุ่มทดสอบแจ้งเตือน, ช่วงห้ามรบกวน, เปิด/ปิดหุ้นที่ถือใน watchlist
 
 
 ### 4.7 Portfolio — บันทึกรายการซื้อขาย

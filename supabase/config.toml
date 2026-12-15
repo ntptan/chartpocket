@@ -1,0 +1,4 @@
+# Minimal config for `supabase functions deploy`.
+[functions.check-alerts]
+# The function checks its own auth: x-cron-secret for the scheduler, a user JWT for test pushes.
+verify_jwt = false

@@ -1,0 +1,159 @@
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w';
+export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
+
+export const TF_SECONDS: Record<Timeframe, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '30m': 1800,
+  '1h': 3600,
+  '4h': 14400,
+  '1d': 86400,
+  '1w': 604800,
+};
+
+/** time = unix seconds (open time of the bar) */
+export interface Candle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export type Market = 'BINANCE' | 'US';
+
+export interface SymbolInfo {
+  /** Full id, e.g. 'BINANCE:BTCUSDT' or 'US:AAPL' */
+  id: string;
+  market: Market;
+  ticker: string;
+  name?: string;
+  base?: string;
+  quote?: string;
+}
+
+export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
+
+export type DrawingType = 'hline' | 'trend' | 'rect' | 'fib';
+
+export interface DrawingPoint {
+  time: number;
+  price: number;
+}
+
+export interface Drawing {
+  id: string;
+  symbol: string;
+  type: DrawingType;
+  points: DrawingPoint[];
+  color: string;
+  locked?: boolean;
+  updatedAt: number;
+  deletedAt?: number;
+}
+
+export type AlertType =
+  | 'price'
+  | 'hline'
+  | 'avg_cost'
+  | 'day_change'
+  | 'trailing'
+  | 'indicator'
+  | 'portfolio'
+  | 'market';
+
+export interface Alert {
+  id: string;
+  /** null for 'portfolio' and 'market' */
+  symbol: string | null;
+  type: AlertType;
+  params: AlertParams;
+  repeat: 'once' | 'every';
+  cooldownMin?: number;
+  marketHoursOnly?: boolean;
+  expiresAt?: number;
+  active: boolean;
+  note?: string;
+  drawingId?: string;
+  lastPrice?: number;
+  peakPrice?: number;
+  lastTriggeredAt?: number;
+  updatedAt: number;
+  deletedAt?: number;
+}
+
+export interface AlertParams {
+  /** price / hline */
+  direction?: 'up' | 'down';
+  price?: number;
+  /** avg_cost / day_change / trailing / portfolio (percent, signed for avg_cost) */
+  pct?: number;
+  /** portfolio: absolute P/L threshold in USD (signed) */
+  amount?: number;
+  /** indicator */
+  indicator?: 'rsi' | 'ema_cross';
+  tf?: Timeframe;
+  below?: number;
+  above?: number;
+  fast?: number;
+  slow?: number;
+  period?: number;
+  /** market: minutes before open */
+  minutesBefore?: number;
+}
+
+export type TradeType = 'buy' | 'sell' | 'dividend' | 'split' | 'fee';
+
+export interface Trade {
+  id: string;
+  symbol: string;
+  type: TradeType;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:mm */
+  time?: string;
+  /** split: ratio (e.g. 10 for 10:1) */
+  qty: number;
+  /** per share; dividend: total amount when qty = 0, else per share */
+  price: number;
+  fee: number;
+  /** withholding tax for dividends */
+  tax?: number;
+  /** THB per 1 USD */
+  fxRate?: number;
+  account?: string;
+  note?: string;
+  tags?: string[];
+  source: 'manual' | 'opening' | 'csv';
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+}
+
+export interface Holding {
+  symbol: string;
+  qty: number;
+  avgCost: number;
+  totalCost: number;
+  realizedPnl: number;
+  dividends: number;
+  dividendTax: number;
+  fees: number;
+  /** THB cost basis (only when fxRate available on buys) */
+  totalCostThb: number;
+}
+
+export interface IndicatorConfig {
+  id: string;
+  kind: 'sma' | 'ema' | 'bb' | 'vwap' | 'rsi' | 'macd' | 'stochrsi';
+  params: Record<string, number>;
+  color: string;
+  visible: boolean;
+}
+
+export interface LinePoint {
+  time: number;
+  value: number;
+}

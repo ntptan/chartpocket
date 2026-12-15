@@ -1,0 +1,43 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+import pkg from './package.json' with { type: 'json' };
+
+export default defineConfig({
+  base: '/chartpocket/',
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
+      registerType: 'prompt',
+      injectRegister: false,
+      includeAssets: ['icons/*.png', 'icons/*.svg'],
+      manifest: {
+        name: 'ChartPocket',
+        short_name: 'ChartPocket',
+        description: 'Mobile-first trading charts, alerts and portfolio',
+        theme_color: '#0f1115',
+        background_color: '#0f1115',
+        display: 'standalone',
+        orientation: 'any',
+        start_url: '/chartpocket/',
+        scope: '/chartpocket/',
+        icons: [
+          { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'] },
+      devOptions: { enabled: false },
+    }),
+  ],
+  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+});

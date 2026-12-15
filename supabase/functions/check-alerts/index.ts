@@ -1,0 +1,323 @@
+// check-alerts — runs every minute (pg_cron) and sends Web Push for alerts that fire.
+// Also handles { test: true } from a signed-in user to send a test notification.
+//
+// Secrets (supabase secrets set ...):
+//   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (mailto:you@example.com)
+//   CRON_SECRET            same value as the Vault secret 'cron_secret'
+//   ALPACA_KEY_ID, ALPACA_SECRET_KEY   (optional, for US stock alerts)
+//   BINANCE_REST           (optional, default https://data-api.binance.vision)
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_shared/alerts.ts';
+import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
+import { emaValues, rsiValues } from '../_shared/indicators.ts';
+import { marketSession, minutesToOpen } from '../_shared/marketClock.ts';
+
+const env = (k: string) => Deno.env.get(k) ?? '';
+const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
+const ALPACA_DATA = 'https://data.alpaca.markets';
+const TF_MIN: Record<string, number> = { '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440 };
+const ALPACA_TF: Record<string, string> = { '15m': '15Min', '30m': '30Min', '1h': '1Hour', '4h': '4Hour', '1d': '1Day' };
+
+const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
+
+if (env('VAPID_PRIVATE_KEY')) {
+  webpush.setVapidDetails(env('VAPID_SUBJECT') || 'mailto:admin@example.com', env('VAPID_PUBLIC_KEY'), env('VAPID_PRIVATE_KEY'));
+}
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+interface AlertRow {
+  id: string;
+  user_id: string;
+  symbol: string | null;
+  type: EAlert['type'];
+  params: EAlert['params'] & { tf?: string; period?: number };
+  repeat: 'once' | 'every';
+  cooldown_min: number;
+  market_hours_only: boolean;
+  expires_at: string | null;
+  active: boolean;
+  note: string | null;
+  last_price: number | null;
+  peak_price: number | null;
+  last_triggered_at: string | null;
+}
+
+interface Quote {
+  price: number;
+  ref: number;
+}
+
+const ticker = (s: string) => s.slice(s.indexOf(':') + 1);
+
+async function binanceQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+  if (!symbols.length) return {};
+  const q = encodeURIComponent(JSON.stringify(symbols.map(ticker)));
+  const r = await fetch(`${BINANCE}/api/v3/ticker/24hr?symbols=${q}&type=MINI`);
+  if (!r.ok) throw new Error(`binance ${r.status}`);
+  const rows = (await r.json()) as { symbol: string; lastPrice: string; openPrice: string }[];
+  return Object.fromEntries(rows.map((x) => [`BINANCE:${x.symbol}`, { price: +x.lastPrice, ref: +x.openPrice }]));
+}
+
+function alpacaHeaders() {
+  return { 'APCA-API-KEY-ID': env('ALPACA_KEY_ID'), 'APCA-API-SECRET-KEY': env('ALPACA_SECRET_KEY') };
+}
+
+async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
+  if (!symbols.length || !env('ALPACA_KEY_ID')) return {};
+  const r = await fetch(`${ALPACA_DATA}/v2/stocks/snapshots?feed=iex&symbols=${symbols.map(ticker).join(',')}`, { headers: alpacaHeaders() });
+  if (!r.ok) throw new Error(`alpaca ${r.status}`);
+  const data = (await r.json()) as Record<string, { latestTrade?: { p: number }; dailyBar?: { c: number }; prevDailyBar?: { c: number } }>;
+  const out: Record<string, Quote> = {};
+  for (const [s, v] of Object.entries(data)) {
+    const price = v.latestTrade?.p ?? v.dailyBar?.c;
+    if (price != null) out[`US:${s}`] = { price, ref: v.prevDailyBar?.c ?? price };
+  }
+  return out;
+}
+
+/** Closed bars only (drops the bar that is still forming). */
+async function closedCloses(symbol: string, tf: string): Promise<number[]> {
+  if (symbol.startsWith('US:')) {
+    if (!env('ALPACA_KEY_ID')) return [];
+    const start = new Date(Date.now() - 400 * TF_MIN[tf] * 60_000 * (tf === '1d' ? 1.6 : 7)).toISOString();
+    const r = await fetch(
+      `${ALPACA_DATA}/v2/stocks/${ticker(symbol)}/bars?timeframe=${ALPACA_TF[tf]}&limit=1000&adjustment=split&feed=iex&start=${start}`,
+      { headers: alpacaHeaders() },
+    );
+    if (!r.ok) return [];
+    const bars = ((await r.json()) as { bars: { t: string; c: number }[] | null }).bars ?? [];
+    const now = Date.now();
+    return bars.filter((b) => Date.parse(b.t) + TF_MIN[tf] * 60_000 <= now).map((b) => b.c);
+  }
+  const r = await fetch(`${BINANCE}/api/v3/klines?symbol=${ticker(symbol)}&interval=${tf}&limit=500`);
+  if (!r.ok) return [];
+  const rows = (await r.json()) as [number, string, string, string, string, string, number][];
+  const now = Date.now();
+  return rows.filter((k) => k[6] < now).map((k) => +k[4]);
+}
+
+/** Is a bar of this timeframe closing in the current minute? */
+function barJustClosed(tf: string, symbol: string, nowMs: number): boolean {
+  const m = TF_MIN[tf];
+  if (!m) return false;
+  if (symbol.startsWith('US:') && tf === '1d') {
+    // daily US bar: check right after the 16:00 New York close
+    return marketSession(nowMs - 60_000) === 'open' && marketSession(nowMs) !== 'open';
+  }
+  const epochMin = Math.floor(nowMs / 60_000);
+  return epochMin % m === 1; // one minute after the boundary, so the bar is final
+}
+
+function toE(a: AlertRow): EAlert {
+  return {
+    id: a.id,
+    symbol: a.symbol,
+    type: a.type,
+    params: a.params,
+    repeat: a.repeat,
+    cooldownMin: a.cooldown_min,
+    expiresAt: a.expires_at ? Date.parse(a.expires_at) : undefined,
+    active: a.active,
+    lastPrice: a.last_price == null ? undefined : Number(a.last_price),
+    peakPrice: a.peak_price == null ? undefined : Number(a.peak_price),
+    lastTriggeredAt: a.last_triggered_at ? Date.parse(a.last_triggered_at) : undefined,
+  };
+}
+
+function minutesOfDay(ms: number, tz: string): number {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const h = Number(p.find((x) => x.type === 'hour')?.value);
+  const mi = Number(p.find((x) => x.type === 'minute')?.value);
+  return h * 60 + mi;
+}
+const hhmm = (t: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+
+async function sendPush(userId: string, payload: Record<string, unknown>): Promise<boolean> {
+  if (!env('VAPID_PRIVATE_KEY')) return false;
+  const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, subscription').eq('user_id', userId);
+  let sent = false;
+  for (const s of subs ?? []) {
+    try {
+      await webpush.sendNotification(s.subscription, JSON.stringify(payload), { TTL: 3600, urgency: 'high' });
+      sent = true;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('id', s.id);
+      else console.error('push failed', code, (e as Error).message);
+    }
+  }
+  return sent;
+}
+
+async function run(): Promise<Record<string, unknown>> {
+  const now = Date.now();
+  const { data: rows, error } = await db.from('alerts').select('*').eq('active', true).is('deleted_at', null);
+  if (error) throw error;
+  const alerts = (rows ?? []) as AlertRow[];
+  if (!alerts.length) return { checked: 0 };
+
+  // prices
+  const syms = new Set<string>();
+  for (const a of alerts) if (a.symbol) syms.add(a.symbol);
+  const portfolioUsers = new Set(alerts.filter((a) => a.type === 'avg_cost' || a.type === 'portfolio').map((a) => a.user_id));
+  const tradesByUser: Record<string, PTrade[]> = {};
+  if (portfolioUsers.size) {
+    const { data: trades } = await db.from('trades').select('*').in('user_id', [...portfolioUsers]).is('deleted_at', null);
+    for (const t of trades ?? []) {
+      (tradesByUser[t.user_id] ??= []).push({
+        id: t.id,
+        symbol: t.symbol,
+        type: t.type,
+        date: t.trade_date,
+        time: t.trade_time ?? undefined,
+        qty: Number(t.qty),
+        price: Number(t.price),
+        fee: Number(t.fee),
+        tax: t.tax == null ? undefined : Number(t.tax),
+        createdAt: Date.parse(t.created_at),
+      });
+      syms.add(t.symbol);
+    }
+  }
+  const all = [...syms];
+  const [cq, uq] = await Promise.allSettled([
+    binanceQuotes(all.filter((s) => s.startsWith('BINANCE:'))),
+    alpacaQuotes(all.filter((s) => s.startsWith('US:'))),
+  ]);
+  const quotes: Record<string, Quote> = { ...(cq.status === 'fulfilled' ? cq.value : {}), ...(uq.status === 'fulfilled' ? uq.value : {}) };
+  const usOpen = marketSession(now) === 'open';
+  const usAny = marketSession(now) !== 'closed';
+  const mto = minutesToOpen(now);
+
+  const portfolios: Record<string, ReturnType<typeof computePortfolio>> = {};
+  for (const [u, t] of Object.entries(tradesByUser)) portfolios[u] = computePortfolio(t);
+
+  const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string } | null> = {};
+  const indicatorCache: Record<string, number[]> = {};
+  let fired = 0;
+
+  for (const a of alerts) {
+    const e = toE(a);
+    const ctx: EvalContext = { now };
+    if (a.symbol) {
+      if (a.symbol.startsWith('US:') && (a.market_hours_only ? !usOpen : !usAny) && a.type !== 'indicator') continue;
+      const q = quotes[a.symbol];
+      if (q) {
+        ctx.price = q.price;
+        ctx.refPrice = q.ref;
+      }
+    }
+    if (a.type === 'avg_cost' && a.symbol) {
+      const h = portfolios[a.user_id]?.holdings[a.symbol];
+      if (h && h.qty > 0) ctx.avgCost = h.avgCost;
+    }
+    if (a.type === 'portfolio') {
+      const p = portfolios[a.user_id];
+      if (!p) continue;
+      let pnl = 0;
+      let cost = 0;
+      let complete = true;
+      for (const h of Object.values(p.holdings)) {
+        pnl += h.realizedPnl;
+        if (h.qty <= 0) continue;
+        const q = quotes[h.symbol];
+        if (!q) {
+          complete = false;
+          break;
+        }
+        pnl += unrealized(h, q.price).pnl;
+        cost += h.totalCost;
+      }
+      if (!complete) continue;
+      ctx.portfolioPnl = pnl;
+      ctx.portfolioPct = cost ? (pnl / cost) * 100 : 0;
+    }
+    if (a.type === 'market') ctx.minutesToOpen = mto;
+    if (a.type === 'indicator' && a.symbol && a.params.tf) {
+      if (!barJustClosed(a.params.tf, a.symbol, now)) continue;
+      const key = `${a.symbol}|${a.params.tf}`;
+      indicatorCache[key] ??= await closedCloses(a.symbol, a.params.tf);
+      const closes = indicatorCache[key];
+      if (closes.length < 3) continue;
+      if (a.params.indicator === 'rsi') {
+        const r = rsiValues(closes, a.params.period ?? 14);
+        const c = r[r.length - 1];
+        const p = r[r.length - 2];
+        if (c != null && p != null) ctx.rsi = [p, c];
+      } else if (a.params.fast && a.params.slow) {
+        const f = emaValues(closes, a.params.fast);
+        const s = emaValues(closes, a.params.slow);
+        const n = closes.length;
+        if (f[n - 1] != null && f[n - 2] != null && s[n - 1] != null && s[n - 2] != null) {
+          ctx.emaFast = [f[n - 2]!, f[n - 1]!];
+          ctx.emaSlow = [s[n - 2]!, s[n - 1]!];
+        }
+      }
+    }
+
+    const r = evaluateAlert(e, ctx);
+    const patch: Record<string, unknown> = {};
+    if (r.lastPrice !== undefined && r.lastPrice !== e.lastPrice) patch.last_price = r.lastPrice;
+    if (r.peakPrice !== undefined && r.peakPrice !== e.peakPrice) patch.peak_price = r.peakPrice;
+    // these are server-side state; don't bump updated_at (that's for user edits)
+    if (Object.keys(patch).length) await db.from('alerts').update(patch).eq('id', a.id);
+    if (!r.fire || !r.message) continue;
+
+    // quiet hours
+    if (!(a.user_id in settingsCache)) {
+      const { data } = await db.from('user_settings').select('quiet_start, quiet_end, timezone').eq('user_id', a.user_id).maybeSingle();
+      settingsCache[a.user_id] = data;
+    }
+    const st = settingsCache[a.user_id];
+    const quiet = st ? inQuietHours(minutesOfDay(now, st.timezone || 'Asia/Bangkok'), hhmm(st.quiet_start), hhmm(st.quiet_end)) : false;
+
+    const { data: won } = await db.rpc('_claim_alert', {
+      p_alert_id: a.id,
+      p_user: a.user_id,
+      p_message: r.message,
+      p_price: ctx.price ?? null,
+      p_source: 'server',
+      p_push_sent: !quiet,
+    });
+    if (won !== true) continue;
+    fired++;
+    if (!quiet) {
+      await sendPush(a.user_id, {
+        title: a.symbol ? `🔔 ${ticker(a.symbol)}` : '🔔 ChartPocket',
+        body: a.note ? `${r.message} — ${a.note}` : r.message,
+        symbol: a.symbol,
+        tag: a.id,
+      });
+    }
+  }
+  return { checked: alerts.length, fired, quotes: Object.keys(quotes).length };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const body = (await req.json().catch(() => ({}))) as { test?: boolean };
+
+    // test push from a signed-in user
+    if (body.test) {
+      const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+      const { data, error } = await db.auth.getUser(token);
+      if (error || !data.user) return json({ error: 'Sign in required' }, 401);
+      const ok = await sendPush(data.user.id, { title: 'ChartPocket', body: 'Test notification — push alerts are working ✅', tag: 'test' });
+      return ok ? json({ ok: true }) : json({ error: 'No push subscription for this account. Turn on push alerts first.' }, 400);
+    }
+
+    // scheduled run
+    if (!env('CRON_SECRET') || req.headers.get('x-cron-secret') !== env('CRON_SECRET')) return json({ error: 'Forbidden' }, 403);
+    return json(await run());
+  } catch (e) {
+    console.error(e);
+    return json({ error: (e as Error).message }, 500);
+  }
+});

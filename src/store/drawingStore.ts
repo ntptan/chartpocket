@@ -1,0 +1,72 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { Drawing, DrawingPoint, DrawingType } from '../types';
+import { uid } from '../lib/format';
+
+interface DrawingState {
+  drawings: Drawing[];
+  tool: DrawingType | null;
+  pending: DrawingPoint[];
+  selectedId: string | null;
+  hidden: boolean;
+  color: string;
+  setTool: (t: DrawingType | null) => void;
+  addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
+  update: (id: string, p: Partial<Drawing>) => void;
+  remove: (id: string) => void;
+  removeAll: (symbol: string) => void;
+  select: (id: string | null) => void;
+  setHidden: (h: boolean) => void;
+  setColor: (c: string) => void;
+  /** used by sync */
+  replaceAll: (d: Drawing[]) => void;
+}
+
+const NEEDED: Record<DrawingType, number> = { hline: 1, trend: 2, rect: 2, fib: 2 };
+
+export const useDrawings = create<DrawingState>()(
+  persist(
+    (set, get) => ({
+      drawings: [],
+      tool: null,
+      pending: [],
+      selectedId: null,
+      hidden: false,
+      color: '#38bdf8',
+      setTool: (tool) => set({ tool, pending: [], selectedId: null }),
+      addPoint: (symbol, p) => {
+        const { tool, pending, color } = get();
+        if (!tool) return null;
+        const pts = [...pending, p];
+        if (pts.length < NEEDED[tool]) {
+          set({ pending: pts });
+          return null;
+        }
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color, updatedAt: Date.now() };
+        set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
+        return d;
+      },
+      update: (id, p) =>
+        set((s) => ({ drawings: s.drawings.map((d) => (d.id === id ? { ...d, ...p, updatedAt: Date.now() } : d)) })),
+      remove: (id) =>
+        set((s) => ({
+          drawings: s.drawings.map((d) => (d.id === id ? { ...d, deletedAt: Date.now(), updatedAt: Date.now() } : d)),
+          selectedId: s.selectedId === id ? null : s.selectedId,
+        })),
+      removeAll: (symbol) =>
+        set((s) => ({
+          drawings: s.drawings.map((d) =>
+            d.symbol === symbol && !d.deletedAt ? { ...d, deletedAt: Date.now(), updatedAt: Date.now() } : d,
+          ),
+          selectedId: null,
+        })),
+      select: (selectedId) => set({ selectedId }),
+      setHidden: (hidden) => set({ hidden }),
+      setColor: (color) => set({ color }),
+      replaceAll: (drawings) => set({ drawings }),
+    }),
+    { name: 'cp-drawings', version: 1, partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color }) },
+  ),
+);
+
+export const NEEDED_POINTS = NEEDED;
