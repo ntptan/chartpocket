@@ -14,7 +14,9 @@
   (`api.binance.com` บล็อก IP สหรัฐฯ ซึ่งรวมถึงเครื่อง cloud และ Supabase Edge Function บางภูมิภาค)
 - ห้าม commit `.env`, service_role key, VAPID private key — ใช้ Supabase Secrets
 - Supabase ของโปรเจกต์นี้แยกจาก ET Works
-- Dime! ไม่มี public API — ห้ามแกะ API ภายในหรือใช้รหัสผ่าน Dime! ราคาหุ้น US มาจาก Alpaca, พอร์ตบันทึกเอง/import CSV
+- ราคาหุ้น US มาจาก Alpaca · แอปไม่เชื่อมกับโบรก — พอร์ตคำนวณจากรายการซื้อขายที่ผู้ใช้บันทึกเอง (spec 4.7)
+- logic คำนวณพอร์ต (`src/lib/portfolio/`) และตรวจ alert (`src/lib/alerts/`) เป็น pure function + เขียน test ก่อน implement
+- ทุกตาราง Supabase เปิด RLS `user_id = auth.uid()`, เปลี่ยน schema ผ่านไฟล์ migration ใหม่เท่านั้น
 - Alpaca key ผู้ใช้กรอกใน Settings เก็บ localStorage เท่านั้น ห้ามอยู่ใน repo หรือ bundle
 
 ## Phase
@@ -22,7 +24,8 @@
 - [ ] Phase 2 — Indicators
 - [ ] Phase 3 — Watchlist + Search + Persist
 - [ ] Phase 3.5 — หุ้น US (Alpaca)
-- [ ] Phase 4 — Drawing Tools + In-app Alerts
-- [ ] Phase 4.5 — Portfolio (พอร์ตจาก Dime!)
+- [ ] Phase 4 — Drawing Tools + In-app Alerts (price / hline)
+- [ ] Phase 4.5 — Portfolio (บันทึกซื้อขาย รอบแรก) + alert จากทุนเฉลี่ย
 - [ ] Phase 5 — PWA + Supabase Sync + Deploy
 - [ ] Phase 6 — Background Push Alerts
+- [ ] Phase 6.5 — Portfolio + Alerts รอบถัดไป (split, ปันผล, เงินบาท, CSV, alert indicator/trailing)

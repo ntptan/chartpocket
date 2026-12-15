@@ -20,10 +20,11 @@
 
 | ข้อ | รายละเอียด |
 |---|---|
-| ผู้ใช้หลัก | ตัวเอง (เทรด crypto) ใช้บนมือถือ |
+| ผู้ใช้หลัก | ตัวเอง (เทรดหุ้น US เป็นหลัก + crypto) ใช้บนมือถือ |
 | ตลาดเริ่มต้น | Crypto (Binance spot) — ฟรี, real-time, ไม่ต้องใช้ API key |
-| ตลาดหลักของผู้ใช้ | หุ้น US (เทรดผ่าน Dime!) — ราคาจาก Alpaca (Phase 3.5) + บันทึกพอร์ตเอง (Phase 4.5) |
-| สิ่งที่ต้องได้ | กราฟแท่งเทียน real-time, เปลี่ยน timeframe, indicator พื้นฐาน, วาดเส้น, watchlist, แจ้งเตือนราคา |
+| ตลาดหลักของผู้ใช้ | หุ้น US — ราคาจาก Alpaca (Phase 3.5) |
+| พอร์ต | บันทึกรายการซื้อขายเอง → ทุนเฉลี่ย, กำไร/ขาดทุน, จุดซื้อขายบนกราฟ (Phase 4.5, 6.5) |
+| สิ่งที่ต้องได้ | กราฟแท่งเทียน real-time, เปลี่ยน timeframe, indicator พื้นฐาน, วาดเส้น, watchlist, แจ้งเตือน, พอร์ต |
 | Deploy | GitHub Pages (static) + Supabase (login, sync ข้อมูล, alert) |
 | ติดตั้งเป็นแอป | PWA — Add to Home Screen บน iOS/Android |
 
@@ -91,11 +92,10 @@ interface DataProvider {
 
 ## 3.5 Data Source — หุ้น US (Alpaca Market Data, Phase 3.5)
 
-ผู้ใช้เทรดหุ้น US ผ่านแอป Dime! เป็นหลัก แต่ **Dime! ไม่มี public API** → ดึงราคาหุ้น US จาก Alpaca แทน
-(ห้ามแกะ API ภายในของ Dime! หรือใช้ username/password ของ Dime! — ผิดเงื่อนไขและเสี่ยงบัญชีถูกล็อก)
+ผู้ใช้เทรดหุ้น US เป็นหลัก → ดึงราคาหุ้น US จาก Alpaca Market Data (แอปนี้ไม่เชื่อมกับโบรกใดๆ — พอร์ตบันทึกเอง ดูหัวข้อ 4.7)
 
 - สมัคร Alpaca แบบ **Paper Trading** (ฟรี ไม่มีเงินจริง) → ใช้ API key/secret ของ paper account ดึงข้อมูลอย่างเดียว
-- แพ็กฟรี (Basic): ประวัติแท่งเทียนจาก feed `sip` ได้ แต่ **ล่าช้า 15 นาที**, real-time ได้เฉพาะ feed `iex` (เฉพาะการซื้อขายบนตลาด IEX ราว 2–3% ของ volume → ราคา/volume อาจต่างจากที่เห็นใน Dime! เล็กน้อย) — ตรวจเงื่อนไขล่าสุดที่ docs ของ Alpaca ตอน implement
+- แพ็กฟรี (Basic): ประวัติแท่งเทียนจาก feed `sip` ได้ แต่ **ล่าช้า 15 นาที**, real-time ได้เฉพาะ feed `iex` (เฉพาะการซื้อขายบนตลาด IEX ราว 2–3% ของ volume → ราคา/volume อาจต่างจากแอปโบรกเล็กน้อย) — ตรวจเงื่อนไขล่าสุดที่ docs ของ Alpaca ตอน implement
 - REST: `GET https://data.alpaca.markets/v2/stocks/{symbol}/bars?timeframe=1Hour&limit=…&feed=iex` (header `APCA-API-KEY-ID`, `APCA-API-SECRET-KEY`)
 - WebSocket: `wss://stream.data.alpaca.markets/v2/iex` → ส่ง auth message แล้ว subscribe `bars` / `trades`
 - Symbol search: `GET https://paper-api.alpaca.markets/v2/assets?status=active&asset_class=us_equity` (cache 24 ชม. เหมือน exchangeInfo)
@@ -111,6 +111,11 @@ interface DataProvider {
 - ช่วงตลาดปิด/วันหยุด ไม่มีแท่ง → แกนเวลาไม่ต้องเว้นช่องว่าง
 - แท่ง `1d`, `1w` ยึดวันทำการตามเวลา New York แต่แสดงเวลาตาม timezone ที่ตั้งไว้ (default Asia/Bangkok)
 - ไม่มี % 24h → ใช้ % เทียบราคาปิดวันก่อน (previous close)
+
+### อัตราแลกเปลี่ยน THB/USD (Phase 6.5)
+- เรตย้อนหลังรายวันจากแหล่งฟรี เช่น `https://api.frankfurter.app/{YYYY-MM-DD}?from=USD&to=THB` (เรต ECB, ไม่มีวันหยุด → ใช้วันทำการก่อนหน้า) — ตรวจเงื่อนไขตอน implement
+- cache เรตรายวันไว้ในเครื่อง (เรตย้อนหลังไม่เปลี่ยน)
+- ทำเป็น `FxProvider` แยกจาก `DataProvider`
 
 ---
 
@@ -160,28 +165,119 @@ lightweight-charts ไม่มี drawing tools ในตัว → ทำเ�
 - [ ] แตะ = เปิดกราฟ symbol นั้น
 - [ ] Symbol search (ค้นจาก `GET /api/v3/exchangeInfo`, cache ไว้ใน localStorage 24 ชม.)
 
-### 4.5 Price Alerts
-- [ ] ตั้ง alert: ราคา ข้ามขึ้น / ข้ามลง / แตะเส้น horizontal line
-- [ ] Phase 4: แจ้งเตือนเมื่อแอปเปิดอยู่ (in-app toast + vibration)
-- [ ] Phase 6: แจ้งเตือนตอนแอปปิด → Supabase Edge Function + Cron เช็คราคาทุก 1 นาที → **Web Push**
-  - iOS ต้องติดตั้งเป็น PWA (Add to Home Screen) ก่อน ถึงจะรับ push ได้ (iOS 16.4+)
+### 4.5 Alerts (ระบบแจ้งเตือน)
+
+**ประเภท**
+| ประเภท (`type`) | ตัวอย่าง | Phase |
+|---|---|---|
+| `price` | NVDA ข้ามขึ้น > $150 / ข้ามลง < $120 | 4 |
+| `hline` | ราคาแตะเส้นแนวนอนที่วาดไว้ (ลากเส้น = ราคาใน alert ขยับตาม) | 4 |
+| `avg_cost` | ลง −10% / ขึ้น +20% จากทุนเฉลี่ยของหุ้นที่ถือ | 4.5 |
+| `day_change` | วันนี้ขึ้น/ลงเกิน x% (เทียบราคาปิดวันก่อน / 24h สำหรับ crypto) | 6.5 |
+| `trailing` | ราคาลงจากจุดสูงสุดตั้งแต่ตั้ง alert เกิน x% | 6.5 |
+| `indicator` | RSI < 30 / > 70, EMA เส้นเร็วตัดเส้นช้า — เช็คตอนแท่งปิด, timeframe ≥ 15m | 6.5 |
+| `portfolio` | กำไร/ขาดทุนรวมทั้งพอร์ตเกิน x | 6.5 |
+| `market` | ตลาด US เปิด (เตือนล่วงหน้า x นาทีได้) | 6.5 |
+
+**ตั้งค่าแต่ละ alert**
+- symbol, เงื่อนไข, ค่า (`params` jsonb), timeframe (เฉพาะ indicator)
+- `repeat`: `once` (แจ้งแล้วปิดตัวเอง) / `every` (แจ้งซ้ำได้ โดยเว้นอย่างน้อย `cooldown_min` นาที)
+- วันหมดอายุ (optional), หมายเหตุ (เช่น "ถึงแล้วขายครึ่งหนึ่ง")
+- หุ้น US: `market_hours_only` (default true) หรือรวม pre/after-hours
+
+**ช่องทาง**
+- Phase 4: in-app toast + vibrate + เสียง (ตอนแอปเปิด)
+- Phase 6: **Web Push** (ตอนปิดแอป/ล็อกจอ) + ประวัติการแจ้งเตือนในแอป (`alert_events`)
+- ช่วงห้ามรบกวน เช่น 23:00–07:00 (Phase 6.5): ไม่ส่ง push แต่ยังบันทึกประวัติ
+
+**การตรวจจับ**
+- แอปเปิด: เช็คจากราคา WebSocket ทุก tick → แจ้งทันที
+- แอปปิด: Edge Function `check-alerts` ทุก 1 นาที (pg_cron)
+  - ดึงราคาครั้งเดียวต่อ symbol ที่มี alert active (crypto: `data-api.binance.vision`, หุ้น US: Alpaca key ใน Supabase Secrets)
+  - ตรวจ "ข้ามเส้น" โดยเทียบ `last_price` รอบก่อนกับราคาปัจจุบัน (ไม่ต้องตรงเป๊ะ)
+  - หุ้น US ข้ามรอบเมื่อตลาดปิด (ตาม `market_hours_only`)
+  - indicator: ดึงแท่งเฉพาะตอนแท่งปิด คำนวณด้วยโค้ด indicator ชุดเดียวกับ frontend (แชร์ไฟล์ pure function)
+  - ข้อจำกัด: ช้าสุด ~1 นาที, ราคาที่พุ่งแล้วกลับภายใน 1 นาทีอาจหลุด — บอกผู้ใช้ในหน้า Alerts
+- กันแจ้งซ้ำ: ใครเจอก่อน (เครื่องหรือ server) อัปเดต `last_triggered_at` + insert `alert_events` ใน transaction เดียว อีกฝั่งเห็นแล้วไม่ส่งซ้ำ
+
+**UX**
+- กดค้างบนกราฟ → "ตั้งแจ้งเตือนที่ราคานี้"
+- แตะเส้นแนวนอน → "แจ้งเมื่อแตะ"
+- หน้าพอร์ต → "ตั้งจุดตัดขาดทุน / ทำกำไร" (ใส่ % จากทุนเฉลี่ยให้)
+- หน้า Alerts: แท็บ ใช้งานอยู่ / แจ้งแล้ว / ประวัติ · ปัดเพื่อลบ · แตะเพื่อแก้หรือหยุดชั่วคราว
+- alert แสดงบนกราฟเป็นเส้นประ + ไอคอน 🔔
+
+**Web Push**
+- ขอ permission **หลังผู้ใช้ตั้ง alert ครั้งแรก** ไม่ถามตอนเปิดแอป
+- iOS ต้อง Add to Home Screen ก่อน (iOS 16.4+) → ถ้ายังไม่ติดตั้ง แสดงวิธีติดตั้ง
+- ปุ่ม "ทดสอบแจ้งเตือน" ใน Settings
+- รองรับหลายเครื่อง (`push_subscriptions`), ลบ subscription ที่ได้ 404/410 อัตโนมัติ
+- VAPID private key อยู่ใน Supabase Secrets เท่านั้น
 
 ### 4.6 Layout / Settings
 - [ ] จำ symbol, timeframe, indicators ล่าสุด (persist)
 - [ ] ตั้งค่า timezone (default Asia/Bangkok)
 - [ ] สีแท่งเทียน custom
 - [ ] ช่องกรอก Alpaca API key/secret (เก็บในเครื่องเท่านั้น) + ปุ่มทดสอบการเชื่อมต่อ
+- [ ] ปุ่มทดสอบแจ้งเตือน, ช่วงห้ามรบกวน, เปิด/ปิดหุ้นที่ถือใน watchlist
 
-### 4.7 Portfolio (พอร์ตหุ้นจาก Dime!, Phase 4.5)
-Dime! ไม่มี API → ผู้ใช้บันทึกรายการซื้อขายเอง หรือ import จากไฟล์
-- [ ] บันทึกรายการ: ซื้อ / ขาย / ปันผล / ค่าธรรมเนียม — symbol, วันที่, จำนวนหุ้น (รองรับเศษหุ้น เช่น 0.125), ราคา USD, ค่าธรรมเนียม, อัตราแลกเปลี่ยน THB/USD ณ วันนั้น (optional), หมายเหตุ
-- [ ] Import CSV: ให้ผู้ใช้จับคู่คอลัมน์เอง (column mapping) + จำ mapping ไว้ใช้ครั้งหน้า + preview ก่อนบันทึก + กันรายการซ้ำ
-  - ถ้าได้ไฟล์ statement ตัวอย่างจาก Dime! ค่อยทำ preset สำหรับไฟล์ของ Dime! (ยังไม่รู้รูปแบบไฟล์ — **ห้ามเดา**)
-- [ ] หน้าพอร์ต: หุ้นที่ถือ, จำนวน, ทุนเฉลี่ย, ราคาล่าสุด, มูลค่า, กำไร/ขาดทุน (USD และ THB) ทั้งที่ยังไม่ขาย และขายแล้ว
-- [ ] ทุนเฉลี่ยคิดแบบ average cost (เหมือนที่โบรกส่วนใหญ่แสดง)
-- [ ] บนกราฟ: จุดซื้อ/ขายเป็น marker + เส้นทุนเฉลี่ย (ซ่อนได้)
-- [ ] Export CSV เพื่อสำรองข้อมูล
-- ทุก logic คำนวณพอร์ตเป็น pure function ใน `src/lib/portfolio/` + Vitest
+
+### 4.7 Portfolio — บันทึกรายการซื้อขาย
+แอปไม่เชื่อมกับโบรก → ผู้ใช้บันทึกรายการเอง แอปคำนวณพอร์ตจากรายการทั้งหมด (transaction log เป็นข้อมูลจริงเพียงแหล่งเดียว)
+
+**ข้อมูลแต่ละรายการ** (ดู type `Trade`)
+| ช่อง | หมายเหตุ |
+|---|---|
+| symbol | เลือกจาก search (`US:NVDA`, `BINANCE:BTCUSDT`) |
+| type | `buy` / `sell` / `dividend` / `split` / `fee` |
+| วันที่ (+เวลา optional) | ย้อนหลังได้ |
+| qty | รองรับเศษหุ้น (เก็บ numeric ไม่ใช้ float ในฐานข้อมูล) |
+| price | ราคาต่อหุ้น (USD สำหรับหุ้น US) |
+| fee | บวกเข้าทุนตอนซื้อ, หักออกจากเงินที่ได้ตอนขาย |
+| tax | ภาษีหัก ณ ที่จ่าย (ใช้กับ dividend) |
+| fxRate | THB ต่อ 1 USD ณ วันนั้น — ดึงให้อัตโนมัติ แก้เองได้ (Phase 6.5) |
+| account | ชื่อบัญชี/โบรก (มีหลายบัญชีได้) |
+| note, tags | เหตุผล / กลยุทธ์ |
+
+**การกรอก**
+- "เพิ่มหุ้นที่ถืออยู่" (ทางลัดตอนเริ่ม): กรอกจำนวน + ทุนเฉลี่ย → บันทึกเป็น `buy` ตั้งต้น 1 รายการ (`source: 'opening'`)
+- ปุ่ม ซื้อ / ขาย ในหน้ากราฟ: เติม symbol + ราคาล่าสุดให้
+- เลือกวันย้อนหลัง → เติมราคาปิดวันนั้นให้ (แก้ได้)
+- validate: ขายเกินจำนวนที่ถือ ณ วันนั้นไม่ได้, qty/price > 0
+- แก้ไข / ลบ (ต้องยืนยัน) / คัดลอกรายการ → คำนวณพอร์ตใหม่ทันที
+- ฟอร์มเป็น bottom sheet, ช่องตัวเลขใช้ `inputmode="decimal"`
+
+**ระบบคำนวณ** (`src/lib/portfolio/`, pure functions, เขียน test ก่อน)
+- เรียงรายการตามวันที่ (+ลำดับที่บันทึก) แล้วคำนวณใหม่ทั้งหมดทุกครั้ง → แก้รายการย้อนหลังได้ไม่เพี้ยน
+- ทุนเฉลี่ย (average cost): ซื้อ → ทุนรวม += qty×price + fee · ขาย → จำนวนลด, ทุนเฉลี่ยต่อหุ้นเท่าเดิม
+- กำไรขายแล้ว (realized) = (ราคาขาย − ทุนเฉลี่ย) × qty − fee
+- กำไรยังไม่ขาย (unrealized) = (ราคาล่าสุด − ทุนเฉลี่ย) × จำนวนที่ถือ
+- `split` (เช่น 10:1): จำนวน ×10, ทุนต่อหุ้น ÷10, ทุนรวมเท่าเดิม · marker บนกราฟปรับตาม
+- `dividend`: เป็นรายได้ ไม่ลดทุน · แสดงก่อน/หลังหักภาษี
+- ขายหมดแล้วซื้อใหม่ = เริ่มทุนเฉลี่ยรอบใหม่
+- ปัดเศษเฉพาะตอนแสดงผล ไม่ปัดระหว่างคำนวณ
+- test ต้องครอบคลุม: ซื้อหลายครั้ง, ขายบางส่วน, ขายหมดแล้วซื้อใหม่, เศษหุ้น, fee, split, dividend, แก้รายการย้อนหลัง, ขายเกิน
+
+**เงินบาท** (Phase 6.5)
+- ตัวเลขหลักเป็น USD + แสดง THB คู่กัน
+- แยกกำไรเป็น: กำไรจากราคาหุ้น และ กำไร/ขาดทุนจากค่าเงิน
+
+**หน้าจอ**
+- หน้าพอร์ต: มูลค่ารวม, กำไรวันนี้, กำไรรวม + รายการหุ้นที่ถือ (เรียงตามมูลค่า / % กำไร)
+- หน้าหุ้นรายตัว: ทุนเฉลี่ย, จำนวน, ประวัติซื้อขาย, ปันผลรวม, ปุ่มตั้ง alert จากทุน
+- ประวัติทั้งหมด: กรองตาม symbol / type / ช่วงวันที่ / บัญชี
+- บนกราฟ: marker ▲ ซื้อ / ▼ ขาย + เส้นทุนเฉลี่ย (ซ่อนได้)
+- สรุปรายปี (Phase 6.5): realized + ปันผล แยกตามปี (ข้อมูลประกอบเรื่องภาษีเงินได้จากต่างประเทศ — แสดงข้อความว่าไม่ใช่คำแนะนำด้านภาษี)
+- กราฟวงกลมสัดส่วนพอร์ต (Phase 6.5)
+
+**เชื่อมส่วนอื่น**
+- หุ้นที่ถืออยู่ขึ้นใน watchlist อัตโนมัติ (ปิดได้ใน Settings)
+- alert `avg_cost` (หัวข้อ 4.5)
+
+**การเก็บข้อมูล**
+- Phase 4.5: localStorage (ใช้ offline ได้)
+- Phase 5: sync ตาราง `trades` — แต่ละแถวมี `updated_at`, ชนกันใช้อันที่แก้ล่าสุด, ลบแบบ soft delete (`deleted_at`) กู้คืนได้
+- Phase 6.5: export / import CSV (ผู้ใช้จับคู่คอลัมน์เอง, จำ mapping, preview ก่อนบันทึก, กันรายการซ้ำ)
 
 ---
 
@@ -239,6 +335,7 @@ chartpocket/
 │   │   │   └── BottomSheet.tsx
 │   │   ├── watchlist/
 │   │   ├── alerts/
+│   │   ├── portfolio/            # หน้าพอร์ต, ฟอร์มซื้อขาย, ประวัติ
 │   │   └── search/SymbolSearch.tsx
 │   ├── lib/
 │   │   ├── data/
@@ -248,13 +345,17 @@ chartpocket/
 │   │   ├── indicators/
 │   │   │   ├── sma.ts  ema.ts  rsi.ts  macd.ts  bb.ts  vwap.ts  stochRsi.ts
 │   │   │   └── __tests__/
+│   │   ├── portfolio/            # คำนวณพอร์ต (pure) + __tests__/
+│   │   ├── alerts/               # ตรวจเงื่อนไข alert (pure, ใช้ร่วมกับ Edge Function)
+│   │   ├── fx.ts                 # FxProvider (Phase 6.5)
 │   │   ├── heikinAshi.ts
 │   │   └── supabase.ts               # Phase 5
 │   ├── store/
 │   │   ├── chartStore.ts             # symbol, tf, chartType, indicators
 │   │   ├── drawingStore.ts
 │   │   ├── watchlistStore.ts
-│   │   └── alertStore.ts
+│   │   ├── alertStore.ts
+│   │   └── portfolioStore.ts
 │   ├── types.ts                      # Candle, Timeframe, SymbolInfo, Drawing, Alert
 │   └── styles/index.css
 ├── supabase/                         # Phase 5-6
@@ -280,18 +381,30 @@ interface Drawing {
 
 interface Alert {
   id: string; symbol: string;
-  condition: 'cross_up' | 'cross_down';
-  price: number; active: boolean;
-  note?: string; triggeredAt?: number;
+  type: 'price' | 'hline' | 'avg_cost' | 'day_change' | 'trailing' | 'indicator' | 'portfolio' | 'market';
+  params: Record<string, unknown>;     // เช่น { direction: 'up', price: 150 } / { pct: -10 } / { indicator: 'rsi', below: 30, tf: '1h' }
+  repeat: 'once' | 'every'; cooldownMin?: number;
+  marketHoursOnly?: boolean; expiresAt?: number;
+  active: boolean; note?: string;
+  drawingId?: string;                  // ผูกกับเส้น hline
+  lastTriggeredAt?: number;
 }
 
 interface Trade {
-  id: string; symbol: string;            // เช่น 'US:AAPL'
-  side: 'buy' | 'sell' | 'dividend' | 'fee';
-  date: string;                          // YYYY-MM-DD
-  qty: number; price: number;            // USD
-  fee: number; fxRate?: number;          // THB ต่อ 1 USD
-  note?: string; source: 'manual' | 'csv';
+  id: string; symbol: string;            // เช่น 'US:NVDA'
+  type: 'buy' | 'sell' | 'dividend' | 'split' | 'fee';
+  date: string; time?: string;           // YYYY-MM-DD, HH:mm
+  qty: number; price: number;            // split: qty = อัตราส่วน (เช่น 10), price = 0
+  fee: number; tax?: number;             // tax = ภาษีหัก ณ ที่จ่ายของปันผล
+  fxRate?: number;                       // THB ต่อ 1 USD
+  account?: string; note?: string; tags?: string[];
+  source: 'manual' | 'opening' | 'csv';
+  updatedAt: number; deletedAt?: number;
+}
+
+interface Holding {                      // คำนวณจาก Trade[] ไม่เก็บลงฐานข้อมูล
+  symbol: string; qty: number; avgCost: number; totalCost: number;
+  realizedPnl: number; dividends: number;
 }
 ```
 
@@ -317,19 +430,39 @@ create table drawings (
 create table alerts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
-  symbol text not null,
-  condition text check (condition in ('cross_up','cross_down')),
-  price numeric not null,
+  symbol text,                           -- null ได้สำหรับ type 'portfolio' / 'market'
+  type text not null check (type in ('price','hline','avg_cost','day_change','trailing','indicator','portfolio','market')),
+  params jsonb not null default '{}',
+  repeat text not null default 'once' check (repeat in ('once','every')),
+  cooldown_min int default 30,
+  market_hours_only boolean default true,
+  expires_at timestamptz,
   active boolean default true,
   note text,
-  last_price numeric,          -- ใช้ตรวจการข้ามราคา
-  triggered_at timestamptz
+  drawing_id uuid,
+  last_price numeric,                    -- ใช้ตรวจการข้ามราคา
+  peak_price numeric,                    -- ใช้กับ trailing
+  last_triggered_at timestamptz,
+  updated_at timestamptz default now()
+);
+
+create table alert_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users not null,
+  alert_id uuid references alerts on delete set null,
+  symbol text,
+  message text not null,
+  price numeric,
+  source text check (source in ('client','server')),
+  push_sent boolean default false,
+  created_at timestamptz default now()
 );
 
 create table push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   subscription jsonb not null,
+  user_agent text,
   created_at timestamptz default now()
 );
 
@@ -337,20 +470,36 @@ create table trades (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users not null,
   symbol text not null,
-  side text not null check (side in ('buy','sell','dividend','fee')),
+  type text not null check (type in ('buy','sell','dividend','split','fee')),
   trade_date date not null,
+  trade_time time,
   qty numeric not null default 0,
   price numeric not null default 0,
   fee numeric not null default 0,
+  tax numeric,
   fx_rate numeric,
+  account text,
   note text,
-  source text not null default 'manual',
-  created_at timestamptz default now()
+  tags text[],
+  source text not null default 'manual' check (source in ('manual','opening','csv')),
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  deleted_at timestamptz
+);
+
+create table user_settings (
+  user_id uuid references auth.users primary key,
+  quiet_start time,                      -- ช่วงห้ามรบกวน (เวลาตาม timezone)
+  quiet_end time,
+  timezone text default 'Asia/Bangkok',
+  holdings_in_watchlist boolean default true,
+  updated_at timestamptz default now()
 );
 ```
-- เปิด **RLS** ทุกตาราง: `user_id = auth.uid()`
-- Edge Function `check-alerts`: รันทุก 1 นาที (pg_cron) → ดึงราคาจาก Binance `/api/v3/ticker/price` → เทียบกับ `last_price` → ถ้าข้าม ส่ง Web Push (VAPID) → set `active=false`
-- เก็บ VAPID private key ใน Supabase secrets เท่านั้น ห้าม commit
+- เปิด **RLS** ทุกตาราง: `user_id = auth.uid()` ครบ select/insert/update/delete
+- Edge Function `check-alerts`: รันทุก 1 นาที (pg_cron) — รายละเอียดในหัวข้อ 4.5
+- เก็บ VAPID private key และ Alpaca key ฝั่ง server ใน Supabase Secrets เท่านั้น ห้าม commit
+- ทุกการเปลี่ยน schema เป็นไฟล์ migration ใหม่ใน `supabase/migrations/` และรันซ้ำได้ (`if not exists`)
 
 ---
 
@@ -387,15 +536,19 @@ create table trades (
 ### Phase 4 — Drawing Tools + In-app Alerts
 - HLine, TrendLine, Rect, Fib ด้วย Series Primitives
 - Tap-tap placement + magnifier
-- Alert แบบ in-app (toast + vibrate) + สร้าง alert จาก HLine ได้
-- ✅ Done เมื่อ: วาดเส้นบนมือถือได้แม่นโดยไม่ชนกับ pan
+- Alert `price` + `hline` แบบ in-app (toast + vibrate + เสียง), สร้างจากกดค้างบนกราฟ / แตะเส้น
+- หน้า Alerts (ใช้งานอยู่ / แจ้งแล้ว), เส้นประ 🔔 บนกราฟ
+- logic ตรวจเงื่อนไขอยู่ใน `src/lib/alerts/` (pure + test)
+- ✅ Done เมื่อ: วาดเส้นบนมือถือได้แม่นโดยไม่ชนกับ pan, ราคาข้ามเส้นแล้วแจ้งในแอป
 
-### Phase 4.5 — Portfolio (พอร์ตจาก Dime!)
-- เขียน test ของ `src/lib/portfolio/` ก่อน (ทุนเฉลี่ย, กำไรขายแล้ว/ยังไม่ขาย, เศษหุ้น, ปันผล)
-- ฟอร์มบันทึกรายการ (bottom sheet), import/export CSV, หน้าพอร์ต
+### Phase 4.5 — Portfolio (บันทึกซื้อขาย รอบแรก)
+- เขียน test ของ `src/lib/portfolio/` ก่อน (ยกเว้น split/dividend ไว้ 6.5)
+- "เพิ่มหุ้นที่ถืออยู่", ฟอร์มซื้อ/ขาย, แก้/ลบ/คัดลอก, validate ขายเกิน
+- หน้าพอร์ต, หน้าหุ้นรายตัว, ประวัติ + ตัวกรอง
 - marker ซื้อ/ขาย + เส้นทุนเฉลี่ยบนกราฟ
-- เก็บใน localStorage ก่อน (sync ขึ้น Supabase ใน Phase 5)
-- ✅ Done เมื่อ: กรอกรายการจาก Dime! แล้ว ทุนเฉลี่ย/จำนวนหุ้นตรงกับที่แอป Dime! แสดง
+- alert `avg_cost` (in-app)
+- เก็บใน localStorage (sync ใน Phase 5)
+- ✅ Done เมื่อ: กรอกซื้อ 3 ครั้ง ขาย 1 ครั้ง แล้วทุนเฉลี่ย / จำนวน / กำไรขายแล้ว ตรงกับที่คำนวณมือ
 
 ### Phase 5 — PWA + Supabase Sync + Deploy
 - vite-plugin-pwa (manifest, icons, offline shell)
@@ -405,16 +558,27 @@ create table trades (
 - ✅ Done เมื่อ: Add to Home Screen ได้, login แล้วข้อมูลตามไปทุกเครื่อง
 
 ### Phase 6 — Background Push Alerts
-- Edge Function `check-alerts` + pg_cron (crypto จาก Binance, หุ้น US จาก Alpaca ด้วย key ใน Supabase Secrets — เช็คเฉพาะช่วงตลาดเปิด)
-- Web Push (VAPID) + service worker รับ push
-- ✅ Done เมื่อ: ล็อกจอแล้วยังได้แจ้งเตือนเมื่อราคาแตะ
+- ตาราง alerts (ฉบับเต็ม), alert_events, push_subscriptions, user_settings
+- Edge Function `check-alerts` + pg_cron ทุก 1 นาที (crypto: data-api.binance.vision, หุ้น US: Alpaca — เฉพาะเวลาตลาดเปิด)
+- Web Push (VAPID) + service worker รับ push, ขอ permission หลังตั้ง alert แรก, ปุ่มทดสอบ
+- กันแจ้งซ้ำระหว่างเครื่องกับ server, แท็บประวัติการแจ้งเตือน
+- ✅ Done เมื่อ: ล็อกจอแล้วยังได้แจ้งเตือนเมื่อราคาแตะ และไม่ได้แจ้งซ้ำตอนเปิดแอปกลับมา
+
+### Phase 6.5 — Portfolio + Alerts รอบถัดไป
+- Trade: `split`, `dividend` + ภาษีหัก ณ ที่จ่าย, `fee`
+- เงินบาท: FxProvider, เรตย้อนหลังอัตโนมัติ, แยกกำไรหุ้น / กำไรค่าเงิน
+- สรุปรายปี, กราฟวงกลมสัดส่วนพอร์ต
+- import / export CSV
+- Alert: `day_change`, `trailing`, `indicator`, `portfolio`, `market`, ช่วงห้ามรบกวน
+- ✅ Done เมื่อ: บันทึก split 10:1 แล้วจำนวน/ทุนถูกต้อง, export แล้ว import กลับได้ครบไม่ซ้ำ, alert RSI แจ้งตอนแท่งปิด
 
 ### Backlog (ทีหลัง)
 - Multi-chart layout (2–4 กราฟ) สำหรับแท็บเล็ต
 - Replay mode (เล่นแท่งย้อนหลัง)
 - Volume Profile
 - Data provider อื่น: Bybit, OKX, หุ้นไทย (Settrade Open API), forex
-- Preset import statement ของ Dime! (เมื่อได้ไฟล์ตัวอย่าง)
+- Preset import CSV ของโบรกที่ใช้ (เมื่อได้ไฟล์ตัวอย่าง)
+- คิดทุนแบบ FIFO เป็นตัวเลือก
 - Paper trading (จำลองเปิดออเดอร์บนกราฟ)
 - i18n ภาษาไทย
 
