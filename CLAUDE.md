@@ -13,7 +13,7 @@
 - Binance base URL ต้องตั้งค่าได้ — ใช้ `data-api.binance.vision` เป็นค่าเริ่มต้น / สำรอง
   (`api.binance.com` บล็อก IP สหรัฐฯ ซึ่งรวมถึงเครื่อง cloud และ Supabase Edge Function บางภูมิภาค)
 - ห้าม commit `.env`, service_role key, VAPID private key — ใช้ Supabase Secrets
-- Supabase ของโปรเจกต์นี้แยกจาก ET Works
+- Supabase ของโปรเจกต์นี้แยกจาก ET Works — project `chartpocket` ref `pehbhgfgqscpthyquide` (eu-west-1). ตั้งค่าแล้ว 2026-12-15: init + cron migration, Auth URL, secrets VAPID_*/CRON_SECRET, Vault project_url/cron_secret, deploy check-alerts (verify_jwt=false). ยังไม่ตั้ง ALPACA_* (server ตรวจหุ้น US ไม่ได้จนกว่าจะใส่) · URL/anon/VAPID public เป็นค่า default ใน deploy.yml
 - ราคาหุ้น US มาจาก Alpaca · แอปไม่เชื่อมกับโบรก — พอร์ตคำนวณจากรายการซื้อขายที่ผู้ใช้บันทึกเอง (spec 4.7)
 - logic คำนวณพอร์ต (`src/lib/portfolio/`) และตรวจ alert (`src/lib/alerts/`) เป็น pure function + เขียน test ก่อน implement
 - ทุกตาราง Supabase เปิด RLS `user_id = auth.uid()`, เปลี่ยน schema ผ่านไฟล์ migration ใหม่เท่านั้น
