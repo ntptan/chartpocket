@@ -22,6 +22,7 @@
 |---|---|
 | ผู้ใช้หลัก | ตัวเอง (เทรด crypto) ใช้บนมือถือ |
 | ตลาดเริ่มต้น | Crypto (Binance spot) — ฟรี, real-time, ไม่ต้องใช้ API key |
+| ตลาดหลักของผู้ใช้ | หุ้น US (เทรดผ่าน Dime!) — ราคาจาก Alpaca (Phase 3.5) + บันทึกพอร์ตเอง (Phase 4.5) |
 | สิ่งที่ต้องได้ | กราฟแท่งเทียน real-time, เปลี่ยน timeframe, indicator พื้นฐาน, วาดเส้น, watchlist, แจ้งเตือนราคา |
 | Deploy | GitHub Pages (static) + Supabase (login, sync ข้อมูล, alert) |
 | ติดตั้งเป็นแอป | PWA — Add to Home Screen บน iOS/Android |
@@ -88,6 +89,31 @@ interface DataProvider {
 
 ---
 
+## 3.5 Data Source — หุ้น US (Alpaca Market Data, Phase 3.5)
+
+ผู้ใช้เทรดหุ้น US ผ่านแอป Dime! เป็นหลัก แต่ **Dime! ไม่มี public API** → ดึงราคาหุ้น US จาก Alpaca แทน
+(ห้ามแกะ API ภายในของ Dime! หรือใช้ username/password ของ Dime! — ผิดเงื่อนไขและเสี่ยงบัญชีถูกล็อก)
+
+- สมัคร Alpaca แบบ **Paper Trading** (ฟรี ไม่มีเงินจริง) → ใช้ API key/secret ของ paper account ดึงข้อมูลอย่างเดียว
+- แพ็กฟรี (Basic): ประวัติแท่งเทียนจาก feed `sip` ได้ แต่ **ล่าช้า 15 นาที**, real-time ได้เฉพาะ feed `iex` (เฉพาะการซื้อขายบนตลาด IEX ราว 2–3% ของ volume → ราคา/volume อาจต่างจากที่เห็นใน Dime! เล็กน้อย) — ตรวจเงื่อนไขล่าสุดที่ docs ของ Alpaca ตอน implement
+- REST: `GET https://data.alpaca.markets/v2/stocks/{symbol}/bars?timeframe=1Hour&limit=…&feed=iex` (header `APCA-API-KEY-ID`, `APCA-API-SECRET-KEY`)
+- WebSocket: `wss://stream.data.alpaca.markets/v2/iex` → ส่ง auth message แล้ว subscribe `bars` / `trades`
+- Symbol search: `GET https://paper-api.alpaca.markets/v2/assets?status=active&asset_class=us_equity` (cache 24 ชม. เหมือน exchangeInfo)
+- ทำเป็น `AlpacaProvider implements DataProvider` — ห้ามแก้ BinanceProvider; เลือก provider ตามรูปแบบ symbol (`BINANCE:BTCUSDT`, `US:AAPL`)
+
+ความปลอดภัยของ key:
+- **ห้ามใส่ key ใน repo หรือ `.env` ที่ build เข้า bundle** (เว็บอยู่บน GitHub Pages ใครก็เปิดดูได้)
+- ผู้ใช้กรอก key เองในหน้า Settings → เก็บใน localStorage ของเครื่องเท่านั้น (ไม่ sync ขึ้น Supabase)
+- Phase 6 (alert ตอนปิดแอป) ใช้ key ชุดเดียวกันเก็บใน Supabase Secrets ฝั่ง Edge Function
+
+ความต่างจาก crypto ที่ต้องรองรับ:
+- ตลาดเปิด–ปิด (ไม่ใช่ 24/7): โชว์สถานะ Pre-market / Open / After-hours / Closed บน header (`GET /v2/clock`)
+- ช่วงตลาดปิด/วันหยุด ไม่มีแท่ง → แกนเวลาไม่ต้องเว้นช่องว่าง
+- แท่ง `1d`, `1w` ยึดวันทำการตามเวลา New York แต่แสดงเวลาตาม timezone ที่ตั้งไว้ (default Asia/Bangkok)
+- ไม่มี % 24h → ใช้ % เทียบราคาปิดวันก่อน (previous close)
+
+---
+
 ## 4. Features
 
 ### 4.1 Chart (core)
@@ -144,6 +170,18 @@ lightweight-charts ไม่มี drawing tools ในตัว → ทำเ�
 - [ ] จำ symbol, timeframe, indicators ล่าสุด (persist)
 - [ ] ตั้งค่า timezone (default Asia/Bangkok)
 - [ ] สีแท่งเทียน custom
+- [ ] ช่องกรอก Alpaca API key/secret (เก็บในเครื่องเท่านั้น) + ปุ่มทดสอบการเชื่อมต่อ
+
+### 4.7 Portfolio (พอร์ตหุ้นจาก Dime!, Phase 4.5)
+Dime! ไม่มี API → ผู้ใช้บันทึกรายการซื้อขายเอง หรือ import จากไฟล์
+- [ ] บันทึกรายการ: ซื้อ / ขาย / ปันผล / ค่าธรรมเนียม — symbol, วันที่, จำนวนหุ้น (รองรับเศษหุ้น เช่น 0.125), ราคา USD, ค่าธรรมเนียม, อัตราแลกเปลี่ยน THB/USD ณ วันนั้น (optional), หมายเหตุ
+- [ ] Import CSV: ให้ผู้ใช้จับคู่คอลัมน์เอง (column mapping) + จำ mapping ไว้ใช้ครั้งหน้า + preview ก่อนบันทึก + กันรายการซ้ำ
+  - ถ้าได้ไฟล์ statement ตัวอย่างจาก Dime! ค่อยทำ preset สำหรับไฟล์ของ Dime! (ยังไม่รู้รูปแบบไฟล์ — **ห้ามเดา**)
+- [ ] หน้าพอร์ต: หุ้นที่ถือ, จำนวน, ทุนเฉลี่ย, ราคาล่าสุด, มูลค่า, กำไร/ขาดทุน (USD และ THB) ทั้งที่ยังไม่ขาย และขายแล้ว
+- [ ] ทุนเฉลี่ยคิดแบบ average cost (เหมือนที่โบรกส่วนใหญ่แสดง)
+- [ ] บนกราฟ: จุดซื้อ/ขายเป็น marker + เส้นทุนเฉลี่ย (ซ่อนได้)
+- [ ] Export CSV เพื่อสำรองข้อมูล
+- ทุก logic คำนวณพอร์ตเป็น pure function ใน `src/lib/portfolio/` + Vitest
 
 ---
 
@@ -246,6 +284,15 @@ interface Alert {
   price: number; active: boolean;
   note?: string; triggeredAt?: number;
 }
+
+interface Trade {
+  id: string; symbol: string;            // เช่น 'US:AAPL'
+  side: 'buy' | 'sell' | 'dividend' | 'fee';
+  date: string;                          // YYYY-MM-DD
+  qty: number; price: number;            // USD
+  fee: number; fxRate?: number;          // THB ต่อ 1 USD
+  note?: string; source: 'manual' | 'csv';
+}
 ```
 
 ---
@@ -285,6 +332,21 @@ create table push_subscriptions (
   subscription jsonb not null,
   created_at timestamptz default now()
 );
+
+create table trades (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users not null,
+  symbol text not null,
+  side text not null check (side in ('buy','sell','dividend','fee')),
+  trade_date date not null,
+  qty numeric not null default 0,
+  price numeric not null default 0,
+  fee numeric not null default 0,
+  fx_rate numeric,
+  note text,
+  source text not null default 'manual',
+  created_at timestamptz default now()
+);
 ```
 - เปิด **RLS** ทุกตาราง: `user_id = auth.uid()`
 - Edge Function `check-alerts`: รันทุก 1 นาที (pg_cron) → ดึงราคาจาก Binance `/api/v3/ticker/price` → เทียบกับ `last_price` → ถ้าข้าม ส่ง Web Push (VAPID) → set `active=false`
@@ -315,21 +377,35 @@ create table push_subscriptions (
 - Zustand persist ลง localStorage
 - ✅ Done เมื่อ: ปิดแอปเปิดใหม่ ทุกอย่างอยู่ครบ
 
+### Phase 3.5 — หุ้น US (Alpaca)
+- `AlpacaProvider` (REST + WS + assets search) ตามหัวข้อ 3.5
+- Settings: กรอก key + ทดสอบการเชื่อมต่อ, ไม่มี key = ซ่อนหุ้น US และบอกวิธีสมัคร
+- Search รวม crypto + หุ้น US, watchlist ผสมกันได้
+- สถานะตลาดบน header, % เทียบราคาปิดวันก่อน
+- ✅ Done เมื่อ: เปิดกราฟ AAPL บนมือถือ เห็นแท่งขยับช่วงตลาดเปิด, ตลาดปิดแล้วขึ้นสถานะถูกต้อง
+
 ### Phase 4 — Drawing Tools + In-app Alerts
 - HLine, TrendLine, Rect, Fib ด้วย Series Primitives
 - Tap-tap placement + magnifier
 - Alert แบบ in-app (toast + vibrate) + สร้าง alert จาก HLine ได้
 - ✅ Done เมื่อ: วาดเส้นบนมือถือได้แม่นโดยไม่ชนกับ pan
 
+### Phase 4.5 — Portfolio (พอร์ตจาก Dime!)
+- เขียน test ของ `src/lib/portfolio/` ก่อน (ทุนเฉลี่ย, กำไรขายแล้ว/ยังไม่ขาย, เศษหุ้น, ปันผล)
+- ฟอร์มบันทึกรายการ (bottom sheet), import/export CSV, หน้าพอร์ต
+- marker ซื้อ/ขาย + เส้นทุนเฉลี่ยบนกราฟ
+- เก็บใน localStorage ก่อน (sync ขึ้น Supabase ใน Phase 5)
+- ✅ Done เมื่อ: กรอกรายการจาก Dime! แล้ว ทุนเฉลี่ย/จำนวนหุ้นตรงกับที่แอป Dime! แสดง
+
 ### Phase 5 — PWA + Supabase Sync + Deploy
 - vite-plugin-pwa (manifest, icons, offline shell)
 - Supabase Auth (magic link / Google)
-- Sync watchlist / drawings / alerts
+- Sync watchlist / drawings / alerts / trades
 - GitHub Actions deploy ไป GitHub Pages
 - ✅ Done เมื่อ: Add to Home Screen ได้, login แล้วข้อมูลตามไปทุกเครื่อง
 
 ### Phase 6 — Background Push Alerts
-- Edge Function `check-alerts` + pg_cron
+- Edge Function `check-alerts` + pg_cron (crypto จาก Binance, หุ้น US จาก Alpaca ด้วย key ใน Supabase Secrets — เช็คเฉพาะช่วงตลาดเปิด)
 - Web Push (VAPID) + service worker รับ push
 - ✅ Done เมื่อ: ล็อกจอแล้วยังได้แจ้งเตือนเมื่อราคาแตะ
 
@@ -337,7 +413,8 @@ create table push_subscriptions (
 - Multi-chart layout (2–4 กราฟ) สำหรับแท็บเล็ต
 - Replay mode (เล่นแท่งย้อนหลัง)
 - Volume Profile
-- Data provider อื่น: Bybit, OKX, หุ้น/forex
+- Data provider อื่น: Bybit, OKX, หุ้นไทย (Settrade Open API), forex
+- Preset import statement ของ Dime! (เมื่อได้ไฟล์ตัวอย่าง)
 - Paper trading (จำลองเปิดออเดอร์บนกราฟ)
 - i18n ภาษาไทย
 

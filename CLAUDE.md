@@ -14,11 +14,15 @@
   (`api.binance.com` บล็อก IP สหรัฐฯ ซึ่งรวมถึงเครื่อง cloud และ Supabase Edge Function บางภูมิภาค)
 - ห้าม commit `.env`, service_role key, VAPID private key — ใช้ Supabase Secrets
 - Supabase ของโปรเจกต์นี้แยกจาก ET Works
+- Dime! ไม่มี public API — ห้ามแกะ API ภายในหรือใช้รหัสผ่าน Dime! ราคาหุ้น US มาจาก Alpaca, พอร์ตบันทึกเอง/import CSV
+- Alpaca key ผู้ใช้กรอกใน Settings เก็บ localStorage เท่านั้น ห้ามอยู่ใน repo หรือ bundle
 
 ## Phase
 - [ ] Phase 1 — Chart พื้นฐาน
 - [ ] Phase 2 — Indicators
 - [ ] Phase 3 — Watchlist + Search + Persist
+- [ ] Phase 3.5 — หุ้น US (Alpaca)
 - [ ] Phase 4 — Drawing Tools + In-app Alerts
+- [ ] Phase 4.5 — Portfolio (พอร์ตจาก Dime!)
 - [ ] Phase 5 — PWA + Supabase Sync + Deploy
 - [ ] Phase 6 — Background Push Alerts
