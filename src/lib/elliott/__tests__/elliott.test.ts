@@ -90,8 +90,15 @@ describe('analyzeWaves — correction A-B-C', () => {
       [2, 0.5],
       [3, 1.5],
     ]);
-    expect(a.next).toBeNull();
-    expect(a.targets).toEqual([]);
+    // finished correction: the move after C turns the other way — retrace of the whole 0→C (40)
+    expect(a.next).toBe('กลับตัว');
+    expect(a.targets.map((t) => [t.ratio, Math.round(t.price * 100) / 100, t.strong])).toEqual([
+      [0.382, 135.28, false],
+      [0.618, 144.72, true],
+      [1, 160, false],
+    ]);
+    // C still unfolding if price goes past it
+    expect(a.invalid).toBe(120);
   });
 
   it('after A projects B, after B projects C', () => {

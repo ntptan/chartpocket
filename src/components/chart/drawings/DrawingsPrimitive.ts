@@ -277,6 +277,21 @@ class Renderer implements IPrimitivePaneRenderer {
   }
 }
 
+/** Text on a dark pill, so candles underneath don't hide it. */
+function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
+  const tw = ctx.measureText(text).width;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(15,23,42,0.82)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x - 4, y - 10, tw + 8, 14, 7);
+  else ctx.rect(x - 4, y - 10, tw + 8, 14);
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
 /** Elliott count: legs (red when a rule is broken), wave labels, ratios, and the next wave's targets. */
 function drawWaves(
   g: Geometry,
@@ -306,15 +321,12 @@ function drawWaves(
     ctx.stroke();
   }
 
-  // ratio of each leg, beside its middle (only when selected, to keep the chart calm)
-  if (selected) {
-    ctx.font = '500 10px system-ui, sans-serif';
-    for (const r of w.ratios) {
-      const a = xy[r.wave - 1];
-      const b = xy[r.wave];
-      ctx.fillStyle = bad.has(r.wave) ? BAD : 'rgba(148,163,184,0.95)';
-      ctx.fillText(r.text, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 3);
-    }
+  // ratio of each leg beside its middle, always shown, on a dark pill so candles don't hide it
+  ctx.font = `${selected ? 600 : 500} 10px system-ui, sans-serif`;
+  for (const r of w.ratios) {
+    const a = xy[r.wave - 1];
+    const b = xy[r.wave];
+    pillText(ctx, r.text, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 3, bad.has(r.wave) ? BAD : selected ? '#e2e8f0' : 'rgba(148,163,184,0.95)');
   }
 
   // targets for the next wave: dashed levels from the last point to the right edge
@@ -337,8 +349,7 @@ function drawWaves(
     ctx.lineTo(right, y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = d.color;
-    ctx.fillText(text, right - tw - 2, y - 3);
+    pillText(ctx, text, right - tw - 2, y - 3, d.color);
   }
   ctx.globalAlpha = 1;
   if (w.invalid != null) {
@@ -348,15 +359,21 @@ function drawWaves(
       ctx.lineWidth = 1;
       ctx.globalAlpha = broken ? 1 : 0.7;
       ctx.setLineDash(broken ? [] : [2, 3]);
-      const text = broken ? `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้` : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
+      const abcDone = kind === 'abc' && d.points.length === 4;
+      const text = broken
+        ? abcDone
+          ? `ผ่าน C ${fmt(w.invalid)} แล้ว · C ยังไม่จบ`
+          : `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้`
+        : abcDone
+          ? `C ยังไม่จบถ้าผ่าน ${fmt(w.invalid)}`
+          : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
       const tw = ctx.measureText(text).width;
       ctx.beginPath();
       ctx.moveTo(Math.min(last.x, right - tw - 8), y);
       ctx.lineTo(right, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = BAD;
-      ctx.fillText(text, right - tw - 2, y + 12);
+      pillText(ctx, text, right - tw - 2, y + 12, BAD);
       ctx.globalAlpha = 1;
     }
   }

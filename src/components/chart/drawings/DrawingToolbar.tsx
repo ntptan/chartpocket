@@ -13,8 +13,10 @@ import type { Candle, Drawing } from '../../../types';
 function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
   const st = useDrawings.getState();
   const n = d.points.length;
-  const why =
-    d.type !== 'elliott'
+  const abcDone = d.type === 'abc' && n === 4;
+  const why = abcDone
+    ? 'ราคาไปต่อเลยจุด C แปลว่าคลื่น C ยังไม่จบ — ย้ายจุด C ไปที่ปลายใหม่ แล้วเป้ากลับตัวจะคำนวณใหม่'
+    : d.type !== 'elliott'
       ? ''
       : n === 3
         ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
@@ -23,7 +25,9 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
           : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
   return (
     <div>
-      <p className="font-semibold text-down">✕ ราคาผ่าน {fmtPrice(b.level)} ไปแล้ว — การนับนี้ใช้ไม่ได้</p>
+      <p className="font-semibold text-down">
+        ✕ ราคาผ่าน {fmtPrice(b.level)} ไปแล้ว — {abcDone ? 'คลื่น C ยังวิ่งต่อ' : 'การนับนี้ใช้ไม่ได้'}
+      </p>
       {why && <p className="mt-0.5 text-xs text-muted">{why}</p>}
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {d.type === 'elliott' && n === 4 && (
@@ -34,12 +38,12 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
             ดูเป็น A–B–C
           </button>
         )}
-        {d.type === 'elliott' && n === 5 && (
+        {((d.type === 'elliott' && n === 5) || abcDone) && (
           <button
             className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
-            onClick={() => st.update(d.id, { points: [...d.points.slice(0, 4), { time: b.extreme.time, price: b.extreme.price }] })}
+            onClick={() => st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: b.extreme.time, price: b.extreme.price }] })}
           >
-            ย้ายจุด 4 ไป {fmtPrice(b.extreme.price)}
+            ย้ายจุด {abcDone ? 'C' : '4'} ไป {fmtPrice(b.extreme.price)}
           </button>
         )}
         <button
@@ -90,7 +94,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       type: 'price',
       params: { price: want, direction: side },
       repeat: 'once',
-      note: 'การนับคลื่น Elliott หลุด — ลองนับใหม่',
+      note: kind === 'abc' ? 'ราคาผ่านจุด C — คลื่น C ยังไม่จบ' : 'การนับคลื่น Elliott หลุด — ลองนับใหม่',
       drawingId: d.id,
     });
     toast(`จะเตือนเมื่อราคา${side === 'down' ? 'ลง' : 'ขึ้น'}ผ่าน ${fmtPrice(want)} · ย้ายจุดแล้วราคาเตือนย้ายตาม`, 'success', 2600);
@@ -131,7 +135,11 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       {strong && !broken && (
         <div className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-muted">
-            เป้าคลื่น {w.next} ที่พบบ่อย <span className="num font-semibold text-fg">{fmtPrice(strong.price)}</span>
+            {w.next === 'กลับตัว' ? 'เป้ากลับตัวที่พบบ่อย' : `เป้าคลื่น ${w.next} ที่พบบ่อย`}{' '}
+            <span className="num font-semibold text-fg">{fmtPrice(strong.price)}</span>
+            <span className="num block text-xs">
+              ช่วงที่ไปได้ {fmtPrice(Math.min(...w.targets.map((t) => t.price)))} – {fmtPrice(Math.max(...w.targets.map((t) => t.price)))}
+            </span>
           </span>
           <button
             className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
@@ -144,7 +152,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       {w.invalid != null && !broken && (
         <div className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-xs text-muted">
-            นับผิดถ้าราคาผ่าน <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
+            {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าราคาผ่าน' : 'นับผิดถ้าราคาผ่าน'} <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
           </span>
           <button
             className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}

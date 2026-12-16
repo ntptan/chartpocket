@@ -126,6 +126,12 @@ export function analyzeWaves(kind: WaveKind, p: number[]): WaveAnalysis {
     } else if (n === 3) {
       next = 'C';
       targets = project(p[2], dir, L(1), [0.618, 1, 1.618], 1);
+    } else if (n === 4) {
+      // a finished correction: the next move turns back, retracing the whole 0→C
+      next = 'กลับตัว';
+      targets = project(p[3], -dir, Math.abs(p[3] - p[0]), [0.382, 0.618, 1], 0.618);
+      // price going on past C means C isn't finished yet
+      invalid = p[3];
     }
   }
   issues.sort((a, b) => a.wave - b.wave);
