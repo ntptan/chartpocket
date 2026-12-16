@@ -30,3 +30,5 @@ function fitScreen() {
 fitScreen();
 addEventListener('resize', fitScreen);
 addEventListener('orientationchange', () => setTimeout(fitScreen, 300));
+// iOS pans the whole page up for the keyboard and sometimes leaves it there
+addEventListener('focusout', () => setTimeout(() => !document.activeElement?.matches('input,textarea,select') && window.scrollTo(0, 0), 50));

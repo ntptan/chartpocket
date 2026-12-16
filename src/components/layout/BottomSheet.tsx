@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../common/Icon';
 
@@ -12,9 +12,34 @@ interface Props {
   tall?: boolean;
 }
 
+/** The part of the screen not covered by the on-screen keyboard (iOS pans the page instead of resizing it). */
+function useVisibleArea() {
+  const [area, setArea] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      // keyboard closed → fill the screen normally
+      if (vv.height >= window.innerHeight - 1 && vv.offsetTop === 0) return setArea(null);
+      setArea({ top: vv.offsetTop, height: vv.height });
+    };
+    update();
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+      // iOS can leave the page panned after the keyboard closes
+      window.scrollTo(0, 0);
+    };
+  }, []);
+  return area;
+}
+
 export function BottomSheet({ title, onClose, children, footer, right, tall }: Props) {
   const startY = useRef<number | null>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const area = useVisibleArea();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -39,11 +64,16 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
 
   // portal: pages are their own stacking layer, and the bottom menu would cover the sheet's last rows
   return createPortal(
-    <div className="fixed inset-0 z-40 flex flex-col justify-end" role="dialog" aria-modal>
+    <div
+      className="fixed inset-x-0 z-40 flex flex-col justify-end"
+      style={area ? { top: area.top, height: area.height } : { top: 0, bottom: 0 }}
+      role="dialog"
+      aria-modal
+    >
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
         ref={panel}
-        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${tall ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}
+        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${area ? (tall ? 'h-[calc(100%-8px)]' : 'max-h-[calc(100%-8px)]') : tall ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}
       >
         <div className="shrink-0 touch-none" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line" />
