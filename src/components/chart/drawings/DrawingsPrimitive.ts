@@ -51,7 +51,14 @@ export class Geometry {
     return this.series.priceToCoordinate(price);
   }
 
-  toPoint(x: number, y: number): DrawingPoint | null {
+  /** number of bars between two times (fractional, signed) */
+  bars(t1: number, t2: number): number | null {
+    const a = this.logicalOf(t1);
+    const b = this.logicalOf(t2);
+    return a == null || b == null ? null : b - a;
+  }
+
+  toPoint(x: number, y: number, magnet = false): DrawingPoint | null {
     const c = this.candles();
     const l = this.chart.timeScale().coordinateToLogical(x);
     const price = this.series.coordinateToPrice(y);
@@ -61,7 +68,19 @@ export class Geometry {
     if (i >= 0 && i < c.length) time = c[i].time;
     else if (i >= c.length) time = c[c.length - 1].time + (i - (c.length - 1)) * this.tfSec();
     else time = c[0].time + i * this.tfSec();
-    return { time, price: price as number };
+    let p = price as number;
+    // magnet: jump to the bar's open/high/low/close when the finger is near one of them
+    if (magnet && i >= 0 && i < c.length) {
+      let best = 28;
+      for (const v of [c[i].open, c[i].high, c[i].low, c[i].close]) {
+        const vy = this.y(v);
+        if (vy != null && Math.abs(vy - y) < best) {
+          best = Math.abs(vy - y);
+          p = v;
+        }
+      }
+    }
+    return { time, price: p };
   }
 }
 
@@ -72,6 +91,22 @@ interface State {
   hoverPoint: DrawingPoint | null;
   selectedId: string | null;
   hidden: boolean;
+}
+
+let H = 0; // pane height of the current frame (set in draw)
+
+/** where the ray from a through b leaves the visible area */
+function rayEnd(a: { x: number; y: number }, b: { x: number; y: number }, W: number, Hh: number): { x: number; y: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (!dx && !dy) return b;
+  let t = Infinity;
+  if (dx > 0) t = Math.min(t, (W - a.x) / dx);
+  if (dx < 0) t = Math.min(t, -a.x / dx);
+  if (dy > 0) t = Math.min(t, (Hh - a.y) / dy);
+  if (dy < 0) t = Math.min(t, -a.y / dy);
+  if (!isFinite(t) || t < 1) t = 1;
+  return { x: a.x + dx * t, y: a.y + dy * t };
 }
 
 function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
@@ -91,6 +126,7 @@ class Renderer implements IPrimitivePaneRenderer {
     if (!g || s.hidden) return;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width;
+      H = mediaSize.height;
       for (const d of s.drawings) this.drawOne(ctx, W, d, d.id === s.selectedId);
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
@@ -111,7 +147,13 @@ class Renderer implements IPrimitivePaneRenderer {
     ctx.font = '11px system-ui, sans-serif';
     const fmt = (v: number) => (Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(4));
 
-    if (d.type === 'hline') {
+    if (d.type === 'vline') {
+      if (xy[0].x == null) return ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(xy[0].x, 0);
+      ctx.lineTo(xy[0].x, H);
+      ctx.stroke();
+    } else if (d.type === 'hline') {
       const y = xy[0].y as number;
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -125,6 +167,46 @@ class Renderer implements IPrimitivePaneRenderer {
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
+      } else if (d.type === 'ray') {
+        const e = rayEnd(a, b, W, H);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(e.x, e.y);
+        ctx.stroke();
+      } else if (d.type === 'measure') {
+        const p0 = d.points[0].price;
+        const p1 = d.points[1].price;
+        const up = p1 >= p0;
+        const col = up ? '#22c55e' : '#ef4444';
+        const l = Math.min(a.x, b.x);
+        const t = Math.min(a.y, b.y);
+        const w = Math.abs(b.x - a.x);
+        const h = Math.abs(b.y - a.y);
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(l, t, w, h);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const diff = p1 - p0;
+        const pct = p0 ? (diff / p0) * 100 : 0;
+        const nb = g.bars(d.points[0].time, d.points[1].time);
+        const text = `${diff >= 0 ? '+' : ''}${fmt(diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)${nb != null ? ` · ${Math.abs(Math.round(nb))} แท่ง` : ''}`;
+        ctx.font = '600 12px system-ui, sans-serif';
+        const tw = ctx.measureText(text).width + 14;
+        const bx = Math.min(Math.max(4, l + w / 2 - tw / 2), W - tw - 4);
+        const by = up ? Math.max(4, t - 26) : Math.min(H - 26, t + h + 4);
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(text, bx + 7, by + 15);
       } else if (d.type === 'rect') {
         ctx.globalAlpha = 0.15;
         ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
@@ -229,6 +311,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         if (h >= 0) return { id: d.id, handle: h };
       }
       if (xy.some((p) => p.y == null)) continue;
+      if (d.type === 'vline') {
+        if (xy[0].x != null && Math.abs(xy[0].x - x) < TOL) return { id: d.id, handle: null };
+        continue;
+      }
       if (d.type === 'hline') {
         if (Math.abs((xy[0].y as number) - y) < TOL) return { id: d.id, handle: null };
         continue;
@@ -236,7 +322,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       if (xy.some((p) => p.x == null)) continue;
       const [a, b] = xy as { x: number; y: number }[];
       if (d.type === 'trend' && segDist(x, y, a.x, a.y, b.x, b.y) < TOL) return { id: d.id, handle: null };
-      if (d.type === 'rect' || d.type === 'fib') {
+      if (d.type === 'ray') {
+        const e = rayEnd(a, b, width, H || 2000);
+        if (segDist(x, y, a.x, a.y, e.x, e.y) < TOL) return { id: d.id, handle: null };
+      }
+      if (d.type === 'rect' || d.type === 'fib' || d.type === 'measure') {
         const l = Math.min(a.x, b.x) - TOL;
         const r = Math.max(a.x, b.x) + TOL;
         const t = Math.min(a.y, b.y) - TOL;

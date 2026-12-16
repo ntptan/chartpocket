@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../types';
-import { bollinger, ema, macd, emaValues, rsi, sma, stochRsi, vwap } from '..';
+import { atr, bollinger, ema, macd, emaValues, rsi, sma, stochRsi, supertrend, vwap } from '..';
 
 const mk = (closes: number[]): Candle[] =>
   closes.map((c, i) => ({ time: 1_700_000_000 + i * 60, open: c, high: c, low: c, close: c, volume: 1 }));
@@ -102,5 +102,23 @@ describe('stochRsi', () => {
     }
     const last = out.slice(-3);
     expect(out.at(-1)!.d).toBeCloseTo((last[0].k + last[1].k + last[2].k) / 3, 10);
+  });
+});
+
+describe('atr / supertrend', () => {
+  const mk = (closes: number[]) => closes.map((c, i) => ({ time: i * 60, open: c, high: c + 1, low: c - 1, close: c, volume: 1 }));
+  it('ATR of constant 2-wide bars is 2', () => {
+    const r = atr(mk(Array(20).fill(10)), 14);
+    expect(r).toHaveLength(7);
+    expect(r[r.length - 1].value).toBeCloseTo(2);
+  });
+  it('supertrend flips down when price falls through the band', () => {
+    const up = Array.from({ length: 30 }, (_, i) => 100 + i);
+    const down = Array.from({ length: 30 }, (_, i) => 129 - i * 3);
+    const r = supertrend(mk([...up, ...down]), 10, 3);
+    expect(r[20].up).toBe(true);
+    expect(r[20].value).toBeLessThan(up[29]);
+    expect(r[r.length - 1].up).toBe(false);
+    expect(r[r.length - 1].value).toBeGreaterThan(down[29]);
   });
 });

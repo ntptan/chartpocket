@@ -1,4 +1,5 @@
 import { useChart } from '../../store/chartStore';
+import { useDrawings } from '../../store/drawingStore';
 import { useUi } from '../../store/uiStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useHover, useLast } from '../chart/ChartView';
@@ -7,11 +8,12 @@ import { isUS, shortName } from '../../lib/data/symbols';
 import { SessionBadge } from '../markets/MarketsPage';
 import { Icon } from '../common/Icon';
 
-function Tool({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+function Tool({ icon, label, onClick, count = 0 }: { icon: string; label: string; onClick: () => void; count?: number }) {
   return (
     <button className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-panel2 px-3 text-[13px] font-medium" onClick={onClick}>
       <Icon name={icon} size={16} />
       {label}
+      {count > 0 && <span className="num -mr-1 min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 font-semibold text-on-accent">{count}</span>}
     </button>
   );
 }
@@ -23,6 +25,8 @@ export function Header() {
   const bar = useHover((s) => s.bar);
   const hoverPrice = useHover((s) => s.price);
   const open = useUi((s) => s.open);
+  const nInd = useChart((s) => s.indicators.length);
+  const nDraw = useDrawings((s) => s.drawings.filter((d) => d.symbol === symbol && !d.deletedAt).length);
   const watched = useWatchlist((s) => s.symbols.includes(symbol));
   const ch = price != null && ref ? ((price - ref) / ref) * 100 : null;
   const up = (ch ?? 0) >= 0;
@@ -82,8 +86,8 @@ export function Header() {
           </>
         ) : (
           <div className="no-scrollbar -mx-2 flex flex-1 gap-2 overflow-x-auto px-2 text-fg">
-            <Tool icon="fx" label="อินดิเคเตอร์" onClick={() => open('indicators')} />
-            <Tool icon="pencil" label="วาดเส้น" onClick={() => open('draw')} />
+            <Tool icon="fx" label="อินดิเคเตอร์" count={nInd} onClick={() => open('indicators')} />
+            <Tool icon="pencil" label="วาดเส้น" count={nDraw} onClick={() => open('draw')} />
             <Tool icon="bell" label="ตั้งเตือน" onClick={() => open('alerts', { createPrice: price ?? undefined })} />
             <Tool icon="wallet" label="บันทึกซื้อขาย" onClick={() => open('portfolio', { form: { mode: 'trade', initial: { symbol, type: 'buy' } } })} />
           </div>

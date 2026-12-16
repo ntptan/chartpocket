@@ -3,15 +3,30 @@ import { persist } from 'zustand/middleware';
 import type { ChartType, IndicatorConfig, Timeframe } from '../types';
 import { uid } from '../lib/format';
 
-export const INDICATOR_DEFAULTS: Record<IndicatorConfig['kind'], { params: Record<string, number>; color: string; label: string; pane: boolean }> = {
-  sma: { params: { period: 20 }, color: '#f59e0b', label: 'SMA', pane: false },
-  ema: { params: { period: 50 }, color: '#38bdf8', label: 'EMA', pane: false },
-  bb: { params: { period: 20, mult: 2 }, color: '#a78bfa', label: 'Bollinger Bands', pane: false },
-  vwap: { params: {}, color: '#f472b6', label: 'VWAP', pane: false },
-  rsi: { params: { period: 14 }, color: '#c084fc', label: 'RSI', pane: true },
-  macd: { params: { fast: 12, slow: 26, signal: 9 }, color: '#38bdf8', label: 'MACD', pane: true },
-  stochrsi: { params: { rsi: 14, stoch: 14, k: 3, d: 3 }, color: '#38bdf8', label: 'Stoch RSI', pane: true },
+export interface IndicatorDef {
+  params: Record<string, number>;
+  color: string;
+  label: string;
+  /** true = drawn in its own pane under the chart */
+  pane: boolean;
+  /** one line in plain Thai: what it tells you */
+  desc: string;
+  group: 'trend' | 'momentum' | 'volatility';
+}
+
+export const INDICATOR_DEFAULTS: Record<IndicatorConfig['kind'], IndicatorDef> = {
+  ema: { params: { period: 50 }, color: '#38bdf8', label: 'EMA', pane: false, group: 'trend', desc: 'เส้นค่าเฉลี่ยที่ตามราคาเร็ว ดูทิศทางแนวโน้ม' },
+  sma: { params: { period: 20 }, color: '#f59e0b', label: 'SMA', pane: false, group: 'trend', desc: 'เส้นค่าเฉลี่ยราคาปิดแบบธรรมดา' },
+  supertrend: { params: { period: 10, mult: 3 }, color: '#22c55e', label: 'Supertrend', pane: false, group: 'trend', desc: 'เขียว = ขาขึ้น แดง = ขาลง ใช้เป็นจุดตัดขาดทุนได้' },
+  vwap: { params: {}, color: '#f472b6', label: 'VWAP', pane: false, group: 'trend', desc: 'ราคาเฉลี่ยถ่วงปริมาณของวัน (เหมาะกับกราฟรายนาที/ชั่วโมง)' },
+  rsi: { params: { period: 14 }, color: '#c084fc', label: 'RSI', pane: true, group: 'momentum', desc: 'แรงซื้อขาย เกิน 70 = ร้อนแรง ต่ำกว่า 30 = ถูกขายมาก' },
+  macd: { params: { fast: 12, slow: 26, signal: 9 }, color: '#38bdf8', label: 'MACD', pane: true, group: 'momentum', desc: 'เส้นตัดกันบอกโมเมนตัมเปลี่ยน แท่งเขียว/แดงคือแรงส่ง' },
+  stochrsi: { params: { rsi: 14, stoch: 14, k: 3, d: 3 }, color: '#38bdf8', label: 'Stoch RSI', pane: true, group: 'momentum', desc: 'RSI แบบไวขึ้น เกิน 80 / ต่ำกว่า 20 = สุดทาง' },
+  bb: { params: { period: 20, mult: 2 }, color: '#a78bfa', label: 'Bollinger Bands', pane: false, group: 'volatility', desc: 'กรอบความผันผวน ราคาชนขอบบน/ล่างบ่อยตอนเหวี่ยงแรง' },
+  atr: { params: { period: 14 }, color: '#f97316', label: 'ATR', pane: true, group: 'volatility', desc: 'ราคาแกว่งเฉลี่ยต่อแท่ง ใช้กะระยะตั้ง stop loss' },
 };
+
+export const PANE_KINDS = (Object.keys(INDICATOR_DEFAULTS) as IndicatorConfig['kind'][]).filter((k) => INDICATOR_DEFAULTS[k].pane);
 
 interface ChartState {
   symbol: string;
@@ -21,7 +36,8 @@ interface ChartState {
   setSymbol: (s: string) => void;
   setTf: (tf: Timeframe) => void;
   setChartType: (t: ChartType) => void;
-  addIndicator: (kind: IndicatorConfig['kind']) => void;
+  addIndicator: (kind: IndicatorConfig['kind'], params?: Record<string, number>, color?: string) => void;
+  clearIndicators: () => void;
   updateIndicator: (id: string, p: Partial<IndicatorConfig>) => void;
   removeIndicator: (id: string) => void;
 }
@@ -36,13 +52,14 @@ export const useChart = create<ChartState>()(
       setSymbol: (symbol) => set({ symbol }),
       setTf: (tf) => set({ tf }),
       setChartType: (chartType) => set({ chartType }),
-      addIndicator: (kind) =>
+      addIndicator: (kind, params, color) =>
         set((s) => ({
           indicators: [
             ...s.indicators,
-            { id: uid(), kind, params: { ...INDICATOR_DEFAULTS[kind].params }, color: INDICATOR_DEFAULTS[kind].color, visible: true },
+            { id: uid(), kind, params: { ...INDICATOR_DEFAULTS[kind].params, ...params }, color: color ?? INDICATOR_DEFAULTS[kind].color, visible: true },
           ],
         })),
+      clearIndicators: () => set({ indicators: [] }),
       updateIndicator: (id, p) => set((s) => ({ indicators: s.indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) })),
       removeIndicator: (id) => set((s) => ({ indicators: s.indicators.filter((i) => i.id !== id) })),
     }),

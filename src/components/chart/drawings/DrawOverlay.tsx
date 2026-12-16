@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { IChartApi } from 'lightweight-charts';
 import { useDrawings, NEEDED_POINTS } from '../../../store/drawingStore';
 import { fmtPrice } from '../../../lib/format';
+import { Icon } from '../../common/Icon';
 
 const MAG = 120; // magnifier diameter (CSS px)
 const ZOOM = 2;
@@ -80,7 +81,8 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   }, [pos]);
 
   const need = tool ? NEEDED_POINTS[tool] : 1;
-  const msg = hint ?? (pending.length === 0 ? (need === 1 ? 'Tap to place the line' : 'Tap the first point') : 'Tap the second point');
+  const magnet = useDrawings((s) => s.magnet);
+  const msg = hint ?? (pending.length === 0 ? (need === 1 ? 'แตะตรงที่จะวาง' : 'แตะจุดแรก') : 'แตะจุดที่สอง');
   const price = pos ? priceAt(pos.y) : null;
   const magTop = pos ? Math.max(4, pos.y - LIFT - MAG) : 0;
   const magLeft = pos ? Math.min(Math.max(4, pos.x - MAG / 2), (box.current?.clientWidth ?? 0) - MAG - 4) : 0;
@@ -98,6 +100,17 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
         <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-panel/95 py-1 pr-1 pl-4 text-sm shadow-lg ring-1 ring-line">
           <span>{msg}</span>
           <button
+            className={`tap flex items-center gap-1 rounded-full px-2 text-xs ${magnet ? 'text-accent-ink' : 'text-muted'}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              useDrawings.getState().setMagnet(!magnet);
+            }}
+            aria-label="แม่เหล็ก"
+          >
+            <Icon name="magnet" size={18} /> {magnet ? 'ดูดราคา' : 'อิสระ'}
+          </button>
+          <button
             className="tap rounded-full px-3 text-accent"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
@@ -105,7 +118,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
               onCancel();
             }}
           >
-            Cancel
+            ยกเลิก
           </button>
         </div>
       </div>

@@ -210,3 +210,65 @@ function zip(candles: Candle[], vals: (number | null)[]): LinePoint[] {
   }
   return out;
 }
+
+/** Wilder's Average True Range. */
+export function atrValues(candles: Candle[], period = 14): (number | null)[] {
+  const out: (number | null)[] = new Array(candles.length).fill(null);
+  let prev: number | null = null;
+  let sum = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const tr = i === 0 ? c.high - c.low : Math.max(c.high - c.low, Math.abs(c.high - candles[i - 1].close), Math.abs(c.low - candles[i - 1].close));
+    if (i < period) {
+      sum += tr;
+      if (i === period - 1) out[i] = prev = sum / period;
+    } else {
+      prev = ((prev as number) * (period - 1) + tr) / period;
+      out[i] = prev;
+    }
+  }
+  return out;
+}
+
+export function atr(candles: Candle[], period = 14): LinePoint[] {
+  return zip(candles, atrValues(candles, period));
+}
+
+export interface TrendPoint {
+  time: number;
+  value: number;
+  /** true = uptrend (line under price) */
+  up: boolean;
+}
+
+/** Supertrend (ATR bands that flip with the trend; TradingView defaults 10, 3). */
+export function supertrend(candles: Candle[], period = 10, mult = 3): TrendPoint[] {
+  const a = atrValues(candles, period);
+  const out: TrendPoint[] = [];
+  let upper = 0;
+  let lower = 0;
+  let up = true;
+  let started = false;
+  for (let i = 0; i < candles.length; i++) {
+    const v = a[i];
+    if (v == null) continue;
+    const c = candles[i];
+    const mid = (c.high + c.low) / 2;
+    const bu = mid + mult * v;
+    const bl = mid - mult * v;
+    const prevClose = candles[i - 1]?.close ?? c.close;
+    if (!started) {
+      upper = bu;
+      lower = bl;
+      up = c.close >= mid;
+      started = true;
+    } else {
+      upper = bu < upper || prevClose > upper ? bu : upper;
+      lower = bl > lower || prevClose < lower ? bl : lower;
+      if (up && c.close < lower) up = false;
+      else if (!up && c.close > upper) up = true;
+    }
+    out.push({ time: c.time, value: up ? lower : upper, up });
+  }
+  return out;
+}

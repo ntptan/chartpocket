@@ -36,7 +36,7 @@ export interface SymbolInfo {
 
 export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
 
-export type DrawingType = 'hline' | 'trend' | 'rect' | 'fib';
+export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure';
 
 export interface DrawingPoint {
   time: number;
@@ -147,7 +147,7 @@ export interface Holding {
 
 export interface IndicatorConfig {
   id: string;
-  kind: 'sma' | 'ema' | 'bb' | 'vwap' | 'rsi' | 'macd' | 'stochrsi';
+  kind: 'sma' | 'ema' | 'bb' | 'vwap' | 'supertrend' | 'rsi' | 'macd' | 'stochrsi' | 'atr';
   params: Record<string, number>;
   color: string;
   visible: boolean;

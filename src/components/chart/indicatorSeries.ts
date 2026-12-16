@@ -1,7 +1,8 @@
 // Creates and updates lightweight-charts series for each indicator config.
 import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts';
 import type { Candle, IndicatorConfig, LinePoint } from '../../types';
-import { bollinger, ema, macd, rsi, sma, stochRsi, vwap } from '../../lib/indicators';
+import { atr, bollinger, ema, macd, rsi, sma, stochRsi, supertrend, vwap } from '../../lib/indicators';
+import { INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { nyParts } from '../../lib/data/marketClock';
 
 type Line = { time: UTCTimestamp; value: number; color?: string };
@@ -73,6 +74,22 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
         },
       };
     }
+    case 'supertrend': {
+      // one line, coloured per point: green under price in an uptrend, red above it in a downtrend
+      const s = line(chart, '#22c55e', 0, 2, `ST ${p.period},${p.mult}`);
+      return {
+        series: [s],
+        // a gap where the trend flips, so the two sides aren't joined by a vertical stroke
+        compute: (c) =>
+          [
+            supertrend(c, p.period, p.mult).map((x, i, all) =>
+              i > 0 && all[i - 1].up !== x.up ? ({ time: T(x.time) } as Line) : { time: T(x.time), value: x.value, color: x.up ? '#22c55e' : '#ef4444' },
+            ),
+          ],
+      };
+    }
+    case 'atr':
+      return { series: [line(chart, cfg.color, pane, 2, `ATR ${p.period}`)], compute: (c) => [lp(atr(c, p.period))] };
     case 'stochrsi': {
       const k = line(chart, '#38bdf8', pane, 2, `StochRSI ${p.k},${p.d},${p.rsi},${p.stoch}`);
       const d = line(chart, '#f97316', pane, 2);
@@ -103,7 +120,7 @@ export class IndicatorLayer {
     let pane = 1;
     for (const cfg of configs) {
       if (!cfg.visible) continue;
-      const isPane = cfg.kind === 'rsi' || cfg.kind === 'macd' || cfg.kind === 'stochrsi';
+      const isPane = INDICATOR_DEFAULTS[cfg.kind].pane;
       this.built.push(buildOne(this.chart, cfg, isPane ? pane : 0, isUs));
       if (isPane) pane++;
     }

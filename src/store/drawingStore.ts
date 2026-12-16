@@ -10,6 +10,11 @@ interface DrawingState {
   selectedId: string | null;
   hidden: boolean;
   color: string;
+  /** snap points to the nearest open/high/low/close */
+  magnet: boolean;
+  setMagnet: (m: boolean) => void;
+  /** remove the newest drawing on this symbol; returns it */
+  undo: (symbol: string) => Drawing | null;
   setTool: (t: DrawingType | null) => void;
   addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
   update: (id: string, p: Partial<Drawing>) => void;
@@ -22,7 +27,7 @@ interface DrawingState {
   replaceAll: (d: Drawing[]) => void;
 }
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, trend: 2, rect: 2, fib: 2 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2 };
 
 export const useDrawings = create<DrawingState>()(
   persist(
@@ -33,6 +38,15 @@ export const useDrawings = create<DrawingState>()(
       selectedId: null,
       hidden: false,
       color: '#38bdf8',
+      magnet: true,
+      setMagnet: (magnet) => set({ magnet }),
+      undo: (symbol) => {
+        const last = get()
+          .drawings.filter((d) => d.symbol === symbol && !d.deletedAt)
+          .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        if (last) get().remove(last.id);
+        return last ?? null;
+      },
       setTool: (tool) => set({ tool, pending: [], selectedId: null }),
       addPoint: (symbol, p) => {
         const { tool, pending, color } = get();
@@ -65,7 +79,7 @@ export const useDrawings = create<DrawingState>()(
       setColor: (color) => set({ color }),
       replaceAll: (drawings) => set({ drawings }),
     }),
-    { name: 'cp-drawings', version: 1, partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color }) },
+    { name: 'cp-drawings', version: 1, partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet }) },
   ),
 );
 

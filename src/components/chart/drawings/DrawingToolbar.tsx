@@ -35,20 +35,20 @@ export function DrawingToolbar() {
       )}
       <button
         className={`tap flex items-center justify-center rounded-lg ${d.locked ? 'text-accent' : ''}`}
-        aria-label="Lock"
+        aria-label="ล็อก"
         onClick={() => st.update(d.id, { locked: !d.locked })}
       >
         <Icon name="lock" />
       </button>
-      <button className="tap flex items-center justify-center rounded-lg text-down" aria-label="Delete" onClick={() => setAsk(true)}>
+      <button className="tap flex items-center justify-center rounded-lg text-down" aria-label="ลบ" onClick={() => setAsk(true)}>
         <Icon name="trash" />
       </button>
-      <button className="tap flex items-center justify-center rounded-lg" aria-label="Done" onClick={() => st.select(null)}>
+      <button className="tap flex items-center justify-center rounded-lg" aria-label="เสร็จ" onClick={() => st.select(null)}>
         <Icon name="check" />
       </button>
       {ask && (
         <Confirm
-          text={linked ? 'Delete this line and its alert?' : 'Delete this drawing?'}
+          text={linked ? 'ลบเส้นนี้และการแจ้งเตือนของเส้น?' : 'ลบเส้นนี้?'}
           onNo={() => setAsk(false)}
           onYes={() => {
             if (linked) useAlerts.getState().remove(linked.id);

@@ -246,6 +246,10 @@ export function ChartView() {
     setError('');
     useLast.getState().set(null, null);
     useHover.getState().set(null, null);
+    // drop the previous symbol's bars right away so they never show under a new name
+    mainRef.current?.setData([]);
+    volRef.current?.setData([]);
+    indRef.current?.setAll([]);
 
     let unsub: (() => void) | null = null;
     provider
@@ -457,7 +461,7 @@ export function ChartView() {
   // ---------- placing points ----------
   const onPlace = useCallback(
     (x: number, y: number) => {
-      const pt = primRef.current?.geo?.toPoint(x, y);
+      const pt = primRef.current?.geo?.toPoint(x, y, useDrawings.getState().magnet);
       if (!pt) return;
       vibrate(20);
       if (moving) {
@@ -480,7 +484,7 @@ export function ChartView() {
   );
 
   const onHover = useCallback((x: number | null, y: number | null) => {
-    const pt = x == null || y == null ? null : (primRef.current?.geo?.toPoint(x, y) ?? null);
+    const pt = x == null || y == null ? null : (primRef.current?.geo?.toPoint(x, y, useDrawings.getState().magnet) ?? null);
     primRef.current?.setState({ hoverPoint: pt });
   }, []);
 
@@ -507,7 +511,7 @@ export function ChartView() {
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">กำลังโหลด…</div>
       )}
       {status === 'error' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <div className="absolute inset-0 z-[5] flex flex-col items-center justify-center gap-3 bg-bg p-6 text-center">
           <p className="text-sm text-muted">{error}</p>
           <div className="flex gap-2">
             <button className="btn-ghost" onClick={() => setReload((r) => r + 1)}>
