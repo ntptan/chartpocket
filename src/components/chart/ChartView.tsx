@@ -30,6 +30,7 @@ import { lineOf, useDrawings, waveColor } from '../../store/drawingStore';
 import { defaultPosition } from '../../lib/position';
 import { WaveAssist } from './drawings/WaveAssist';
 import { suggestWaves } from '../../lib/elliott/suggest';
+import { isWaveType } from '../../lib/elliott';
 import { useAlerts } from '../../store/alertStore';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -58,7 +59,7 @@ import { alignCompare, COMPARE_COLORS } from '../../lib/compare';
 function selMargins(t: DrawingType | null): { top: number; bottom: number } {
   if (!t || window.matchMedia('(min-width: 1024px)').matches) return { top: 0.08, bottom: 0.22 };
   // phone: the drawing's strip sits at the bottom (taller for wave counts / long-short)
-  return { top: 0.08, bottom: t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.36 : 0.28 };
+  return { top: 0.08, bottom: isWaveType(t) || t === 'long' || t === 'short' ? 0.36 : 0.28 };
 }
 
 /** keep alerts linked to a horizontal / trend line on it after the line moves */
@@ -519,7 +520,7 @@ export function ChartView() {
       const sym = useChart.getState().symbol;
       let d: (typeof st.drawings)[number] | null = null;
       for (const x of st.drawings)
-        if (x.symbol === sym && !x.deletedAt && !x.off && (x.type === 'elliott' || x.type === 'abc') && (!d || x.updatedAt > d.updatedAt)) d = x;
+        if (x.symbol === sym && !x.deletedAt && !x.off && isWaveType(x.type) && (!d || x.updatedAt > d.updatedAt)) d = x;
       if (!geo || !d || st.hidden || !candlesRef.current.length || useReplay.getState().mode !== 'off') return setOffWave(null);
       const w = chart.timeScale().width();
       const xs = d.points.map((p) => geo.x(p.time));

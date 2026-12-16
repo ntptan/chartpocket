@@ -4,7 +4,7 @@ import { useDrawings, NEEDED_POINTS } from '../../../store/drawingStore';
 import { fmtPrice } from '../../../lib/format';
 import { Icon } from '../../common/Icon';
 import { TOOLS } from './DrawSheet';
-import { WAVE_LABELS, WAVE_MIN_POINTS } from '../../../lib/elliott';
+import { isWaveType, WAVE_LABELS, WAVE_MIN_POINTS } from '../../../lib/elliott';
 import { useChart } from '../../../store/chartStore';
 import { toast } from '../../../store/uiStore';
 import { useDesktop } from '../../../lib/hooks/useDesktop';
@@ -127,7 +127,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
 
   const need = tool ? NEEDED_POINTS[tool] : 1;
   const magnet = useDrawings((s) => s.magnet);
-  const wave = tool === 'elliott' || tool === 'abc' ? tool : null;
+  const wave = tool && isWaveType(tool) ? tool : null;
   const tap = desk ? 'คลิก' : 'แตะ';
   const msg =
     hint ??

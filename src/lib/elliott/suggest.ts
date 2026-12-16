@@ -72,7 +72,7 @@ export function zigzag(b: Bar[], t: number): Pivot[] {
 }
 
 // ratios outside these are legal but too unusual to propose as a draft
-const RANGE: Record<WaveKind, Record<number, [number, number]>> = {
+const RANGE: Partial<Record<WaveKind, Record<number, [number, number]>>> = {
   elliott: { 2: [0.236, 0.886], 3: [1, 4.236], 4: [0.146, 0.786], 5: [0.382, 2.618] },
   abc: { 2: [0.236, 1.382], 3: [0.618, 2.618] },
 };
@@ -83,7 +83,7 @@ function score(kind: WaveKind, prices: number[], recent: boolean): number | null
   // the newest leg may still be running: it can only grow, so it just must not be too long already
   const running = recent ? prices.length - 1 : -1;
   for (const r of a.ratios) {
-    const [lo, hi] = RANGE[kind][r.wave] ?? [0, Infinity];
+    const [lo, hi] = RANGE[kind]?.[r.wave] ?? [0, Infinity];
     if (r.value > hi || (r.wave !== running && r.value < lo)) return null;
   }
   // closeness to the usual ratios for this pattern (zigzag / flat / impulse ...), less for each guideline missed

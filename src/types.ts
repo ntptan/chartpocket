@@ -39,7 +39,7 @@ export interface SymbolInfo {
 
 export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
 
-export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short' | 'text' | 'arrow' | 'channel' | 'fibext';
+export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short' | 'text' | 'arrow' | 'channel' | 'fibext' | 'triangle' | 'wxy';
 
 export interface DrawingPoint {
   time: number;
@@ -62,8 +62,10 @@ export interface Drawing {
   width?: 1 | 3;
   /** hidden from the chart (still listed in the draw sheet) */
   off?: boolean;
-  /** Elliott: 1 2 3 / i ii iii / (1) (2) (3) labels, with or without the ring */
-  labels?: 'minor' | 'paren';
+  /** Elliott: 1 2 3 / (1) / i ii iii / (i) / I II III / (I) labels (num when missing), with or without the ring */
+  labels?: 'minor' | 'paren' | 'mparen' | 'roman' | 'rparen';
+  /** W-X-Y: what W, Y (and Z) are made of, picked by the user */
+  parts?: ('zigzag' | 'flat' | 'triangle')[];
   noRing?: boolean;
   /** text tool: what it says */
   text?: string;

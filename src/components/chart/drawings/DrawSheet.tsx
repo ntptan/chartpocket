@@ -39,6 +39,8 @@ export const TOOLS: {
     hint: 'Elliott เช็กกฎ + เป้า',
   },
   { type: 'abc', label: 'คลื่น A–B–C', icon: 'abc', hint: 'คลื่นปรับฐาน' },
+  { type: 'triangle', label: 'Triangle A–E', icon: 'triangle', hint: 'ปรับฐานสามเหลี่ยม 5 ขา' },
+  { type: 'wxy', label: 'คลื่นผสม W–X–Y', icon: 'wxy', hint: 'Double / Triple three' },
   {
     type: 'measure',
     label: 'วัดระยะ',
@@ -81,7 +83,9 @@ export function describe(d: Drawing): string {
       return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
     }
     case 'elliott':
-    case 'abc': {
+    case 'abc':
+    case 'triangle':
+    case 'wxy': {
       const w = analyzeWaves(
         d.type,
         d.points.map((p) => p.price),

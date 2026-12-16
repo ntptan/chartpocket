@@ -4,7 +4,24 @@ import { useAlerts } from '../../../store/alertStore';
 import { toast, useUi } from '../../../store/uiStore';
 import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
-import { analyzeWaves, PATTERN_TH, waveBreak, waveLabel, type WaveBreak } from '../../../lib/elliott';
+import {
+  analyzeWaves,
+  comboIssue,
+  comboName,
+  COMBO_TH,
+  DEGREES,
+  degreeOf,
+  endWave,
+  PATTERN_TH,
+  WAVE_LABEL_STYLES,
+  WAVE_LABELS,
+  waveBreak,
+  waveLabel,
+  type ComboPart,
+  type WaveBreak,
+  type WaveKind,
+  isWaveType,
+} from '../../../lib/elliott';
 import { fmtPrice } from '../../../lib/format';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 import { useSettings } from '../../../store/settingsStore';
@@ -48,33 +65,41 @@ const Sep = () => <span className="hidden h-4 w-px bg-line lg:block" />;
 function brokenParts(d: Drawing, b: WaveBreak) {
   const st = useDrawings.getState();
   const n = d.points.length;
-  const abcDone = d.type === 'abc' && n === 4;
-  const diag = d.type === 'elliott' && d.variant === 'diagonal';
+  const kind = d.type as WaveKind;
+  // a finished correction whose last wave is still running ("C ยังไม่จบ")
+  const end = endWave(kind, n);
+  const diag = kind === 'elliott' && d.variant === 'diagonal';
   // the last point simply isn't the end yet: move it to the new extreme
-  const moveLast = (d.type === 'elliott' && n === 5) || (d.type === 'abc' && n >= 3);
-  const lastLabel = d.type === 'abc' ? (n === 4 ? 'C' : 'B') : '4';
-  const why = abcDone
-    ? 'ราคาไปต่อเลยจุด C แปลว่าคลื่น C ยังไม่จบ — ย้ายจุด C ไปที่ปลายใหม่ แล้วเป้ากลับตัวจะคำนวณใหม่'
-    : d.type === 'abc'
-      ? n === 3
-        ? 'ราคาวิ่งเลยจุด B ไปอีก แปลว่าคลื่น B ยังไม่จบ — ย้ายจุด B ไปปลายใหม่ (อาจกลายเป็น Flat)'
-        : 'B ไปไกลเกิน 138% ของ A — ไม่ใช่การปรับฐาน แนวโน้มเดิมน่าจะกลับมาแล้ว'
-      : diag && n === 4
-        ? 'ราคาลงเลยปลายคลื่น 2 — Diagonal ใช้ไม่ได้ ลองนับใหม่'
-        : n === 3
-          ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
-          : n === 4
-            ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
-            : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
+  const moveLast = (kind === 'elliott' && n === 5) || (kind === 'abc' && n >= 3) || (kind === 'wxy' && n >= 3);
+  const lastLabel = WAVE_LABELS[kind][n - 1];
+  const why = end
+    ? `ราคาไปต่อเลยจุด ${end} แปลว่าคลื่น ${end} ยังไม่จบ — ย้ายจุด ${end} ไปที่ปลายใหม่ แล้วเป้ากลับตัวจะคำนวณใหม่`
+    : kind === 'triangle'
+      ? `ราคาผ่านปลายคลื่น ${WAVE_LABELS.triangle[n === 6 ? 3 : n - 2]} — ไม่ใช่ Triangle บีบแล้ว อาจเป็น Triangle ขยาย หรือการปรับฐานจบแล้วและราคาไปต่อ`
+      : kind === 'wxy'
+        ? n === 2
+          ? 'X ไปไกลเกิน 138% ของ W — ไม่ใช่คลื่นผสม แนวโน้มเดิมน่าจะกลับมาแล้ว'
+          : 'ราคาวิ่งเลยจุด X ไปอีก แปลว่าคลื่น X ยังไม่จบ — ย้ายจุด X ไปปลายใหม่'
+        : kind === 'abc'
+          ? n === 3
+            ? 'ราคาวิ่งเลยจุด B ไปอีก แปลว่าคลื่น B ยังไม่จบ — ย้ายจุด B ไปปลายใหม่ (อาจกลายเป็น Flat)'
+            : 'B ไปไกลเกิน 138% ของ A — ไม่ใช่การปรับฐาน แนวโน้มเดิมน่าจะกลับมาแล้ว'
+          : diag && n === 4
+            ? 'ราคาลงเลยปลายคลื่น 2 — Diagonal ใช้ไม่ได้ ลองนับใหม่'
+            : n === 3
+              ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
+              : n === 4
+                ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
+                : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
   const head = (
     <span className="flex items-center gap-1.5 font-semibold text-down">
       <Dot c="bg-down" />
-      หลุด <span className="num">{fmtPrice(b.level)}</span> แล้ว · {abcDone ? 'C ยังวิ่งต่อ' : 'นับนี้ใช้ไม่ได้'}
+      หลุด <span className="num">{fmtPrice(b.level)}</span> แล้ว · {end ? `${end} ยังวิ่งต่อ` : 'นับนี้ใช้ไม่ได้'}
     </span>
   );
   const actions = (
     <>
-      {d.type === 'elliott' && n === 4 && !diag && (
+      {kind === 'elliott' && n === 4 && !diag && (
         <button className="act-sm bg-accent/15 text-accent-ink" onClick={() => st.update(d.id, { type: 'abc' })}>
           ดูเป็น A–B–C
         </button>
@@ -105,8 +130,9 @@ function brokenParts(d: Drawing, b: WaveBreak) {
 const waveAlert = (id: string) => useAlerts.getState().alerts.find((a) => a.drawingId === id && !a.deletedAt);
 
 function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
-  const kind = d.type as 'elliott' | 'abc';
-  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal' };
+  const kind = d.type as WaveKind;
+  const n = d.points.length;
+  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal', times: d.points.map((p) => p.time) };
   const w = analyzeWaves(
     kind,
     d.points.map((p) => p.price),
@@ -117,7 +143,9 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const st = useDrawings.getState();
   const show = { targets: d.show?.targets !== false, ratios: d.show?.ratios !== false, channel: d.show?.channel !== false };
   const toggleShow = (k: keyof typeof show) => st.update(d.id, { show: { ...show, [k]: !show[k] } });
-  const done = (kind === 'elliott' && d.points.length === 6) || (kind === 'abc' && d.points.length === 4);
+  const end = endWave(kind, n);
+  // a finished count that can be carried on: 1-5 → A-B-C, A-B-C / W-X-Y → a new 1-5
+  const done = (kind === 'elliott' && n === 6) || (kind === 'abc' && n === 4) || !!(kind === 'wxy' && end);
   const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === d.id && !a.deletedAt));
   // keep the alert on the break level as points move, the count is flipped or turned into A-B-C
   const want = w.invalid;
@@ -141,7 +169,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       type: 'price',
       params: { price: want, direction: side },
       repeat: 'once',
-      note: kind === 'abc' ? 'ราคาผ่านจุด C — คลื่น C ยังไม่จบ' : 'การนับคลื่น Elliott หลุด — ลองนับใหม่',
+      note: end ? `ราคาผ่านจุด ${end} — คลื่น ${end} ยังไม่จบ` : 'การนับคลื่น Elliott หลุด — ลองนับใหม่',
       drawingId: d.id,
     });
     toast(`จะเตือนเมื่อราคา${side === 'down' ? 'ลง' : 'ขึ้น'}ผ่าน ${fmtPrice(want)} · ย้ายจุดแล้วราคาเตือนย้ายตาม`, 'success', 2600);
@@ -158,6 +186,14 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const reasons = sug?.list[sug.i]?.reasons ?? [];
   const diagHint = !broken && (w.canBeDiagonal || opts.diagonal);
   const conf = w.confidence === 'high' ? 'สูง' : w.confidence === 'mid' ? 'กลาง' : 'ต่ำ';
+  // W-X-Y: what W / Y / Z are made of (the user's pick, else a guess from the pattern)
+  const slots = kind === 'wxy' ? (n > 4 ? 3 : n > 2 ? 2 : 0) : 0;
+  const guess: ComboPart = w.pattern === 'doubleZigzag' || w.pattern === 'tripleZigzag' ? 'zigzag' : 'flat';
+  const parts: ComboPart[] = Array.from({ length: slots }, (_, i) => d.parts?.[i] ?? guess);
+  const setPart = (i: number, v: ComboPart) => st.update(d.id, { parts: parts.map((x, j) => (j === i ? v : x)) });
+  const combo = slots ? comboIssue(parts) : null;
+  const fmtDay = (t: number) => new Date(t * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+  const nextName = w.next === 'กลับตัว' ? 'เป้ากลับตัว' : w.next === 'พุ่งออก' ? 'เป้าพุ่งออก' : `เป้า ${w.next}`;
 
   const details = (
     <>
@@ -175,6 +211,52 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
           </button>
         ))}
       </div>
+      {slots > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+          <span>แต่ละส่วนคือ{!d.parts && <span className="text-muted/70"> (เดาให้)</span>}</span>
+          {parts.map((v, i) => (
+            <span key={i} className="flex items-center gap-1">
+              <b className="text-fg">{waveLabel('wxy', [1, 3, 5][i], d.labels)}</b>
+              <Seg<ComboPart>
+                value={v}
+                onPick={(x) => setPart(i, x)}
+                items={(['zigzag', 'flat', 'triangle'] as ComboPart[])
+                  // a triangle can only come last
+                  .filter((x) => x !== 'triangle' || i === slots - 1)
+                  .map((x) => ({ v: x, aria: COMBO_TH[x], label: COMBO_TH[x] }))}
+              />
+            </span>
+          ))}
+        </div>
+      )}
+      {combo && (
+        <p className="flex items-baseline gap-1.5 text-down">
+          <Dot c="bg-down -translate-y-px" />
+          {combo}
+        </p>
+      )}
+      <p>
+        โครงสร้างย่อย <b className="num text-fg">{w.structure}</b>
+        <span className="text-muted/80"> — 5 = แบ่งย่อยเป็น 5 คลื่น · 3 = แบ่งย่อยเป็น 3 คลื่น</span>
+      </p>
+      {!broken &&
+        w.facts.map((x, i) => (
+          <p key={`f${i}`} className="flex items-baseline gap-1.5">
+            <Dot c="bg-accent -translate-y-px" />
+            {x}
+          </p>
+        ))}
+      {!broken && w.cap != null && (
+        <p className="num">
+          คลื่น 5 ไม่ควรเกิน <b className="text-fg">{fmtPrice(w.cap)}</b>
+        </p>
+      )}
+      {!broken && w.timeTargets.length > 0 && w.next && (
+        <p className="num">
+          จังหวะเวลา: คลื่น {w.next} อาจจบราว {fmtDay(w.timeTargets[0].time)} – {fmtDay(w.timeTargets[w.timeTargets.length - 1].time)}
+          <span className="text-muted/80"> (เส้นประแนวตั้ง = 1.0 เท่าของเวลาคลื่นอ้างอิง)</span>
+        </p>
+      )}
       {sug && <p>ร่างจากแอป ลากจุดเพื่อปรับได้{reasons.length > 0 && <span className="text-accent-ink"> · + {reasons.join(' · ')}</span>}</p>}
       {br && <p>{br.why}</p>}
       {!broken &&
@@ -223,6 +305,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         <span className="flex items-center gap-1.5 font-semibold text-up">
           <Dot c="bg-up" />
           {PATTERN_TH[w.pattern]}
+          {slots > 0 && d.parts && <span className="hidden font-normal text-muted sm:inline">· {comboName(parts)}</span>}
           <span
             className={`rounded-full px-1.5 py-px text-[10.5px] ${w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'}`}
             title="ความน่าจะเป็นของการนับนี้"
@@ -246,7 +329,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         <>
           <Sep />
           <span className="text-muted">
-            {w.next === 'กลับตัว' ? 'เป้ากลับตัว' : `เป้า ${w.next}`} <b className="num text-fg">{fmtPrice(strong.price)}</b>
+            {nextName} <b className="num text-fg">{fmtPrice(strong.price)}</b>
           </span>
           <button className="act-sm act-icon bg-accent/15 text-accent-ink" aria-label="เตือนที่เป้า" title="เตือนที่เป้า" onClick={() => useUi.getState().open('alerts', { createPrice: strong.price })}>
             <Icon name="bell" size={13} />
@@ -257,7 +340,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         <>
           <Sep />
           <span className="text-muted">
-            {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าผ่าน' : 'ผิดถ้าผ่าน'} <b className="num text-down">{fmtPrice(w.invalid)}</b>
+            {end ? `${end} ยังไม่จบถ้าผ่าน` : 'ผิดถ้าผ่าน'} <b className="num text-down">{fmtPrice(w.invalid)}</b>
           </span>
           <button
             className={`act-sm act-icon ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
@@ -391,10 +474,9 @@ function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; ari
 function StylePanel({ d }: { d: Drawing }) {
   const st = useDrawings.getState();
   const set = (p: Partial<Drawing>) => st.update(d.id, p);
-  const wave = d.type === 'elliott' || d.type === 'abc';
-  const kind = d.type === 'abc' ? 'abc' : 'elliott';
-  const sample = (style: Drawing['labels']) =>
-    [1, 2, 3].map((i) => waveLabel(kind, i, style === undefined ? 'num' : style)).join(' ');
+  const wave = isWaveType(d.type);
+  const kind: WaveKind = isWaveType(d.type) ? d.type : 'elliott';
+  const deg = degreeOf(d.labels, d.noRing);
   return (
     <Dock>
       {d.type === 'text' && (
@@ -461,15 +543,42 @@ function StylePanel({ d }: { d: Drawing }) {
       {wave && (
         <>
           <Sep />
-          <Seg<Drawing['labels']>
-            value={d.labels}
-            onPick={(v) => set({ labels: v })}
-            items={[
-              { v: undefined, aria: 'ป้ายแบบตัวเลข', label: sample(undefined) },
-              { v: 'minor', aria: 'ป้ายแบบตัวเล็ก', label: sample('minor') },
-              { v: 'paren', aria: 'ป้ายแบบวงเล็บ', label: sample('paren') },
-            ]}
-          />
+          <label className="flex items-center gap-1 text-muted">
+            ระดับ
+            <select
+              className="field h-8 w-auto! max-w-[11rem] rounded-lg px-1.5 py-0 lg:h-7 lg:text-[12px]!"
+              aria-label="ระดับคลื่น (degree)"
+              value={deg}
+              onChange={(e) => {
+                const x = DEGREES[Number(e.target.value)];
+                if (x) set({ labels: x.labels === 'num' ? undefined : x.labels, noRing: x.ring ? undefined : true });
+              }}
+            >
+              {deg < 0 && <option value={-1}>กำหนดเอง</option>}
+              {DEGREES.map((x, i) => (
+                <option key={x.en} value={i}>
+                  {x.en} {waveLabel('elliott', 1, x.labels)} {waveLabel('abc', 1, x.labels)}
+                  {x.ring ? ' วง' : ''} — {x.th}
+                </option>
+              ))}
+            </select>
+          </label>
+          <select
+            className="field h-8 w-auto! max-w-[11rem] rounded-lg px-1.5 py-0 lg:h-7 lg:text-[12px]!"
+            aria-label="รูปแบบป้ายคลื่น"
+            title="รูปแบบป้ายคลื่น"
+            value={d.labels ?? 'num'}
+            onChange={(e) => {
+              const v = e.target.value as NonNullable<Drawing['labels']> | 'num';
+              set({ labels: v === 'num' ? undefined : v });
+            }}
+          >
+            {WAVE_LABEL_STYLES.map(([v, motive, corr]) => (
+              <option key={v} value={v}>
+                {kind === 'elliott' ? motive : corr}
+              </option>
+            ))}
+          </select>
           <Seg
             value={!!d.noRing}
             onPick={(v) => set({ noRing: v || undefined })}
@@ -502,7 +611,7 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   if (!d) return null;
   const st = useDrawings.getState();
 
-  const wave = d.type === 'elliott' || d.type === 'abc';
+  const wave = isWaveType(d.type);
   const icon = 'act-sm act-icon text-fg hover:bg-panel2';
   const lead = (
     <button

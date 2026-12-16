@@ -13,7 +13,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, waveBreak, waveChannel, waveLabel } from '../../../lib/elliott';
+import { analyzeWaves, endWave, isCorrective, isWaveType, KIND_TAG, waveBreak, waveChannel, waveLabel, type WaveKind } from '../../../lib/elliott';
 import { channelOffset, fibExtLevels } from '../../../lib/drawGeom';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 
@@ -158,7 +158,7 @@ class Renderer implements IPrimitivePaneRenderer {
       const W = mediaSize.width;
       H = mediaSize.height;
       // only one wave count shows its targets, so it is clear whose they are: the selected one, else the latest
-      const isWave = (d: Drawing) => d.type === 'elliott' || d.type === 'abc';
+      const isWave = (d: Drawing) => isWaveType(d.type);
       const shown = s.drawings.filter((d) => !d.off);
       const sel = shown.find((d) => d.id === s.selectedId && isWave(d));
       let focus = sel ?? null;
@@ -237,7 +237,7 @@ class Renderer implements IPrimitivePaneRenderer {
       }
     } else if ((d.type === 'long' || d.type === 'short') && xy.length === 3 && xy.every((p) => p.x != null)) {
       drawPosition(g, ctx, W, d, xy as { x: number; y: number }[], d.id !== '_' ? this.src.bars() : []);
-    } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
+    } else if (isWaveType(d.type) && xy.length >= 2 && xy.every((p) => p.x != null)) {
       drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : [], d.id === '_' || d.id === this.waveFocus);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
       const [a, b] = xy as { x: number; y: number }[];
@@ -534,11 +534,12 @@ function drawWaves(
   /** the count whose targets / break level / channel are drawn (one at a time) */
   focus: boolean,
 ) {
-  const kind = d.type as 'elliott' | 'abc';
+  const kind = d.type as WaveKind;
   // every level says which count it belongs to
-  const tag = kind === 'abc' ? 'A–B–C' : d.variant === 'diagonal' ? 'Diagonal' : '1–5';
+  const tag = kind === 'elliott' && d.variant === 'diagonal' ? 'Diagonal' : KIND_TAG[kind];
+  const corrective = isCorrective(kind);
   const prices = d.points.map((p) => p.price);
-  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal' };
+  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal', times: d.points.map((p) => p.time) };
   const show = {
     targets: focus && d.show?.targets !== false,
     ratios: d.show?.ratios !== false,
@@ -550,6 +551,7 @@ function drawWaves(
   if (broken || !show.targets) {
     w.targets = [];
     w.zone = null;
+    w.timeTargets = [];
   }
   const bad = new Set(w.issues.map((i) => i.wave));
   const BAD = '#ef4444';
@@ -594,7 +596,7 @@ function drawWaves(
     const b = xy[r.wave];
     // A-B-C ratios sit left of the leg, 1-5 ratios right of it, so two counts on the same legs don't collide
     const tw = ctx.measureText(r.text).width;
-    const x = kind === 'abc' ? (a.x + b.x) / 2 - tw - 8 : (a.x + b.x) / 2 + 6;
+    const x = corrective ? (a.x + b.x) / 2 - tw - 8 : (a.x + b.x) / 2 + 6;
     pillText(ctx, r.text, x, (a.y + b.y) / 2 + 3, bad.has(r.wave) ? BAD : selected ? '#e2e8f0' : 'rgba(148,163,184,0.95)');
   }
 
@@ -643,14 +645,14 @@ function drawWaves(
       ctx.lineWidth = 1;
       ctx.globalAlpha = broken ? 1 : 0.7;
       ctx.setLineDash(broken ? [] : [2, 3]);
-      const abcDone = kind === 'abc' && d.points.length === 4;
+      const end = endWave(kind, d.points.length);
       const text = `${tag} · ${
         broken
-          ? abcDone
-            ? `ผ่าน C ${fmt(w.invalid)} แล้ว · C ยังไม่จบ`
+          ? end
+            ? `ผ่าน ${end} ${fmt(w.invalid)} แล้ว · ${end} ยังไม่จบ`
             : `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้`
-          : abcDone
-            ? `C ยังไม่จบถ้าผ่าน ${fmt(w.invalid)}`
+          : end
+            ? `${end} ยังไม่จบถ้าผ่าน ${fmt(w.invalid)}`
             : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`
       }`;
       const tw = ctx.measureText(text).width;
@@ -664,6 +666,25 @@ function drawWaves(
     }
   }
 
+  // Fibonacci time: a faint vertical line where the next wave may end (the 1.0 duration)
+  const tt = w.timeTargets.find((t) => t.strong);
+  const tx = tt ? g.x(tt.time) : null;
+  if (tt && tx != null && tx > last.x + 8 && tx < right) {
+    ctx.save();
+    ctx.strokeStyle = d.color;
+    ctx.globalAlpha = 0.4;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(tx, 0);
+    ctx.lineTo(tx, H || 2000);
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = '600 10px system-ui, sans-serif';
+    const text = `${tag} · เวลา ${w.next}`;
+    pillText(ctx, text, Math.min(tx + 4, right - ctx.measureText(text).width - 2), 14, d.color);
+  }
+
   // wave labels (1 2 3 / i ii iii / (1) (2) (3)), in rings or bare, above peaks and below troughs
   ctx.setLineDash([]);
   ctx.font = '700 11px system-ui, sans-serif';
@@ -672,7 +693,7 @@ function drawWaves(
   for (let i = 0; i < xy.length; i++) {
     const up = i === 0 ? w.dir < 0 : (i % 2 === 1) === w.dir > 0;
     // A-B-C labels sit one ring further out, so a shared point shows both (e.g. 5 and 0, or 2 and A)
-    const off = kind === 'abc' ? 36 : 15;
+    const off = corrective ? 36 : 15;
     const cy = xy[i].y + (up ? -off : off);
     const broke = bad.has(i);
     const label = waveLabel(kind, i, d.labels);
@@ -883,7 +904,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         if (x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= bt + 4) return { id: d.id, handle: null };
         continue;
       }
-      if (d.type === 'elliott' || d.type === 'abc') {
+      if (isWaveType(d.type)) {
         const q = xy as { x: number; y: number }[];
         for (let i = 1; i < q.length; i++) if (segDist(x, y, q[i - 1].x, q[i - 1].y, q[i].x, q[i].y) < TOL) return { id: d.id, handle: null };
         continue;

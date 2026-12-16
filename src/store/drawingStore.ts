@@ -5,13 +5,13 @@ import { uid } from '../lib/format';
 import type { WaveSuggestion } from '../lib/elliott/suggest';
 import { applyEntry, record, type HistEntry } from '../lib/drawHistory';
 
-/** A-B-C corrections get their own color, so they never blend into a 1-5 count drawn over them. */
+/** Corrections (A-B-C, triangle, W-X-Y) get their own color, so they never blend into a 1-5 count drawn over them. */
 export const ABC_COLOR = '#f97316';
 const IMPULSE_FALLBACK = '#38bdf8';
 
 /** The color a wave drawing should have for its type (other drawings keep what was chosen). */
 export function waveColor(type: DrawingType, color: string): string {
-  if (type === 'abc') return ABC_COLOR;
+  if (type === 'abc' || type === 'triangle' || type === 'wxy') return ABC_COLOR;
   if (type === 'elliott' && color === ABC_COLOR) return IMPULSE_FALLBACK;
   return color;
 }
@@ -89,7 +89,7 @@ export function lineOf(d: Drawing): { t1: number; p1: number; t2: number; p2: nu
 
 export type AssistScope = 'screen' | 'more' | 'all';
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1, text: 1, arrow: 2, channel: 3, fibext: 3 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1, text: 1, arrow: 2, channel: 3, fibext: 3, triangle: 6, wxy: 6 };
 
 export const useDrawings = create<DrawingState>()(
   persist(

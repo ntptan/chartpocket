@@ -39,6 +39,8 @@ const P: Record<string, string> = {
   stepF: 'M6 5v14l9-7zM18 5v14',
   stepB: 'M18 5v14l-9-7zM6 5v14',
   abc: 'M3 5L9 16L13 10L21 20',
+  triangle: 'M3 4L7 19L11 7L15 16L18 10L21 13',
+  wxy: 'M3 4L7 11L9 8L13 15L15 12L21 20',
   trend: 'M3 18a2 2 0 104 0a2 2 0 10-4 0M17 6a2 2 0 104 0a2 2 0 10-4 0M6.5 16.7L17.5 7.3',
   rect: 'M4 6h16v12H4z',
   fib: 'M3 5h18M3 9h18M3 13h18M3 19h18',
