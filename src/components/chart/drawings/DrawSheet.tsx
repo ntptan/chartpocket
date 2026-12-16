@@ -58,10 +58,10 @@ export function DrawSheet() {
   return (
     <BottomSheet title="วาดเส้น" onClose={close}>
       <div className="grid grid-cols-2 gap-2">
-        {TOOLS.map((t) => (
+        {TOOLS.map((t, i) => (
           <button
             key={t.type}
-            className="flex min-h-[60px] items-center gap-3 rounded-xl bg-panel2 px-3 py-2 text-left active:ring-2 active:ring-accent"
+            className={`flex min-h-[60px] items-center gap-3 rounded-xl bg-panel2 px-3 py-2 text-left active:ring-2 active:ring-accent ${i === TOOLS.length - 1 && TOOLS.length % 2 ? 'col-span-2' : ''}`}
             onClick={() => pick(t.type)}
           >
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-panel" style={{ color }}>
