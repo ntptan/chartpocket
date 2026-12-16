@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   AreaSeries,
   CandlestickSeries,
@@ -538,6 +538,8 @@ export function ChartView() {
   const selectedId = useDrawings((s) => s.selectedId);
   const hidden = useDrawings((s) => s.hidden);
   const waveTargets = useDrawings((s) => s.waveTargets);
+  // lines hidden one by one on this chart: a chip brings them back (the menu may be out of reach)
+  const offCount = useMemo(() => drawings.filter((d) => d.symbol === symbol && !d.deletedAt && d.off).length, [drawings, symbol]);
 
   useEffect(() => {
     primRef.current?.setState({
@@ -874,6 +876,18 @@ export function ChartView() {
           {offWave.side === 'left' && <Icon name="back" size={16} />}
           <Icon name="wave" size={16} /> ไปที่คลื่น
           {offWave.side === 'right' && <Icon name="next" size={16} />}
+        </button>
+      )}
+      {offCount > 0 && !hidden && !placing && !selectedId && (
+        <button
+          className={`absolute left-3 z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line ${offWave?.side === 'left' ? 'top-[60px]' : 'top-3'}`}
+          onClick={() => {
+            const st = useDrawings.getState();
+            for (const d of st.drawings) if (d.symbol === symbol && !d.deletedAt && d.off) st.update(d.id, { off: undefined });
+            toast(`แสดง ${offCount} เส้นที่ซ่อนไว้แล้ว`, 'info', 1800);
+          }}
+        >
+          <Icon name="eye" size={16} /> แสดงเส้นที่ซ่อน ({offCount})
         </button>
       )}
       {!autoFit && !placing && (

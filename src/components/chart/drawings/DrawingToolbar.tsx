@@ -399,7 +399,7 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
           onClick={() => {
             st.update(d.id, { off: true });
             st.select(null);
-            toast('ซ่อนเส้นแล้ว — เปิดกลับได้ในเมนูวาดเส้น');
+            toast('ซ่อนเส้นแล้ว — แตะ "แสดงเส้นที่ซ่อน" บนกราฟเพื่อเปิดกลับ', 'info', 2500);
           }}
         >
           <Icon name="eyeOff" />
