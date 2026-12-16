@@ -1,3 +1,4 @@
+import { ScreenProbe } from './components/common/ScreenProbe';
 import { useEffect, useMemo } from 'react';
 import { Header } from './components/layout/Header';
 import { TimeframeBar } from './components/layout/TimeframeBar';
@@ -93,6 +94,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <ScreenProbe />
       <main className="relative flex min-h-0 flex-1 flex-col">
         {/* the chart stays mounted so switching sections is instant */}
         <Header />
