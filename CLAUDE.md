@@ -116,3 +116,9 @@
   - ตัวเลือกวาดเป็นเส้นประ id `_assist` (ไม่อยู่ใน store, ต่อท้าย drawings ของ primitive) · คลิกกราฟไม่เลือกอะไรระหว่าง assist · เลื่อนกราฟให้เห็นทั้งชุด (มือถือเว้นบน 0.38 ใต้การ์ด / คอมเลื่อนให้คลื่นเริ่มขวาของการ์ด)
   - `WaveAssist` (drawings/WaveAssist.tsx): การ์ดบน (มือถือเต็มกว้าง / คอมมุมซ้ายบน 380px): ชิปช่วงค้น, คำอธิบาย `whereNow()` (กำลังอยู่คลื่นไหน), pattern + ความน่าจะเป็น + เป้า + จุดผิด + เหตุผล, ‹ › + จุดเลือกแบบ, ยกเลิก / ใช้แบบนี้ (`acceptAssist` → drawing จริง + `suggestions` ให้ "แบบอื่น" ใน WaveInfo ต่อ) · Esc ปิด
   - DrawOverlay: เมาส์ (`pointerType === 'mouse'`) ไม่มีแว่นขยาย คลิกวางจุดตรงนั้น เส้นตามเมาส์ก่อนคลิก cursor crosshair · คลิกขวาไม่วาง · มือถือยังแตะค้าง+แว่นขยายเหมือนเดิม
+- [x] v1.14 — วาดเส้นแบบแอปกราฟมืออาชีพ:
+  - ประวัติ undo/redo จริง (`lib/drawHistory.ts` pure + test: `record` / `applyEntry`) ครอบ วาด / ย้าย / แก้รูปแบบ / ลบ / วาง — `past`/`future` ใน drawingStore (ไม่ persist, แยกตามหุ้น) · ลากเส้น = `checkpoint([id])` ครั้งเดียวแล้ว `update(..., { silent: true })` · Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z / Ctrl+C / Ctrl+V (`clip`, `paste`) · ปุ่ม redo ใน DeskToolbar
+  - เมาส์: ชี้เส้น = หนาขึ้น + จุดจาง (`hoverId` ใน primitive) + cursor (`data-cursor` บน .chart-host → CSS) · กดบนเส้นไหนก็ได้ (ไม่ล็อก) = เลือก + ลากทันที (ทัชยังต้องเลือกก่อน) · ดับเบิลคลิกเส้น = `openStyle()` (`styling` ใน store, `select` รีเซ็ต) ไม่ reset มุมมอง
+  - ป้ายราคา/เวลาบนแกนของเส้นที่เลือก/ชี้ (`priceAxisViews`/`timeAxisViews`) · เส้นแนวนอนมีป้ายราคาบนแกนเสมอ (เอาตัวเลขในกราฟออก)
+  - DrawOverlay บนคอม: ไม่มีแถบเครื่องมือ (ใช้ DrawRail) ป้ายขั้นตอนบนสุดมี × · กดลากค้าง = วาดเส้น 2 จุดในครั้งเดียว · Shift ล็อกมุม 0/45/90° (`SNAP_TOOLS` trend/ray/measure) · Ctrl/⌘ สลับแม่เหล็กชั่วคราว (`DrawMods`)
+  - แถบเครื่องมือเส้นบนคอมลอยกลางบน กว้างพอดีปุ่ม · บนคอมไม่เลื่อน scaleMargins ตอนเลือกเส้น (`selTop`) ไม่งั้นเส้นกระโดดหนีเมาส์

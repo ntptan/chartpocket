@@ -19,6 +19,9 @@ export type Shortcut =
   | { kind: 'escape' }
   | { kind: 'delete' }
   | { kind: 'undo' }
+  | { kind: 'redo' }
+  | { kind: 'copy' }
+  | { kind: 'paste' }
   | { kind: 'help' }
   | { kind: 'tf'; index: number }
   | { kind: 'tab'; index: number }
@@ -50,7 +53,12 @@ export const SHORTCUT_HELP: [string, string][] = [
   ['Shift+F', 'เต็มจอ'],
   ['Ctrl+Alt+S', 'บันทึกภาพกราฟ'],
   ['Delete', 'ลบเส้นที่เลือก'],
-  ['Ctrl+Z', 'ย้อนกลับเส้นล่าสุด'],
+  ['Ctrl+Z', 'ย้อนกลับ (วาด / ย้าย / แก้ / ลบเส้น)'],
+  ['Ctrl+Y หรือ Ctrl+Shift+Z', 'ทำซ้ำ'],
+  ['Ctrl+C / Ctrl+V', 'คัดลอก / วางเส้นที่เลือก'],
+  ['Shift ขณะวาด', 'ล็อกมุมเส้น 0° / 45° / 90°'],
+  ['Ctrl ขณะวาด', 'สลับแม่เหล็กชั่วคราว'],
+  ['ดับเบิลคลิกเส้น', 'เปิดรูปแบบเส้น'],
   ['Esc', 'ปิดหน้าต่าง / เลิกวาด / เลิกเลือก'],
   ['?', 'คีย์ลัดทั้งหมด'],
 ];
@@ -63,7 +71,10 @@ export function shortcutFor(e: KeyInput): Shortcut | null {
   if (mod && e.altKey && key === 's') return { kind: 'snapshot' };
   if (mod && !e.altKey) {
     if (key === 'k') return { kind: 'search' };
-    if (key === 'z' && !e.shiftKey) return { kind: 'undo' };
+    if (key === 'z') return { kind: e.shiftKey ? 'redo' : 'undo' };
+    if (key === 'y') return { kind: 'redo' };
+    if (key === 'c') return { kind: 'copy' };
+    if (key === 'v') return { kind: 'paste' };
     return null;
   }
   const digit = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;

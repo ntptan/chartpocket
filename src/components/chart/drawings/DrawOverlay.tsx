@@ -7,6 +7,14 @@ import { TOOLS } from './DrawSheet';
 import { WAVE_LABELS, WAVE_MIN_POINTS } from '../../../lib/elliott';
 import { useChart } from '../../../store/chartStore';
 import { toast } from '../../../store/uiStore';
+import { useDesktop } from '../../../lib/hooks/useDesktop';
+
+/** keys held while drawing: Shift locks the angle, Ctrl / ⌘ flips the magnet for this point */
+export interface DrawMods {
+  shift: boolean;
+  ctrl: boolean;
+}
+const modsOf = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): DrawMods => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
 
 const MAG = 120; // magnifier diameter (CSS px)
 const ZOOM = 2;
@@ -15,8 +23,8 @@ const LIFT = 90; // how far above the finger the magnifier sits
 interface Props {
   chart: () => IChartApi | null;
   priceAt: (y: number) => number | null;
-  onPlace: (x: number, y: number) => void;
-  onHover: (x: number | null, y: number | null) => void;
+  onPlace: (x: number, y: number, mods?: DrawMods) => void;
+  onHover: (x: number | null, y: number | null, mods?: DrawMods) => void;
   onCancel: () => void;
   hint?: string;
 }
@@ -32,6 +40,9 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   const [pos, setPos] = useState<{ x: number; y: number; mouse: boolean } | null>(null);
   const tool = useDrawings((s) => s.tool);
   const pending = useDrawings((s) => s.pending);
+  const desk = useDesktop();
+  // mouse press-drag-release draws a two-point line in one go
+  const pressAt = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
 
   const local = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -47,26 +58,49 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
     shot.current = mouse ? null : (chart()?.takeScreenshot() ?? null);
     const p = local(e);
     setPos({ ...p, mouse });
-    onHover(p.x, p.y);
+    pressAt.current = mouse ? { ...p, dragged: false } : null;
+    onHover(p.x, p.y, modsOf(e));
   };
   const move = (e: React.PointerEvent) => {
     const p = local(e);
+    const mods = modsOf(e);
     // mouse: the line follows the pointer even before a click
     if (!pos) {
-      if (e.pointerType === 'mouse') onHover(p.x, p.y);
+      if (e.pointerType === 'mouse') onHover(p.x, p.y, mods);
       return;
     }
+    const pr = pressAt.current;
+    const st = useDrawings.getState();
+    if (pr && !pr.dragged && st.tool && NEEDED_POINTS[st.tool] === 2 && !st.pending.length && Math.hypot(p.x - pr.x, p.y - pr.y) > 6) {
+      pr.dragged = true;
+      onPlace(pr.x, pr.y, mods);
+    }
     setPos({ ...p, mouse: pos.mouse });
-    onHover(p.x, p.y);
+    onHover(p.x, p.y, mods);
   };
   const up = (e: React.PointerEvent) => {
     if (!pos) return;
     const p = local(e);
     setPos(null);
     shot.current = null;
-    onPlace(p.x, p.y);
-    onHover(null, null);
+    pressAt.current = null;
+    onPlace(p.x, p.y, modsOf(e));
+    if (e.pointerType === 'mouse') onHover(p.x, p.y, modsOf(e));
+    else onHover(null, null);
   };
+  // Shift / Ctrl pressed or released without moving: refresh the preview
+  const last = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'Shift' || e.key === 'Control' || e.key === 'Meta') && last.current) onHover(last.current.x, last.current.y, modsOf(e));
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+    };
+  }, [onHover]);
 
   // draw the zoomed region around the finger
   useEffect(() => {
@@ -94,17 +128,21 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   const need = tool ? NEEDED_POINTS[tool] : 1;
   const magnet = useDrawings((s) => s.magnet);
   const wave = tool === 'elliott' || tool === 'abc' ? tool : null;
+  const tap = desk ? 'คลิก' : 'แตะ';
   const msg =
     hint ??
     (wave
       ? pending.length === 0
-        ? 'แตะจุดเริ่ม 0'
-        : `แตะปลายคลื่น ${WAVE_LABELS[wave][pending.length]}`
+        ? `${tap}จุดเริ่ม 0`
+        : `${tap}ปลายคลื่น ${WAVE_LABELS[wave][pending.length]}`
       : pending.length === 0
         ? need === 1
-          ? 'แตะตรงที่จะวาง'
-          : 'แตะจุดแรก'
-        : 'แตะจุดที่สอง');
+          ? `${tap}ตรงที่จะวาง`
+          : desk
+            ? 'คลิกจุดแรก หรือกดลากค้าง'
+            : 'แตะจุดแรก'
+        : `${tap}จุดที่สอง`);
+  const keysTip = desk && need === 2 && !wave ? 'Shift ล็อกมุม · Ctrl สลับแม่เหล็ก' : desk ? 'Ctrl สลับแม่เหล็ก' : null;
   const canFinish = !!wave && pending.length >= WAVE_MIN_POINTS[wave];
   const price = pos ? priceAt(pos.y) : null;
   const magTop = pos ? Math.max(4, pos.y - LIFT - MAG) : 0;
@@ -125,15 +163,24 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
       ref={box}
       className="absolute inset-0 z-10 touch-none [@media(pointer:fine)]:cursor-crosshair"
       onPointerDown={down}
-      onPointerMove={move}
+      onPointerMove={(e) => {
+        if (e.pointerType === 'mouse') last.current = local(e);
+        move(e);
+      }}
       onPointerUp={up}
       onPointerCancel={() => setPos(null)}
-      onPointerLeave={(e) => !pos && e.pointerType === 'mouse' && onHover(null, null)}
+      onPointerLeave={(e) => {
+        if (!pos && e.pointerType === 'mouse') {
+          last.current = null;
+          onHover(null, null);
+        }
+      }}
     >
-      <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity ${pos ? 'opacity-0' : ''}`}>
-        <div className={`flex items-center gap-2 rounded-full bg-panel/95 py-1.5 pl-3.5 text-sm shadow-lg ring-1 ring-line ${canFinish ? 'pointer-events-auto pr-1.5' : 'pr-3.5'}`}>
+      <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity lg:top-2 ${pos && !pos.mouse ? 'opacity-0' : ''}`}>
+        <div className={`flex items-center gap-2 rounded-full bg-panel/95 py-1.5 pl-3.5 text-sm shadow-lg ring-1 ring-line lg:pointer-events-auto lg:pr-1.5 ${canFinish ? 'pointer-events-auto pr-1.5' : 'pr-3.5'}`}>
           {label && <span className="font-semibold text-accent-ink">{label}</span>}
           <span>{msg}</span>
+          {keysTip && <span className="hidden text-xs text-muted xl:inline">· {keysTip}</span>}
           {need > 1 && !hint && (
             <span className="flex gap-1" aria-label={`จุดที่ ${pending.length + 1} จาก ${need}`}>
               {Array.from({ length: need }, (_, i) => (
@@ -153,12 +200,22 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
               จบตรงนี้
             </button>
           )}
+          {/* computer: the rail on the left switches tools; here only a way out */}
+          <button
+            className="-my-1 hidden h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-fg/10 lg:flex"
+            {...guard}
+            onClick={onCancel}
+            aria-label="ยกเลิก (Esc)"
+            title="ยกเลิก (Esc)"
+          >
+            <Icon name="x" size={16} />
+          </button>
         </div>
       </div>
 
       {/* tool dock: switch tools, magnet and cancel without reopening the sheet */}
       <div
-        className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity ${pos ? 'pointer-events-none opacity-0' : ''}`}
+        className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity lg:hidden ${pos ? 'pointer-events-none opacity-0' : ''}`}
         {...guard}
       >
         {tool ? (

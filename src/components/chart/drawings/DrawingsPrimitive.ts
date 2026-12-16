@@ -1,6 +1,7 @@
 import type {
   IChartApi,
   IPrimitivePaneRenderer,
+  ISeriesPrimitiveAxisView,
   IPrimitivePaneView,
   ISeriesApi,
   ISeriesPrimitive,
@@ -64,6 +65,15 @@ export class Geometry {
     return this.series.priceToCoordinate(price);
   }
 
+  /** price / time as the axes write them (for the axis labels of a selected drawing) */
+  priceText(price: number): string {
+    return this.series.priceFormatter().format(price);
+  }
+  timeText(time: number): string {
+    const f = this.chart.options().localization.timeFormatter;
+    return f ? f(time as UTCTimestamp) : new Date(time * 1000).toLocaleDateString();
+  }
+
   /** number of bars between two times (fractional, signed) */
   bars(t1: number, t2: number): number | null {
     const a = this.logicalOf(t1);
@@ -103,6 +113,8 @@ interface State {
   pendingType: DrawingType | null;
   hoverPoint: DrawingPoint | null;
   selectedId: string | null;
+  /** under the mouse (computer): drawn a little bolder, with faint handles */
+  hoverId: string | null;
   hidden: boolean;
   /** off: no wave targets at all */
   waveTargets: boolean;
@@ -150,7 +162,7 @@ class Renderer implements IPrimitivePaneRenderer {
       let focus = sel ?? null;
       if (!focus) for (const d of shown) if (isWave(d) && (!focus || d.updatedAt > focus.updatedAt)) focus = d;
       this.waveFocus = s.waveTargets ? (focus?.id ?? null) : null;
-      for (const d of shown) this.drawOne(ctx, W, d, d.id === s.selectedId);
+      for (const d of shown) this.drawOne(ctx, W, d, d.id === s.selectedId, d.id === s.hoverId);
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
         const pts = s.hoverPoint ? [...s.pending, s.hoverPoint] : s.pending;
@@ -171,14 +183,14 @@ class Renderer implements IPrimitivePaneRenderer {
     });
   }
 
-  private drawOne(ctx: CanvasRenderingContext2D, W: number, d: Drawing, selected: boolean) {
+  private drawOne(ctx: CanvasRenderingContext2D, W: number, d: Drawing, selected: boolean, hovered = false) {
     const g = this.src.geo!;
     const xy = d.points.map((p) => ({ x: g.x(p.time), y: g.y(p.price) }));
     if (xy.some((p) => p.y == null)) return;
     ctx.save();
     ctx.strokeStyle = d.color;
     ctx.fillStyle = d.color;
-    ctx.lineWidth = widthOf(d, selected);
+    ctx.lineWidth = widthOf(d, selected) + (hovered && !selected ? 0.6 : 0);
     const dash = dashOf(d);
     ctx.setLineDash(dash);
     ctx.lineCap = d.dash === 'dotted' ? 'round' : 'butt';
@@ -197,7 +209,6 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
-      ctx.fillText(fmt(d.points[0].price), 6, y - 4);
     } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
       drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : [], d.id === '_' || d.id === this.waveFocus);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
@@ -284,17 +295,18 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.fill();
     }
 
-    if (selected) {
+    if (selected || (hovered && !d.locked)) {
       ctx.setLineDash([]);
       ctx.fillStyle = '#fff';
       ctx.strokeStyle = d.color;
       ctx.lineWidth = 2;
+      if (!selected) ctx.globalAlpha = 0.55;
       for (const p of xy) {
         if (p.y == null) continue;
         const x = d.type === 'hline' ? W / 2 : p.x;
         if (x == null) continue;
         ctx.beginPath();
-        ctx.arc(x, p.y, 7, 0, Math.PI * 2);
+        ctx.arc(x, p.y, selected ? 7 : 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
@@ -500,6 +512,26 @@ function drawWaves(
   ctx.textBaseline = 'alphabetic';
 }
 
+/** white or dark text, whichever reads on the line's colour */
+function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? '#0f172a' : '#fff';
+}
+
+function axisView(coordinate: number, text: string, color: string): ISeriesPrimitiveAxisView {
+  return {
+    coordinate: () => coordinate,
+    text: () => text,
+    textColor: () => inkOn(color),
+    backColor: () => color,
+    visible: () => true,
+    tickVisible: () => true,
+  };
+}
+
 class PaneView implements IPrimitivePaneView {
   constructor(private src: DrawingsPrimitive) {}
   renderer(): IPrimitivePaneRenderer {
@@ -514,6 +546,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     pendingType: null,
     hoverPoint: null,
     selectedId: null,
+    hoverId: null,
     hidden: false,
     waveTargets: true,
   };
@@ -549,8 +582,52 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     this.requestUpdate?.();
   }
 
+  /** the drawing whose points get labels on the axes: the selected one, else the one under the mouse */
+  private labelled(): Drawing | null {
+    const s = this.state;
+    if (s.hidden) return null;
+    const id = s.selectedId ?? s.hoverId;
+    return s.drawings.find((d) => d.id === id && !d.off) ?? null;
+  }
+
+  /** price-axis labels: every horizontal line's price, plus the points of the selected drawing */
+  priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
+    const g = this.geo;
+    const s = this.state;
+    if (!g || s.hidden) return [];
+    const lab = this.labelled();
+    const out: ISeriesPrimitiveAxisView[] = [];
+    for (const d of s.drawings) {
+      if (d.off || d.id.startsWith('_')) continue;
+      const pts = d.type === 'hline' ? d.points.slice(0, 1) : d === lab && d.type !== 'vline' ? d.points : [];
+      for (const p of pts) {
+        const y = g.y(p.price);
+        if (y == null) continue;
+        out.push(axisView(y, g.priceText(p.price), d.color));
+      }
+    }
+    return out;
+  }
+
+  /** time-axis labels for the points of the selected drawing */
+  timeAxisViews(): readonly ISeriesPrimitiveAxisView[] {
+    const g = this.geo;
+    const d = this.labelled();
+    if (!g || !d || d.type === 'hline') return [];
+    const out: ISeriesPrimitiveAxisView[] = [];
+    const seen = new Set<number>();
+    for (const p of d.points) {
+      if (seen.has(p.time)) continue;
+      seen.add(p.time);
+      const x = g.x(p.time);
+      if (x == null) continue;
+      out.push(axisView(x, g.timeText(p.time), d.color));
+    }
+    return out;
+  }
+
   /** Returns the drawing under (x, y), and the index of a handle if one was hit. */
-  hit(x: number, y: number, width: number): { id: string; handle: number | null } | null {
+  hit(x: number, y: number, width: number, handlesOf?: string | null): { id: string; handle: number | null } | null {
     const g = this.geo;
     if (!g || this.state.hidden) return null;
     const TOL = 14;
@@ -560,7 +637,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         x: d.type === 'hline' ? width / 2 : g.x(p.time),
         y: g.y(p.price),
       }));
-      if (d.id === this.state.selectedId) {
+      if (d.id === this.state.selectedId || (handlesOf && d.id === handlesOf)) {
         const h = xy.findIndex((p) => p.x != null && p.y != null && Math.hypot(p.x - x, p.y - y) < 22);
         if (h >= 0) return { id: d.id, handle: h };
       }

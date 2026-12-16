@@ -165,8 +165,7 @@ export function DrawSheet() {
             <button
               className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted"
               onClick={() => {
-                const d = st.undo(symbol);
-                if (d) toast(`ลบ${toolOf(d.type).label}ล่าสุดแล้ว`, 'info', 1500);
+                if (st.undo(symbol)) toast('ย้อนกลับแล้ว', 'info', 1500);
               }}
             >
               <Icon name="undo" size={18} /> ย้อนกลับ

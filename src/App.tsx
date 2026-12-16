@@ -107,6 +107,19 @@ function useShortcuts(onHelp: () => void) {
           if (!onChart) return;
           dr.undo(useChart.getState().symbol);
           break;
+        case 'redo':
+          if (!onChart) return;
+          dr.redo(useChart.getState().symbol);
+          break;
+        case 'copy':
+          // let the browser copy selected text when no line is selected
+          if (!onChart || !dr.selectedId || window.getSelection()?.toString()) return;
+          dr.copy(dr.selectedId);
+          break;
+        case 'paste':
+          if (!onChart || !dr.clip) return;
+          dr.paste(useChart.getState().symbol);
+          break;
         case 'tf':
           if (!onChart || !TIMEFRAMES[sc.index]) return;
           useChart.getState().setTf(TIMEFRAMES[sc.index]);

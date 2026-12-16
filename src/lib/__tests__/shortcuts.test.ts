@@ -18,6 +18,14 @@ describe('shortcutFor', () => {
     expect(k('z', { metaKey: true })).toEqual({ kind: 'undo' });
     expect(k('?', { shiftKey: true })).toEqual({ kind: 'help' });
   });
+  it('redo, copy, paste', () => {
+    expect(k('y', { ctrlKey: true })).toEqual({ kind: 'redo' });
+    expect(k('Z', { ctrlKey: true, shiftKey: true })).toEqual({ kind: 'redo' });
+    expect(k('z', { metaKey: true, shiftKey: true })).toEqual({ kind: 'redo' });
+    expect(k('c', { ctrlKey: true })).toEqual({ kind: 'copy' });
+    expect(k('v', { metaKey: true })).toEqual({ kind: 'paste' });
+    expect(k('c', { ctrlKey: true, editable: true })).toBeNull();
+  });
   it('digits pick a timeframe, Alt+digit a section', () => {
     expect(k('3')).toEqual({ kind: 'tf', index: 2 });
     expect(k('2', { altKey: true })).toEqual({ kind: 'tab', index: 1 });

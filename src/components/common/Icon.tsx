@@ -20,6 +20,7 @@ const P: Record<string, string> = {
   measure: 'M4 20L20 4M4 20h5M4 20v-5M20 4h-5M20 4v5',
   magnet: 'M6 4v8a6 6 0 0012 0V4h-4v8a2 2 0 01-4 0V4zM6 8h4M14 8h4',
   undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
+  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3',
   wave: 'M3 19L7 11L10 15L16 4L19 10L21 7',
   replay: 'M3.5 12a8.5 8.5 0 102.6-6.1M3 3.5V8h4.5M12 8v4.5l3 2',
   play: 'M8 5v14l11-7z',

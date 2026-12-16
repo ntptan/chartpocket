@@ -122,7 +122,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
     useDrawings.getState().setSuggestions({ ...sug, i });
   };
   return (
-    <div className="absolute inset-x-2 top-[64px] z-10 rounded-xl bg-panel/95 px-3 py-2 text-sm shadow-lg ring-1 ring-line">
+    <div className="absolute inset-x-2 top-[64px] z-10 rounded-xl bg-panel/95 px-3 py-2 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[420px] lg:-translate-x-1/2">
       {sug && (
         <div className="-mt-0.5 mb-1 flex items-center gap-2 border-b border-line pb-1.5 text-xs text-muted">
           <span className="min-w-0 flex-1">
@@ -285,7 +285,7 @@ function StylePanel({ d }: { d: Drawing }) {
   const sample = (style: Drawing['labels']) =>
     [1, 2, 3].map((i) => waveLabel(kind, i, style === undefined ? 'num' : style)).join(' ');
   return (
-    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:w-[380px]">
+    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[380px] lg:-translate-x-1/2">
       <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto">
         {COLORS.map((c) => (
           <button key={c} className="tap flex shrink-0 items-center justify-center" onClick={() => set({ color: c })} aria-label={`สี ${c}`}>
@@ -361,8 +361,8 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   const d = useDrawings((s) => s.drawings.find((x) => x.id === s.selectedId));
   const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === id && !a.deletedAt));
   const [ask, setAsk] = useState(false);
-  const [styling, setStyling] = useState(false);
-  useEffect(() => setStyling(false), [id]);
+  const styling = useDrawings((s) => s.styling);
+  const setStyling = useDrawings((s) => s.setStyling);
   if (!d) return null;
   const st = useDrawings.getState();
 
@@ -370,7 +370,8 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   return (
     <>
       {styling ? <StylePanel d={d} /> : wave && <WaveInfo d={d} bars={bars} />}
-      <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line">
+      {/* computer: a compact bar floating at the top centre, like desktop chart apps */}
+      <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:-translate-x-1/2">
         <button
           className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold ${styling ? 'bg-accent/15 text-accent-ink' : ''}`}
           aria-label="รูปแบบเส้น"
@@ -383,7 +384,8 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
           </span>
           รูปแบบ
         </button>
-        <div className="flex-1" />
+        <div className="flex-1 lg:hidden" />
+        <span className="mx-0.5 hidden h-6 w-px bg-line lg:block" />
         {d.type === 'hline' && (
           <button
             className={`tap flex items-center justify-center rounded-lg ${linked ? 'text-yellow-500' : ''}`}

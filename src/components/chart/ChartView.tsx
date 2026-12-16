@@ -21,7 +21,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { create } from 'zustand';
-import type { Candle, DrawingPoint } from '../../types';
+import type { Candle, DrawingPoint, DrawingType } from '../../types';
 import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
@@ -42,11 +42,23 @@ import { fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { IndicatorLayer } from './indicatorSeries';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
 import { Icon } from '../common/Icon';
-import { DrawOverlay } from './drawings/DrawOverlay';
+import { DrawOverlay, type DrawMods } from './drawings/DrawOverlay';
 import { chartCtl, useLegend } from './chartCtl';
 import { ChartLegend } from './ChartLegend';
 import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
+
+/**
+ * Top margin of the price scale while a drawing is selected: room for its toolbar on a phone.
+ * A computer keeps the chart still (the bar is small, and a line that jumps away on click can't be dragged or double-clicked).
+ */
+function selTop(t: DrawingType | null): number {
+  if (!t || window.matchMedia('(min-width: 1024px)').matches) return 0.08;
+  return t === 'elliott' || t === 'abc' ? 0.3 : 0.14;
+}
+
+/** two-point tools whose angle Shift can lock */
+const SNAP_TOOLS = new Set<DrawingType>(['trend', 'ray', 'measure']);
 
 // show the "drag to move" tip only the first few times a drawing is selected
 const TIP_KEY = 'cp-drag-tip';
@@ -165,7 +177,9 @@ export function ChartView() {
       () => TF_SECONDS[tfRef.current],
     );
 
-    const onDbl = () => {
+    const onDbl = (p: MouseEventParams<Time>) => {
+      // a double-click on a drawing opens its style instead (see the drag effect)
+      if (p.point && primRef.current?.hit(p.point.x, p.point.y, el.clientWidth)) return;
       chart.timeScale().resetTimeScale();
       chart.priceScale('right').setAutoScale(true);
       setAutoFit(true);
@@ -690,7 +704,7 @@ export function ChartView() {
   // leave room there so the top of the drawing isn't hidden underneath
   const selType = useDrawings((s) => s.drawings.find((d) => d.id === s.selectedId)?.type ?? null);
   useEffect(() => {
-    const top = selType === 'elliott' || selType === 'abc' ? 0.3 : selType ? 0.14 : 0.08;
+    const top = selTop(selType);
     chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
   }, [selType]);
 
@@ -763,7 +777,7 @@ export function ChartView() {
   }, [assistPick]);
   useEffect(() => {
     if (assist) return;
-    const top = selType === 'elliott' || selType === 'abc' ? 0.3 : selType ? 0.14 : 0.08;
+    const top = selTop(selType);
     chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assist]);
@@ -864,19 +878,61 @@ export function ChartView() {
     };
     const down = (e: PointerEvent) => {
       const st = useDrawings.getState();
-      if (st.tool || !st.selectedId || drag) return;
+      if (st.tool || st.assist || drag) return;
+      const mouse = e.pointerType === 'mouse';
+      if (mouse && e.button !== 0) return;
+      // touch: only the selected drawing moves (a drag elsewhere pans the chart)
+      // mouse: press on any unlocked drawing selects it and drags it straight away, like desktop chart apps
+      if (!mouse && !st.selectedId) return;
       const { x, y } = local(e);
-      const hit = primRef.current?.hit(x, y, el.clientWidth);
-      const d = st.drawings.find((z) => z.id === st.selectedId);
-      if (!hit || hit.id !== st.selectedId || !d || d.locked) return;
-      const start = primRef.current?.geo?.toPoint(x, y, false);
+      const prim = primRef.current;
+      let hit = prim?.hit(x, y, el.clientWidth) ?? null;
+      if (mouse && hit && hit.handle == null && hit.id !== st.selectedId) hit = prim?.hit(x, y, el.clientWidth, hit.id) ?? hit;
+      if (!hit || (!mouse && hit.id !== st.selectedId)) return;
+      const d = st.drawings.find((z) => z.id === hit!.id);
+      if (!d || d.locked) return;
+      const start = prim?.geo?.toPoint(x, y, false);
       if (!start) return;
+      if (d.id !== st.selectedId) st.select(d.id);
       drag = { id: d.id, handle: hit.handle, start, orig: d.points.map((p) => ({ ...p })), moved: false, pid: e.pointerId };
       e.stopPropagation();
       e.preventDefault();
     };
+    // mouse hover: highlight the drawing under the pointer and show what a press would do
+    let hoverId: string | null = null;
+    const setHover = (id: string | null, cursor: string) => {
+      el.dataset.cursor = cursor;
+      if (id === hoverId) return;
+      hoverId = id;
+      primRef.current?.setState({ hoverId: id });
+    };
+    const hover = (e: PointerEvent) => {
+      if (drag || e.pointerType !== 'mouse' || e.buttons) return;
+      const st = useDrawings.getState();
+      if (st.tool || st.assist || !el.contains(e.target as Node)) return setHover(null, '');
+      const { x, y } = local(e);
+      const prim = primRef.current;
+      let hit = prim?.hit(x, y, el.clientWidth) ?? null;
+      if (hit && hit.handle == null) hit = prim?.hit(x, y, el.clientWidth, hit.id) ?? hit;
+      if (!hit) return setHover(null, '');
+      const d = st.drawings.find((z) => z.id === hit!.id);
+      setHover(hit.id, !d || d.locked ? 'pointer' : hit.handle != null ? (d.type === 'hline' ? 'ns-resize' : d.type === 'vline' ? 'ew-resize' : 'grab') : d.type === 'hline' ? 'ns-resize' : d.type === 'vline' ? 'ew-resize' : 'move');
+    };
+    const leave = () => setHover(null, '');
+    // double-click a drawing: its style panel (instead of resetting the view)
+    const dbl = (e: MouseEvent) => {
+      const st = useDrawings.getState();
+      if (st.tool || st.assist) return;
+      const r = el.getBoundingClientRect();
+      const hit = primRef.current?.hit(e.clientX - r.left, e.clientY - r.top, el.clientWidth);
+      if (!hit) return;
+      e.stopPropagation();
+      st.select(hit.id);
+      st.openStyle();
+    };
     const move = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.pid) return;
+      if (!drag) return hover(e);
+      if (e.pointerId !== drag.pid) return;
       e.stopPropagation();
       const { x, y } = local(e);
       const geo = primRef.current?.geo;
@@ -897,8 +953,11 @@ export function ChartView() {
       if (!drag.moved) {
         drag.moved = true;
         vibrate(10);
+        // one undo step for the whole drag
+        useDrawings.getState().checkpoint([d.id]);
+        if (e.pointerType === 'mouse') el.dataset.cursor = drag.handle != null ? 'grabbing' : el.dataset.cursor || 'move';
       }
-      useDrawings.getState().update(d.id, { points: pts });
+      useDrawings.getState().update(d.id, { points: pts }, { silent: true });
     };
     const up = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.pid) return;
@@ -910,15 +969,20 @@ export function ChartView() {
           useAlerts.getState().update(a.id, { params: { ...a.params, price: d.points[0].price }, lastPrice: undefined });
       // let the touchend / click that follows pass to the chart only after this one is done
       setTimeout(() => (drag = null), 0);
+      if (e.pointerType === 'mouse') setTimeout(() => hover(e), 0);
     };
     const opts = { capture: true, passive: false } as const;
     el.addEventListener('pointerdown', down, opts);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('dblclick', dbl, true);
     window.addEventListener('pointermove', move, opts);
     window.addEventListener('pointerup', up, opts);
     window.addEventListener('pointercancel', up, opts);
     for (const t of ['touchstart', 'touchmove', 'mousedown', 'mousemove'] as const) el.addEventListener(t, block, opts);
     return () => {
       el.removeEventListener('pointerdown', down, opts);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('dblclick', dbl, true);
       window.removeEventListener('pointermove', move, opts);
       window.removeEventListener('pointerup', up, opts);
       window.removeEventListener('pointercancel', up, opts);
@@ -1013,21 +1077,52 @@ export function ChartView() {
   }, []);
 
   // ---------- placing points ----------
+  // Ctrl / ⌘ flips the magnet for this point; Shift locks a two-point line to 0° / 45° / 90°
+  const pointAt = useCallback((x: number, y: number, mods?: DrawMods): DrawingPoint | null => {
+    const geo = primRef.current?.geo;
+    if (!geo) return null;
+    const st = useDrawings.getState();
+    const magnet = st.magnet !== !!mods?.ctrl;
+    if (mods?.shift && st.tool && SNAP_TOOLS.has(st.tool) && st.pending.length === 1) {
+      const a = st.pending[0];
+      const ax = geo.x(a.time);
+      const ay = geo.y(a.price);
+      if (ax != null && ay != null) {
+        const dx = x - ax;
+        const dy = y - ay;
+        const step = Math.PI / 4;
+        const ang = Math.round(Math.atan2(dy, dx) / step) * step;
+        const c = Math.round(Math.cos(ang) * 1e6) / 1e6;
+        const sn = Math.round(Math.sin(ang) * 1e6) / 1e6;
+        const len = dx * c + dy * sn;
+        const pt = geo.toPoint(ax + len * c, ay + len * sn, false);
+        if (!pt) return null;
+        if (sn === 0) return { time: pt.time, price: a.price };
+        if (c === 0) return { time: a.time, price: pt.price };
+        return pt;
+      }
+    }
+    return geo.toPoint(x, y, magnet);
+  }, []);
+
   const onPlace = useCallback(
-    (x: number, y: number) => {
-      const pt = primRef.current?.geo?.toPoint(x, y, useDrawings.getState().magnet);
+    (x: number, y: number, mods?: DrawMods) => {
+      const pt = pointAt(x, y, mods);
       if (!pt) return;
       vibrate(20);
       const made = useDrawings.getState().addPoint(useChart.getState().symbol, pt);
-      if (made) toast('วาดแล้ว — ลากเพื่อย้าย แตะที่ว่างเมื่อเสร็จ', 'success', 2200);
+      if (made) toast(window.matchMedia('(pointer: fine)').matches ? 'วาดแล้ว — ลากเพื่อย้าย · ดับเบิลคลิกเพื่อแก้รูปแบบ' : 'วาดแล้ว — ลากเพื่อย้าย แตะที่ว่างเมื่อเสร็จ', 'success', 2200);
     },
-    [],
+    [pointAt],
   );
 
-  const onHover = useCallback((x: number | null, y: number | null) => {
-    const pt = x == null || y == null ? null : (primRef.current?.geo?.toPoint(x, y, useDrawings.getState().magnet) ?? null);
-    primRef.current?.setState({ hoverPoint: pt });
-  }, []);
+  const onHover = useCallback(
+    (x: number | null, y: number | null, mods?: DrawMods) => {
+      const pt = x == null || y == null ? null : pointAt(x, y, mods);
+      primRef.current?.setState({ hoverPoint: pt });
+    },
+    [pointAt],
+  );
 
   const placing = !!tool;
 

@@ -115,6 +115,33 @@ textarea {
   touch-action: none;
   overscroll-behavior: none;
 }
+
+/* mouse over a drawing: what a press would do (ChartView sets data-cursor) */
+.chart-host[data-cursor="move"],
+.chart-host[data-cursor="move"] * {
+  cursor: move !important;
+}
+.chart-host[data-cursor="grab"],
+.chart-host[data-cursor="grab"] * {
+  cursor: grab !important;
+}
+.chart-host[data-cursor="grabbing"],
+.chart-host[data-cursor="grabbing"] * {
+  cursor: grabbing !important;
+}
+.chart-host[data-cursor="pointer"],
+.chart-host[data-cursor="pointer"] * {
+  cursor: pointer !important;
+}
+.chart-host[data-cursor="ns-resize"],
+.chart-host[data-cursor="ns-resize"] * {
+  cursor: ns-resize !important;
+}
+.chart-host[data-cursor="ew-resize"],
+.chart-host[data-cursor="ew-resize"] * {
+  cursor: ew-resize !important;
+}
+
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { Drawing, DrawingPoint, DrawingType } from '../types';
 import { uid } from '../lib/format';
 import type { WaveSuggestion } from '../lib/elliott/suggest';
+import { applyEntry, record, type HistEntry } from '../lib/drawHistory';
 
 /** A-B-C corrections get their own color, so they never blend into a 1-5 count drawn over them. */
 export const ABC_COLOR = '#f97316';
@@ -28,15 +29,29 @@ interface DrawingState {
   /** snap points to the nearest open/high/low/close */
   magnet: boolean;
   setMagnet: (m: boolean) => void;
-  /** remove the newest drawing on this symbol; returns it */
-  undo: (symbol: string) => Drawing | null;
+  /** undo the last change to this symbol's drawings (add, move, edit, delete); false = nothing to undo */
+  undo: (symbol: string) => boolean;
+  redo: (symbol: string) => boolean;
+  /** remember these drawings as they are now, as one undo step (before a drag, which then updates silently) */
+  checkpoint: (ids: string[]) => void;
+  past: HistEntry[];
+  future: HistEntry[];
+  /** copy / paste a drawing (Ctrl+C / Ctrl+V) */
+  clip: Drawing | null;
+  copy: (id: string) => void;
+  paste: (symbol: string) => Drawing | null;
+  /** double-click on a drawing: open its style panel */
+  /** the selected drawing's style panel is open (double-click opens it) */
+  styling: boolean;
+  setStyling: (b: boolean) => void;
+  openStyle: () => void;
   setTool: (t: DrawingType | null) => void;
   addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
   /** wave counts: keep the points placed so far as a finished drawing */
   finish: (symbol: string) => Drawing | null;
   /** start the next count from the end of this one: A-B-C after a 1-5, a new 1-5 after an A-B-C */
   continueFrom: (d: Drawing) => void;
-  update: (id: string, p: Partial<Drawing>) => void;
+  update: (id: string, p: Partial<Drawing>, opts?: { silent?: boolean }) => void;
   remove: (id: string) => void;
   removeAll: (symbol: string) => void;
   select: (id: string | null) => void;
@@ -62,14 +77,58 @@ interface DrawingState {
   replaceAll: (d: Drawing[]) => void;
 }
 
+const MAX_HISTORY = 100;
+
 export type AssistScope = 'screen' | 'more' | 'all';
 
 const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4 };
 
 export const useDrawings = create<DrawingState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      /** one undo step for these drawings, before they change */
+      const hist = (ids: string[], symbol?: string) => {
+        if (!ids.length) return;
+        const sym = symbol ?? get().drawings.find((d) => d.id === ids[0])?.symbol ?? '';
+        set((s) => ({ past: [...s.past, record(s.drawings, ids, sym)].slice(-MAX_HISTORY), future: [] }));
+      };
+      const step = (symbol: string, from: 'past' | 'future') => {
+        const stack = get()[from];
+        let i = stack.length - 1;
+        while (i >= 0 && stack[i].symbol !== symbol) i--;
+        if (i < 0) return false;
+        const e = stack[i];
+        const r = applyEntry(get().drawings, e, Date.now());
+        const to = from === 'past' ? 'future' : 'past';
+        set((s) => ({
+          drawings: r.drawings,
+          [from]: s[from].filter((_, k) => k !== i),
+          [to]: [...s[to], r.inverse].slice(-MAX_HISTORY),
+          selectedId: null,
+          styling: false,
+        }));
+        return true;
+      };
+      return {
       drawings: [],
+      past: [],
+      future: [],
+      checkpoint: (ids) => hist(ids),
+      redo: (symbol) => step(symbol, 'future'),
+      clip: null,
+      copy: (id) => set((s) => ({ clip: s.drawings.find((d) => d.id === id && !d.deletedAt) ?? null })),
+      paste: (symbol) => {
+        const c = get().clip;
+        if (!c) return null;
+        const d: Drawing = { ...c, id: uid(), symbol, locked: false, off: undefined, updatedAt: Date.now() };
+        delete d.deletedAt;
+        hist([d.id], symbol);
+        set((s) => ({ drawings: [...s.drawings, d], selectedId: d.id }));
+        return d;
+      },
+      styling: false,
+      setStyling: (styling) => set({ styling }),
+      openStyle: () => set({ styling: true }),
       tool: null,
       pending: [],
       selectedId: null,
@@ -105,6 +164,7 @@ export const useDrawings = create<DrawingState>()(
           color: waveColor(n.kind, get().color),
           updatedAt: Date.now(),
         };
+        hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], selectedId: d.id, assist: null, suggestions: { id: d.id, list: a.list, i: a.i } }));
         return d;
       },
@@ -112,11 +172,13 @@ export const useDrawings = create<DrawingState>()(
       setSuggestions: (suggestions) => set({ suggestions }),
       setMagnet: (magnet) => set({ magnet }),
       undo: (symbol) => {
+        if (step(symbol, 'past')) return true;
+        // nothing recorded (e.g. after a reload): take the newest drawing away, as before
         const last = get()
           .drawings.filter((d) => d.symbol === symbol && !d.deletedAt)
           .sort((a, b) => b.updatedAt - a.updatedAt)[0];
         if (last) get().remove(last.id);
-        return last ?? null;
+        return !!last;
       },
       setTool: (tool) => set({ tool, pending: [], selectedId: null }),
       addPoint: (symbol, p) => {
@@ -128,6 +190,7 @@ export const useDrawings = create<DrawingState>()(
           return null;
         }
         const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), updatedAt: Date.now() };
+        hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
       },
@@ -135,6 +198,7 @@ export const useDrawings = create<DrawingState>()(
         const { tool, pending, color } = get();
         if (!tool || pending.length < 2) return null;
         const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color: waveColor(tool, color), updatedAt: Date.now() };
+        hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
       },
@@ -142,7 +206,8 @@ export const useDrawings = create<DrawingState>()(
         const last = d.points[d.points.length - 1];
         set({ tool: d.type === 'elliott' ? 'abc' : 'elliott', pending: [{ time: last.time, price: last.price }], selectedId: null });
       },
-      update: (id, p) =>
+      update: (id, p, opts) => {
+        if (!opts?.silent) hist([id]);
         set((s) => ({
           drawings: s.drawings.map((d) => {
             if (d.id !== id) return d;
@@ -151,26 +216,37 @@ export const useDrawings = create<DrawingState>()(
             if (p.type && p.type !== d.type && !p.color) n.color = waveColor(p.type, n.color);
             return n;
           }),
-        })),
-      remove: (id) =>
+        }));
+      },
+      remove: (id) => {
+        hist([id]);
         set((s) => ({
           drawings: s.drawings.map((d) => (d.id === id ? { ...d, deletedAt: Date.now(), updatedAt: Date.now() } : d)),
           selectedId: s.selectedId === id ? null : s.selectedId,
-        })),
-      removeAll: (symbol) =>
+        }));
+      },
+      removeAll: (symbol) => {
+        hist(
+          get()
+            .drawings.filter((d) => d.symbol === symbol && !d.deletedAt)
+            .map((d) => d.id),
+          symbol,
+        );
         set((s) => ({
           drawings: s.drawings.map((d) =>
             d.symbol === symbol && !d.deletedAt ? { ...d, deletedAt: Date.now(), updatedAt: Date.now() } : d,
           ),
           selectedId: null,
-        })),
-      select: (selectedId) => set({ selectedId }),
+        }));
+      },
+      select: (selectedId) => set((s) => (s.selectedId === selectedId ? {} : { selectedId, styling: false })),
       setHidden: (hidden) => set({ hidden }),
       waveTargets: true,
       setWaveTargets: (waveTargets) => set({ waveTargets }),
       setColor: (color) => set({ color }),
       replaceAll: (drawings) => set({ drawings }),
-    }),
+      };
+    },
     {
       name: 'cp-drawings',
       version: 2,

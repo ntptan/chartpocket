@@ -178,7 +178,8 @@ export function DeskToolbar() {
 
       <div className="ml-auto flex shrink-0 items-center">
         <span className="mr-2 hidden text-[11px] text-muted 2xl:inline">{isUS(symbol) ? <SessionBadge /> : 'คริปโต · เปิด 24 ชม.'}</span>
-        <TBtn icon="undo" title="ย้อนกลับเส้นล่าสุด (Ctrl+Z)" onClick={() => useDrawings.getState().undo(symbol)} />
+        <TBtn icon="undo" title="ย้อนกลับ (Ctrl+Z)" onClick={() => useDrawings.getState().undo(symbol)} />
+        <TBtn icon="redo" title="ทำซ้ำ (Ctrl+Y)" onClick={() => useDrawings.getState().redo(symbol)} />
         <TBtn icon="camera" title="บันทึกภาพกราฟ (Ctrl+Alt+S)" onClick={() => chartCtl.snapshot()} />
         <TBtn icon={full ? 'shrink' : 'expand'} title={full ? 'ออกจากเต็มจอ (Shift+F)' : 'เต็มจอ (Shift+F)'} onClick={toggleFullscreen} />
       </div>
