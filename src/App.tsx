@@ -65,7 +65,8 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#131c2a' : '#ffffff');
+    // theme-color is NOT changed at runtime (ET Works doesn't either): on iOS 26 home-screen
+    // apps a runtime change reserves a status-bar-high band at the bottom of the screen
   }, [theme]);
 
   useEffect(() => startSync(), []);

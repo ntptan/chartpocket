@@ -23,8 +23,8 @@ export default defineConfig({
         name: 'ChartPocket',
         short_name: 'ChartPocket',
         description: 'Mobile-first trading charts, alerts and portfolio',
-        theme_color: '#131c2a',
-        background_color: '#131c2a',
+        theme_color: '#0c131e',
+        background_color: '#0c131e',
         display: 'standalone',
         // same as ET Works (full screen on iPhone): with 'any', iOS 26 home-screen apps leave
         // a status-bar-high band under the bottom menu
