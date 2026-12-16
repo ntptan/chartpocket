@@ -17,6 +17,7 @@ interface PushPayload {
   title?: string;
   body?: string;
   symbol?: string;
+  dca?: string;
   tag?: string;
 }
 
@@ -34,23 +35,25 @@ self.addEventListener('push', (event) => {
       icon: 'icons/icon-192.png',
       badge: 'icons/badge-96.png',
       tag: data.tag,
-      data: { symbol: data.symbol },
+      data: { symbol: data.symbol, dca: data.dca },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const symbol = (event.notification.data as { symbol?: string } | undefined)?.symbol;
+  const nd = (event.notification.data ?? {}) as { symbol?: string; dca?: string };
+  const symbol = nd.symbol;
   const url = new URL(self.registration.scope);
-  if (symbol) url.hash = `symbol=${encodeURIComponent(symbol)}`;
+  if (nd.dca) url.hash = `dca=${encodeURIComponent(nd.dca)}`;
+  else if (symbol) url.hash = `symbol=${encodeURIComponent(symbol)}`;
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const c of all) {
         if ('focus' in c) {
           await (c as WindowClient).focus();
-          c.postMessage({ type: 'OPEN_SYMBOL', symbol });
+          c.postMessage(nd.dca ? { type: 'OPEN_DCA', id: nd.dca } : { type: 'OPEN_SYMBOL', symbol });
           return;
         }
       }

@@ -157,3 +157,25 @@ export interface LinePoint {
   time: number;
   value: number;
 }
+
+export interface DcaPlan {
+  id: string;
+  symbol: string;
+  /** amount per round, in `currency` */
+  amount: number;
+  currency: 'THB' | 'USD';
+  frequency: 'monthly' | 'weekly';
+  /** monthly: 1–31 · weekly: 0 = Sunday … 6 = Saturday */
+  day: number;
+  remindTime: string;
+  startDate: string;
+  active: boolean;
+  /** assumed yearly return for the forecast (%) */
+  expectedReturn: number;
+  note?: string;
+  lastDoneOn?: string | null;
+  lastRemindedOn?: string | null;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number;
+}

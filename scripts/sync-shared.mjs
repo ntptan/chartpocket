@@ -9,6 +9,7 @@ for (const [src, dst] of [
   ['src/lib/alerts/index.ts', 'alerts.ts'],
   ['src/lib/portfolio/index.ts', 'portfolio.ts'],
   ['src/lib/data/marketClock.ts', 'marketClock.ts'],
+  ['src/lib/dca/index.ts', 'dca.ts'],
 ]) {
   writeFileSync(`${out}/${dst}`, banner + readFileSync(src, 'utf8'));
 }

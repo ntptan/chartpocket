@@ -73,13 +73,16 @@ export default function App() {
   useEffect(() => {
     const fromHash = () => {
       const m = location.hash.match(/symbol=([^&]+)/);
-      if (m) {
-        useUi.getState().showChart(decodeURIComponent(m[1]));
-        history.replaceState(null, '', location.pathname + location.search);
-      }
+      const d = location.hash.match(/dca=([^&]+)/);
+      if (m) useUi.getState().showChart(decodeURIComponent(m[1]));
+      else if (d) useUi.getState().open('portfolio', { dca: decodeURIComponent(d[1]) });
+      if (m || d) history.replaceState(null, '', location.pathname + location.search);
     };
     fromHash();
-    const onMsg = (e: MessageEvent) => e.data?.type === 'OPEN_SYMBOL' && e.data.symbol && useUi.getState().showChart(e.data.symbol);
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === 'OPEN_SYMBOL' && e.data.symbol) useUi.getState().showChart(e.data.symbol);
+      if (e.data?.type === 'OPEN_DCA' && e.data.id) useUi.getState().open('portfolio', { dca: e.data.id });
+    };
     navigator.serviceWorker?.addEventListener('message', onMsg);
     window.addEventListener('hashchange', fromHash);
     return () => {

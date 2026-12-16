@@ -5,7 +5,7 @@ import { useChart } from './chartStore';
 
 /** Main sections (bottom menu). */
 export type Tab = 'markets' | 'chart' | 'portfolio' | 'alerts' | 'settings';
-export const TABS: Tab[] = ['markets', 'chart', 'portfolio', 'alerts', 'settings'];
+export const TABS: Tab[] = ['portfolio', 'markets', 'chart', 'alerts', 'settings'];
 
 /** Sheets that slide up over the chart. Tab names are accepted by open() and switch the section instead. */
 export type SheetName = 'indicators' | 'draw' | 'search' | 'chartType' | 'watchlist' | Tab | null;
@@ -33,7 +33,7 @@ interface UiState {
 }
 
 export const useUi = create<UiState>()((set, get) => ({
-  tab: 'markets',
+  tab: 'portfolio',
   sheet: null,
   sheetArg: null,
   toasts: [],

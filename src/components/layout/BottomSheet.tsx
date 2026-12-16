@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '../common/Icon';
 
 interface Props {
@@ -36,7 +37,8 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
     if (dy > 90) onClose();
   };
 
-  return (
+  // portal: pages are their own stacking layer, and the bottom menu would cover the sheet's last rows
+  return createPortal(
     <div className="fixed inset-0 z-40 flex flex-col justify-end" role="dialog" aria-modal>
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
@@ -57,7 +59,8 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
         {footer && <div className="pb-safe shrink-0 border-t border-line px-4 pt-3 pb-3">{footer}</div>}
         {!footer && <div className="pb-safe shrink-0" />}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

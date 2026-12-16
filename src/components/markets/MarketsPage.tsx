@@ -6,7 +6,7 @@ import { fmtPct, fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { isUS, shortName } from '../../lib/data/symbols';
 import { marketSession, openCountdownTh, SESSION_LABEL, type MarketSession } from '../../lib/data/marketClock';
 import { useSparkline } from '../../lib/hooks/useSparkline';
-import { ALLOC_COLORS, useMoney, usePortfolioView } from '../../lib/hooks/usePortfolioView';
+import { useMoney, usePortfolioView } from '../../lib/hooks/usePortfolioView';
 import { Page, HeadBtn, SectionHead } from '../layout/Page';
 import { Tabs } from '../layout/BottomSheet';
 import { Sparkline } from '../common/Sparkline';
@@ -34,53 +34,6 @@ export function SessionBadge() {
       {SESSION_LABEL[s]}
       {s !== 'open' && <span className="text-muted">· {openCountdownTh()}</span>}
     </span>
-  );
-}
-
-/** The portfolio at a glance: value, today's move and an allocation stripe. Tap → พอร์ต. */
-function PocketCard() {
-  const { rows, totals } = usePortfolioView();
-  const money = useMoney();
-  const goTab = useUi((s) => s.goTab);
-  const open = useUi((s) => s.open);
-  if (!rows.length)
-    return (
-      <button className="mt-1 w-full rounded-[20px] border border-dashed border-line p-4 text-left" onClick={() => open('portfolio', { form: { mode: 'opening' } })}>
-        <div className="font-semibold">เพิ่มหุ้นที่คุณถืออยู่</div>
-        <div className="text-sm text-muted">ใส่จำนวนกับราคาเฉลี่ย แล้วดูกำไรขาดทุนได้ทันที</div>
-      </button>
-    );
-  const up = totals.today >= 0;
-  return (
-    <button className="mt-1 w-full rounded-[20px] bg-panel p-4 text-left" onClick={() => goTab('portfolio')}>
-      <div className="flex items-baseline justify-between text-sm text-muted">
-        <span>มูลค่าพอร์ต</span>
-        <span className="flex items-center gap-1">
-          ดูพอร์ต <Icon name="next" size={16} />
-        </span>
-      </div>
-      <div className="num mt-0.5 text-[30px] leading-tight font-bold">{money(totals.value)}</div>
-      <div className="num mt-0.5 text-sm">
-        <span className={up ? 'text-up' : 'text-down'}>
-          {money(totals.today, { signed: true })} ({fmtPct(totals.todayPct)})
-        </span>
-        <span className="text-muted"> วันนี้</span>
-      </div>
-      <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-panel2" aria-label="สัดส่วนพอร์ต">
-        {rows.slice(0, 8).map((r, i) => (
-          <span key={r.symbol} style={{ width: `${r.weight}%`, background: ALLOC_COLORS[i] }} />
-        ))}
-      </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-        {rows.slice(0, 4).map((r, i) => (
-          <span key={r.symbol} className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full" style={{ background: ALLOC_COLORS[i] }} />
-            {shortName(r.symbol)} {r.weight.toFixed(0)}%
-          </span>
-        ))}
-        {rows.length > 4 && <span>+{rows.length - 4}</span>}
-      </div>
-    </button>
   );
 }
 
@@ -211,8 +164,7 @@ export function MarketsPage() {
         </HeadBtn>
       }
     >
-      <PocketCard />
-      <div className="mt-4">
+      <div className="mt-1">
         <Tabs
           value={filter}
           onChange={(f) => {

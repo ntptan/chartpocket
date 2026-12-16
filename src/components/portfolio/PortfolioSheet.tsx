@@ -14,9 +14,12 @@ import { BottomSheet, Confirm, Segmented, Switch, Tabs } from '../layout/BottomS
 import { HeadBtn, Page, SectionHead } from '../layout/Page';
 import { Icon } from '../common/Icon';
 import { TradeForm, type TradeMode } from './TradeForm';
+import { BUY_TAG, DcaDueCards, DcaTab } from './Dca';
+import { PortfolioGrowth, SymbolGrowth } from './Growth';
+import { useDca } from '../../store/dcaStore';
 
-type Tab = 'holdings' | 'history' | 'year' | 'alloc' | 'data';
-type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string };
+type Tab = 'holdings' | 'dca' | 'history' | 'year' | 'alloc' | 'data';
+type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
 
 export const TYPE_TH: Record<TradeType, string> = { buy: 'ซื้อ', sell: 'ขาย', dividend: 'ปันผล', split: 'แตกหุ้น', fee: 'ค่าธรรมเนียม' };
 const TYPE_STYLE: Record<TradeType, string> = {
@@ -30,7 +33,7 @@ const TYPE_STYLE: Record<TradeType, string> = {
 /* ───────────── summary ───────────── */
 
 function Hero() {
-  const { totals, rows } = usePortfolioView();
+  const { totals } = usePortfolioView();
   const money = useMoney();
   const thb = useUsdThb();
   const ccy = useSettings((s) => s.displayCcy);
@@ -48,13 +51,7 @@ function Hero() {
         <Stat label="กำไรที่ยังไม่ขาย" value={money(totals.unreal, { signed: true })} sub={fmtPct(totals.unrealPct)} cls={pnlClass(totals.unreal)} />
         <Stat label="กำไรรวมทั้งหมด" value={money(totals.total, { signed: true })} sub="รวมขายแล้ว+ปันผล" cls={pnlClass(totals.total)} />
       </div>
-      {rows.length > 1 && (
-        <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-panel2">
-          {rows.slice(0, 8).map((r, i) => (
-            <span key={r.symbol} style={{ width: `${r.weight}%`, background: ALLOC_COLORS[i] }} />
-          ))}
-        </div>
-      )}
+      <PortfolioGrowth />
     </section>
   );
 }
@@ -69,11 +66,11 @@ function Stat({ label, value, sub, cls = '' }: { label: string; value: string; s
   );
 }
 
-function QuickActions({ onForm }: { onForm: (f: FormState) => void }) {
+function QuickActions({ onForm, onDca }: { onForm: (f: FormState) => void; onDca: () => void }) {
   const items: [string, string, () => void][] = [
     ['plus', 'ซื้อ', () => onForm({ mode: 'trade', initial: { type: 'buy' } })],
     ['minus', 'ขาย', () => onForm({ mode: 'trade', initial: { type: 'sell' } })],
-    ['gift', 'ปันผล', () => onForm({ mode: 'trade', initial: { type: 'dividend' } })],
+    ['calc', 'DCA', onDca],
     ['wallet', 'หุ้นที่มีอยู่', () => onForm({ mode: 'opening', initial: { type: 'buy' } })],
   ];
   return (
@@ -329,6 +326,7 @@ function HoldingSheet({ symbol, onClose, onForm }: { symbol: string; onClose: ()
           <div className="text-sm">{fmtPct(r.pct)}</div>
         </div>
       </div>
+      <SymbolGrowth symbol={symbol} />
       <div className="mt-3 grid grid-cols-3 gap-3 rounded-2xl bg-panel2 p-3">
         <Stat label="จำนวน" value={fmtQty(h.qty)} />
         <Stat label="ราคาทุน" value={fmtPrice(h.avgCost)} />
@@ -746,11 +744,19 @@ export function PortfolioPage() {
   const [form, setForm] = useState<FormState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [del, setDel] = useState<string | null>(null);
+  const [dcaOpen, setDcaOpen] = useState<string | null>(null);
 
   // opened from elsewhere with a form to show (chart "บันทึกซื้อขาย", markets "เพิ่มหุ้น")
   useEffect(() => {
     if (arg?.form) setForm(arg.form as FormState);
+    if (arg?.dca) {
+      setTab('dca');
+      setDcaOpen(String(arg.dca));
+    }
   }, [arg]);
+
+  const buyDca = (p: { id: string; symbol: string; amount: number; currency: 'THB' | 'USD' }, round: string) =>
+    setForm({ mode: 'trade', initial: { symbol: p.symbol, type: 'buy', tags: ['DCA', BUY_TAG(p.id)] }, dca: { id: p.id, round, amount: p.amount, currency: p.currency } });
 
   const set = useSettings.getState().set;
 
@@ -770,13 +776,15 @@ export function PortfolioPage() {
       }
     >
       <Hero />
-      <QuickActions onForm={setForm} />
+      <DcaDueCards onBuy={buyDca} />
+      <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
       <div className="mt-5">
         <Tabs
           value={tab}
           onChange={setTab}
           items={[
             ['holdings', 'หุ้นที่ถือ'],
+            ['dca', 'DCA'],
             ['history', 'ประวัติ'],
             ['year', 'สรุปรายปี'],
             ['alloc', 'สัดส่วน'],
@@ -790,6 +798,7 @@ export function PortfolioPage() {
         </div>
       )}
       {tab === 'holdings' && <Holdings onOpen={setDetail} />}
+      {tab === 'dca' && <DcaTab onBuy={buyDca} openId={dcaOpen} onOpened={() => setDcaOpen(null)} />}
       {tab === 'history' && <History onForm={setForm} />}
       {tab === 'year' && <Years />}
       {tab === 'alloc' && <Allocation />}
@@ -798,7 +807,7 @@ export function PortfolioPage() {
       {detail && !form && <HoldingSheet symbol={detail} onClose={() => setDetail(null)} onForm={setForm} />}
       {form && (
         <BottomSheet
-          title={form.editId ? 'แก้ไขรายการ' : form.mode === 'opening' ? 'เพิ่มหุ้นที่มีอยู่' : 'บันทึกซื้อขาย'}
+          title={form.editId ? 'แก้ไขรายการ' : form.dca ? 'บันทึกการซื้อ DCA' : form.mode === 'opening' ? 'เพิ่มหุ้นที่มีอยู่' : 'บันทึกซื้อขาย'}
           onClose={() => setForm(null)}
           tall
           right={
@@ -814,6 +823,11 @@ export function PortfolioPage() {
             mode={form.mode}
             initial={form.initial}
             editId={form.editId}
+            budget={form.dca && { amount: form.dca.amount, currency: form.dca.currency }}
+            onSaved={() => {
+              const d = form.dca;
+              if (d) useDca.getState().markDone(d.id, d.round);
+            }}
             onDone={() => setForm(null)}
           />
           {del && (

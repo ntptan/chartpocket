@@ -12,6 +12,7 @@ import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
 import { marketSession, minutesToOpen } from '../_shared/marketClock.ts';
+import { shouldRemind } from '../_shared/dca.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
@@ -155,12 +156,61 @@ async function sendPush(userId: string, payload: Record<string, unknown>): Promi
   return sent;
 }
 
+/** DCA reminders: on each plan's day, once, after its reminder time (user's time zone). */
+async function remindDca(now: number): Promise<number> {
+  const { data: plans, error } = await db.from('dca_plans').select('*').eq('active', true).is('deleted_at', null);
+  if (error) throw error;
+  const tzOf: Record<string, string> = {};
+  let sent = 0;
+  for (const p of plans ?? []) {
+    if (!(p.user_id in tzOf)) {
+      const { data } = await db.from('user_settings').select('timezone').eq('user_id', p.user_id).maybeSingle();
+      tzOf[p.user_id] = data?.timezone || 'Asia/Bangkok';
+    }
+    const tz = tzOf[p.user_id];
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(now));
+    const plan = {
+      frequency: p.frequency,
+      day: Number(p.day),
+      remindTime: String(p.remind_time ?? '09:00').slice(0, 5),
+      startDate: p.start_date,
+      active: p.active,
+      lastDoneOn: p.last_done_on,
+      lastRemindedOn: p.last_reminded_on,
+    };
+    if (!shouldRemind(plan, today, minutesOfDay(now, tz))) continue;
+    // claim the reminder first so overlapping runs never send it twice
+    const { data: claimed } = await db
+      .from('dca_plans')
+      .update({ last_reminded_on: today })
+      .eq('id', p.id)
+      .or(`last_reminded_on.is.null,last_reminded_on.neq.${today}`)
+      .select('id');
+    if (!claimed?.length) continue;
+    const amount = `${Number(p.amount).toLocaleString('en-US')} ${p.currency === 'THB' ? 'บาท' : 'USD'}`;
+    await sendPush(p.user_id, {
+      title: `💰 ถึงรอบ DCA ${ticker(p.symbol)}`,
+      body: `วันนี้ซื้อ ${ticker(p.symbol)} ${amount} ตามแผน — แตะเพื่อบันทึก`,
+      tag: `dca-${p.id}`,
+      dca: p.id,
+    });
+    sent++;
+  }
+  return sent;
+}
+
 async function run(): Promise<Record<string, unknown>> {
   const now = Date.now();
+  let dca = 0;
+  try {
+    dca = await remindDca(now);
+  } catch (e) {
+    console.error('dca reminders failed', (e as Error).message);
+  }
   const { data: rows, error } = await db.from('alerts').select('*').eq('active', true).is('deleted_at', null);
   if (error) throw error;
   const alerts = (rows ?? []) as AlertRow[];
-  if (!alerts.length) return { checked: 0 };
+  if (!alerts.length) return { checked: 0, dca };
 
   // prices
   const syms = new Set<string>();
@@ -296,7 +346,7 @@ async function run(): Promise<Record<string, unknown>> {
       });
     }
   }
-  return { checked: alerts.length, fired, quotes: Object.keys(quotes).length };
+  return { checked: alerts.length, fired, quotes: Object.keys(quotes).length, dca };
 }
 
 Deno.serve(async (req) => {

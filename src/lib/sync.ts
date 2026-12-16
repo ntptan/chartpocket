@@ -1,6 +1,6 @@
 // Local-first sync with Supabase.
 // Every record carries updatedAt; on conflict the newest wins. Deletes are soft (deletedAt).
-import type { Alert, Drawing, Trade } from '../types';
+import type { Alert, DcaPlan, Drawing, Trade } from '../types';
 import { supabase, errMsg } from './supabase';
 import { useAuth } from '../store/authStore';
 import { useDrawings } from '../store/drawingStore';
@@ -8,6 +8,7 @@ import { useAlerts, type AlertEvent } from '../store/alertStore';
 import { usePortfolio } from '../store/portfolioStore';
 import { useWatchlist } from '../store/watchlistStore';
 import { useSettings } from '../store/settingsStore';
+import { useDca } from '../store/dcaStore';
 import { toast } from '../store/uiStore';
 
 const ts = (n?: number | null) => (n ? new Date(n).toISOString() : null);
@@ -113,6 +114,44 @@ const rowToTrade = (r: Row): Trade => ({
   deletedAt: ms(r.deleted_at as string),
 });
 
+const dcaToRow = (p: DcaPlan, uid: string): Row => ({
+  // last_reminded_on is left out on purpose: only the server writes it
+  id: p.id,
+  user_id: uid,
+  symbol: p.symbol,
+  amount: p.amount,
+  currency: p.currency,
+  frequency: p.frequency,
+  day: p.day,
+  remind_time: p.remindTime,
+  start_date: p.startDate,
+  active: p.active,
+  expected_return: p.expectedReturn,
+  note: p.note ?? null,
+  last_done_on: p.lastDoneOn ?? null,
+  created_at: ts(p.createdAt),
+  updated_at: ts(p.updatedAt),
+  deleted_at: ts(p.deletedAt),
+});
+const rowToDca = (r: Row): DcaPlan => ({
+  id: r.id as string,
+  symbol: r.symbol as string,
+  amount: Number(r.amount),
+  currency: r.currency as DcaPlan['currency'],
+  frequency: r.frequency as DcaPlan['frequency'],
+  day: Number(r.day),
+  remindTime: String(r.remind_time ?? '09:00').slice(0, 5),
+  startDate: r.start_date as string,
+  active: r.active as boolean,
+  expectedReturn: Number(r.expected_return ?? 8),
+  note: (r.note as string) ?? undefined,
+  lastDoneOn: (r.last_done_on as string) ?? null,
+  lastRemindedOn: (r.last_reminded_on as string) ?? null,
+  createdAt: ms(r.created_at as string) ?? 0,
+  updatedAt: ms(r.updated_at as string) ?? 0,
+  deletedAt: ms(r.deleted_at as string),
+});
+
 // ---------- merge ----------
 function merge<T extends { id: string; updatedAt: number }>(local: T[], remote: T[]): { merged: T[]; toPush: T[] } {
   const map = new Map(local.map((x) => [x.id, x]));
@@ -155,10 +194,12 @@ async function pushChanged(): Promise<void> {
   const d = changed(useDrawings.getState().drawings);
   const a = changed(useAlerts.getState().alerts);
   const t = changed(usePortfolio.getState().trades);
+  const p = changed(useDca.getState().plans);
   await upsert('drawings', d.map((x) => drawingToRow(x, uid)));
   await upsert('alerts', a.map((x) => alertToRow(x, uid)));
   await upsert('trades', t.map((x) => tradeToRow(x, uid)));
-  for (const x of [...d, ...a, ...t]) pushed[x.id] = x.updatedAt;
+  await upsert('dca_plans', p.map((x) => dcaToRow(x, uid)));
+  for (const x of [...d, ...a, ...t, ...p]) pushed[x.id] = x.updatedAt;
 
   const wl = useWatchlist.getState();
   if ((pushed['__watchlist'] ?? 0) < wl.updatedAt) {
@@ -187,15 +228,16 @@ export async function pullAll(): Promise<void> {
   if (!supabase || !user) return;
   useAuth.getState().setSyncing(true);
   try {
-    const [d, a, t, w, e, s] = await Promise.all([
+    const [d, a, t, w, e, s, p] = await Promise.all([
       supabase.from('drawings').select('*'),
       supabase.from('alerts').select('*'),
       supabase.from('trades').select('*'),
       supabase.from('watchlists').select('*').maybeSingle(),
       supabase.from('alert_events').select('*').order('created_at', { ascending: false }).limit(200),
       supabase.from('user_settings').select('*').maybeSingle(),
+      supabase.from('dca_plans').select('*'),
     ]);
-    for (const r of [d, a, t, w, e, s]) if (r.error) throw r.error;
+    for (const r of [d, a, t, w, e, s, p]) if (r.error) throw r.error;
 
     const md = merge(useDrawings.getState().drawings, (d.data ?? []).map(rowToDrawing));
     useDrawings.getState().replaceAll(md.merged);
@@ -203,11 +245,16 @@ export async function pullAll(): Promise<void> {
     useAlerts.getState().replaceAll(ma.merged);
     const mt = merge(usePortfolio.getState().trades, (t.data ?? []).map(rowToTrade));
     usePortfolio.getState().replaceAll(mt.merged);
+    const remoteDca = (p.data ?? []).map(rowToDca);
+    const mp = merge(useDca.getState().plans, remoteDca);
+    // the server's reminder stamp always wins (it never bumps updated_at)
+    const stamp = new Map(remoteDca.map((x) => [x.id, x.lastRemindedOn]));
+    useDca.getState().replaceAll(mp.merged.map((x) => (stamp.has(x.id) ? { ...x, lastRemindedOn: stamp.get(x.id) } : x)));
     // remote rows are already on the server
-    for (const x of [...(d.data ?? []), ...(a.data ?? []), ...(t.data ?? [])] as Row[]) {
+    for (const x of [...(d.data ?? []), ...(a.data ?? []), ...(t.data ?? []), ...(p.data ?? [])] as Row[]) {
       pushed[x.id as string] = Math.max(pushed[x.id as string] ?? 0, ms(x.updated_at as string) ?? 0);
     }
-    for (const x of [...md.toPush, ...ma.toPush, ...mt.toPush]) pushed[x.id] = 0;
+    for (const x of [...md.toPush, ...ma.toPush, ...mt.toPush, ...mp.toPush]) pushed[x.id] = 0;
 
     if (w.data) {
       const rt = ms(w.data.updated_at as string) ?? 0;
@@ -266,6 +313,7 @@ export function startSync(): () => void {
     useDrawings.subscribe((s, p) => s.drawings !== p.drawings && schedulePush()),
     useAlerts.subscribe((s, p) => s.alerts !== p.alerts && schedulePush()),
     usePortfolio.subscribe((s, p) => s.trades !== p.trades && schedulePush()),
+    useDca.subscribe((s, p) => s.plans !== p.plans && schedulePush()),
     useWatchlist.subscribe((s, p) => s.updatedAt !== p.updatedAt && schedulePush()),
     useSettings.subscribe((s, p) => s.updatedAt !== p.updatedAt && schedulePush()),
     useAuth.subscribe((s, p) => {

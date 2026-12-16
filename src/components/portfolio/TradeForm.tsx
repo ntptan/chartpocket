@@ -28,11 +28,15 @@ interface Props {
   initial?: Partial<Trade>;
   editId?: string;
   onDone: () => void;
+  /** called after a successful save (before onDone) */
+  onSaved?: () => void;
+  /** DCA: fill the quantity from this budget once the price is known */
+  budget?: { amount: number; currency: 'THB' | 'USD' };
 }
 
 const str = (n: number | undefined) => (n === undefined || n === null ? '' : String(n));
 
-export function TradeForm({ mode, initial, editId, onDone }: Props) {
+export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Props) {
   const tz = useSettings((s) => s.timezone);
   const trades = usePortfolio((s) => s.trades);
   const [symbol, setSymbol] = useState(initial?.symbol ?? '');
@@ -50,6 +54,20 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
   const [picking, setPicking] = useState(!initial?.symbol);
   const [priceHint, setPriceHint] = useState('');
   const [fxTouched, setFxTouched] = useState(!!initial?.fxRate);
+  const [qtyTouched, setQtyTouched] = useState(initial?.qty != null);
+  const [thbNow, setThbNow] = useState<number | null>(null);
+  useEffect(() => {
+    if (budget?.currency === 'THB') fx.latest().then(setThbNow);
+  }, [budget?.currency]);
+  // DCA budget → quantity (fractional shares / coins)
+  useEffect(() => {
+    if (!budget || qtyTouched) return;
+    const p = Number(price.replace(/,/g, ''));
+    const rate = budget.currency === 'THB' ? Number(fxRate) || thbNow : 1;
+    if (!(p > 0) || !rate) return;
+    const usd = budget.amount / rate;
+    setQty(String(+(usd / p).toFixed(isUS(symbol) ? 4 : 6)));
+  }, [budget, price, fxRate, thbNow, qtyTouched, symbol]);
 
   // prefill price: latest for today, the day's close for past dates
   useEffect(() => {
@@ -132,6 +150,7 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
     const st = usePortfolio.getState();
     if (editId && !copy) st.update(editId, t);
     else st.add(t);
+    onSaved?.();
     toast(editId && !copy ? 'แก้ไขแล้ว' : type === 'sell' ? 'บันทึกการขายแล้ว' : type === 'buy' ? 'บันทึกการซื้อแล้ว' : 'บันทึกแล้ว', 'success', 1800);
     onDone();
   };
@@ -174,7 +193,10 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
             {held > 0 && (
               <div className="mt-1.5 grid grid-cols-4 gap-1.5">
                 {[25, 50, 75, 100].map((pct) => (
-                  <button key={pct} className="min-h-9 rounded-lg bg-panel2 text-xs font-semibold" onClick={() => setQty(String(+((held * pct) / 100).toPrecision(10)))}>
+                  <button key={pct} className="min-h-9 rounded-lg bg-panel2 text-xs font-semibold" onClick={() => {
+                      setQty(String(+((held * pct) / 100).toPrecision(10)));
+                      setQtyTouched(true);
+                    }}>
                     {pct === 100 ? 'ทั้งหมด' : `${pct}%`}
                   </button>
                 ))}
@@ -199,7 +221,17 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
         <div className="grid grid-cols-2 gap-2">
           <label>
             <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : 'จำนวน'}</span>
-            <input className="field num" inputMode="decimal" placeholder={type === 'split' ? '10' : '0'} value={qty} onChange={(e) => setQty(e.target.value)} />
+            <input
+              className="field num"
+              inputMode="decimal"
+              placeholder={type === 'split' ? '10' : '0'}
+              value={qty}
+              onChange={(e) => {
+                setQty(e.target.value);
+                setQtyTouched(true);
+              }}
+            />
+            {budget && !qtyTouched && <span className="mt-1 block text-[11px] text-muted">คำนวณจากงบ {budget.amount.toLocaleString('en-US')} {budget.currency === 'THB' ? 'บาท' : 'USD'}</span>}
           </label>
           {type !== 'split' && (
             <label>

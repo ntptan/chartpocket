@@ -4,9 +4,9 @@ import { useAlerts } from '../../store/alertStore';
 import { Icon } from '../common/Icon';
 
 const ITEMS: [Tab, string, string][] = [
+  ['portfolio', 'wallet', 'พอร์ต'],
   ['markets', 'market', 'ตลาด'],
   ['chart', 'candle', 'กราฟ'],
-  ['portfolio', 'wallet', 'พอร์ต'],
   ['alerts', 'bell', 'แจ้งเตือน'],
   ['settings', 'gear', 'ตั้งค่า'],
 ];
