@@ -185,13 +185,17 @@ export function DrawSheet() {
         <ul className={`rounded-xl bg-panel2/60 px-3 ${hidden ? 'opacity-50' : ''}`}>
           {[...drawings].reverse().map((d) => (
             <li key={d.id} className="flex items-center gap-2 border-b border-line last:border-0">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ color: d.color, background: d.color + '22' }}>
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${d.off ? 'opacity-40' : ''}`}
+                style={{ color: d.color, background: d.color + '22' }}
+              >
                 <Icon name={toolOf(d.type).icon} size={18} />
               </span>
               <button
-                className="min-h-12 min-w-0 flex-1 text-left"
+                className={`min-h-12 min-w-0 flex-1 text-left ${d.off ? 'opacity-50' : ''}`}
                 onClick={() => {
                   st.setHidden(false);
+                  if (d.off) st.update(d.id, { off: undefined });
                   st.select(d.id);
                   close();
                 }}
@@ -199,8 +203,20 @@ export function DrawSheet() {
                 <span className="block text-sm font-medium">
                   {toolOf(d.type).label}
                   {d.locked && <Icon name="lock" size={13} className="ml-1 inline text-muted" />}
+                  {d.off && <span className="ml-1.5 text-xs font-normal text-muted">· ซ่อนอยู่</span>}
                 </span>
                 <span className="num block truncate text-xs text-muted">{describe(d)}</span>
+              </button>
+              <button
+                className={`tap flex items-center justify-center ${d.off ? 'text-muted' : ''}`}
+                onClick={() => {
+                  if (!d.off && st.selectedId === d.id) st.select(null);
+                  st.update(d.id, { off: d.off ? undefined : true });
+                }}
+                aria-label={d.off ? 'แสดงเส้นนี้' : 'ซ่อนเส้นนี้'}
+                aria-pressed={!d.off}
+              >
+                <Icon name={d.off ? 'eyeOff' : 'eye'} />
               </button>
               <button className="tap flex items-center justify-center text-down" onClick={() => st.remove(d.id)} aria-label="ลบ">
                 <Icon name="trash" />

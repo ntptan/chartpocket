@@ -465,7 +465,7 @@ export function ChartView() {
       const sym = useChart.getState().symbol;
       let d: (typeof st.drawings)[number] | null = null;
       for (const x of st.drawings)
-        if (x.symbol === sym && !x.deletedAt && (x.type === 'elliott' || x.type === 'abc') && (!d || x.updatedAt > d.updatedAt)) d = x;
+        if (x.symbol === sym && !x.deletedAt && !x.off && (x.type === 'elliott' || x.type === 'abc') && (!d || x.updatedAt > d.updatedAt)) d = x;
       if (!geo || !d || st.hidden || !candlesRef.current.length || useReplay.getState().mode !== 'off') return setOffWave(null);
       const w = chart.timeScale().width();
       const xs = d.points.map((p) => geo.x(p.time));

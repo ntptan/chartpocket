@@ -8,6 +8,22 @@ export const WAVE_LABELS: Record<WaveKind, string[]> = {
   abc: ['0', 'A', 'B', 'C'],
 };
 
+/** How wave numbers are written on the chart: 1 2 3 / A B C · i ii iii / a b c · (1) (2) (3) / (A) (B) (C) */
+export type WaveLabelStyle = 'num' | 'minor' | 'paren';
+export const WAVE_LABEL_STYLES: [WaveLabelStyle, string, string][] = [
+  ['num', '1 2 3', 'A B C'],
+  ['minor', 'i ii iii', 'a b c'],
+  ['paren', '(1) (2)', '(A) (B)'],
+];
+const ROMAN = ['0', 'i', 'ii', 'iii', 'iv', 'v'];
+
+export function waveLabel(kind: WaveKind, i: number, style: WaveLabelStyle = 'num'): string {
+  const base = WAVE_LABELS[kind][i];
+  if (i === 0 || style === 'num') return base;
+  if (style === 'paren') return `(${base})`;
+  return kind === 'elliott' ? ROMAN[i] : base.toLowerCase();
+}
+
 /** fewest points that still make a useful count (enough to project the next wave) */
 export const WAVE_MIN_POINTS: Record<WaveKind, number> = { elliott: 3, abc: 2 };
 

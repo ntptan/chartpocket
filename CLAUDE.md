@@ -96,3 +96,8 @@
   - คลื่นหลายชุด: เป้า/จุดนับผิด/channel วาดทีละชุด = ชุดที่เลือก ไม่งั้นชุดที่แก้ล่าสุด (`waveFocus` ใน Renderer) · ป้ายขึ้นต้น "1–5 ·" / "A–B–C ·" / "Diagonal ·" · สวิตช์รวม `waveTargets` (drawingStore, persist) ใน DrawRail ปุ่ม target + DrawSheet
   - "ไปที่คลื่น" (ChartView `offWave` / `jumpToWave`): ชุดล่าสุดอยู่นอกจอทั้งชุด → ปุ่มมุมบน · โหลดแท่งเก่า (`loadOlder`, ใช้ร่วมกับ infinite scroll) จนครอบจุดแรก แล้ว `setVisibleLogicalRange` + พอดีจอ + เลือกชุดนั้น · `minBarSpacing: 0.1` ให้ซูมออกพอสำหรับคลื่นยาวบน tf เล็ก
   - อย่ารัน `prettier --write` ทั้งไฟล์ (ไม่มี config — จัดรูปแบบใหม่ทั้งไฟล์)
+- [x] v1.11 — รูปแบบเส้น + ซ่อนทีละเส้น:
+  - Drawing มี `dash` ('dashed'|'dotted', ไม่มี = ทึบ) · `width` (1 บาง / 3 หนา, ไม่มี = ปกติ) · `off` (ซ่อนเส้นเดียว) · `labels` ('minor' i ii iii / a b c · 'paren' (1) (A), ไม่มี = 1 2 3 / A B C ผ่าน `waveLabel()` ใน lib/elliott) · `noRing` — sync ผ่าน `pickLook` ใน sync.ts (เพิ่มฟิลด์ใหม่ต้องใส่ `LOOK_KEYS`)
+  - แถบเครื่องมือเส้นที่เลือก: ปุ่ม "รูปแบบ" เปิด `StylePanel` (สี / เส้น / ความหนา / ป้ายคลื่น / วงกลม) แทนที่ WaveInfo ชั่วคราว · ปุ่มตาขีด = ซ่อนเส้นนี้ · เปิดกลับในรายการของ DrawSheet (ปุ่มตาต่อแถว, แตะแถว = แสดง + เลือก)
+  - เส้น `off` ไม่วาด ไม่ hit-test ไม่นับเป็น waveFocus / "ไปที่คลื่น"
+

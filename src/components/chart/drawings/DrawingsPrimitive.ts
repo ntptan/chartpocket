@@ -12,7 +12,12 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, waveBreak, waveChannel, WAVE_LABELS } from '../../../lib/elliott';
+import { analyzeWaves, waveBreak, waveChannel, waveLabel } from '../../../lib/elliott';
+
+/** canvas dash pattern for a drawing's line style */
+export const dashOf = (d: Pick<Drawing, 'dash'>): number[] => (d.dash === 'dashed' ? [7, 5] : d.dash === 'dotted' ? [1.5, 4] : []);
+/** line width for a drawing's thickness (thin / normal / thick) */
+const widthOf = (d: Pick<Drawing, 'width'>, selected: boolean) => (d.width === 1 ? 1 : d.width === 3 ? 3.2 : 1.6) + (selected ? 0.9 : 0);
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -140,11 +145,12 @@ class Renderer implements IPrimitivePaneRenderer {
       H = mediaSize.height;
       // only one wave count shows its targets, so it is clear whose they are: the selected one, else the latest
       const isWave = (d: Drawing) => d.type === 'elliott' || d.type === 'abc';
-      const sel = s.drawings.find((d) => d.id === s.selectedId && isWave(d));
+      const shown = s.drawings.filter((d) => !d.off);
+      const sel = shown.find((d) => d.id === s.selectedId && isWave(d));
       let focus = sel ?? null;
-      if (!focus) for (const d of s.drawings) if (isWave(d) && (!focus || d.updatedAt > focus.updatedAt)) focus = d;
+      if (!focus) for (const d of shown) if (isWave(d) && (!focus || d.updatedAt > focus.updatedAt)) focus = d;
       this.waveFocus = s.waveTargets ? (focus?.id ?? null) : null;
-      for (const d of s.drawings) this.drawOne(ctx, W, d, d.id === s.selectedId);
+      for (const d of shown) this.drawOne(ctx, W, d, d.id === s.selectedId);
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
         const pts = s.hoverPoint ? [...s.pending, s.hoverPoint] : s.pending;
@@ -172,7 +178,10 @@ class Renderer implements IPrimitivePaneRenderer {
     ctx.save();
     ctx.strokeStyle = d.color;
     ctx.fillStyle = d.color;
-    ctx.lineWidth = selected ? 2.5 : 1.6;
+    ctx.lineWidth = widthOf(d, selected);
+    const dash = dashOf(d);
+    ctx.setLineDash(dash);
+    ctx.lineCap = d.dash === 'dotted' ? 'round' : 'butt';
     ctx.font = '11px system-ui, sans-serif';
     const fmt = (v: number) => (Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(4));
 
@@ -255,7 +264,7 @@ class Renderer implements IPrimitivePaneRenderer {
         ctx.lineTo(b.x, b.y);
         ctx.setLineDash([4, 4]);
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(dash);
         ctx.globalAlpha = 1;
         for (const lv of FIB_LEVELS) {
           const price = p1 + (p0 - p1) * lv;
@@ -276,6 +285,7 @@ class Renderer implements IPrimitivePaneRenderer {
     }
 
     if (selected) {
+      ctx.setLineDash([]);
       ctx.fillStyle = '#fff';
       ctx.strokeStyle = d.color;
       ctx.lineWidth = 2;
@@ -451,7 +461,8 @@ function drawWaves(
     }
   }
 
-  // wave labels in small rings, above peaks and below troughs
+  // wave labels (1 2 3 / i ii iii / (1) (2) (3)), in rings or bare, above peaks and below troughs
+  ctx.setLineDash([]);
   ctx.font = '700 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -461,15 +472,29 @@ function drawWaves(
     const off = kind === 'abc' ? 36 : 15;
     const cy = xy[i].y + (up ? -off : off);
     const broke = bad.has(i);
-    ctx.fillStyle = 'rgba(15,23,42,0.92)';
-    ctx.strokeStyle = broke ? BAD : d.color;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(xy[i].x, cy, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const label = waveLabel(kind, i, d.labels);
+    if (d.noRing) {
+      // bare label: a dark outline keeps it readable over candles
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(15,23,42,0.9)';
+      ctx.strokeText(label, xy[i].x, cy + 0.5);
+    } else {
+      // ring grows into a pill for longer labels like "iii" or "(3)"
+      const r = 9;
+      const half = Math.max(0, ctx.measureText(label).width / 2 + 5 - r);
+      ctx.fillStyle = 'rgba(15,23,42,0.92)';
+      ctx.strokeStyle = broke ? BAD : d.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (half > 0 && ctx.roundRect) ctx.roundRect(xy[i].x - half - r, cy - r, 2 * (half + r), 2 * r, r);
+      else ctx.arc(xy[i].x, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.fillStyle = broke ? BAD : d.color;
-    ctx.fillText(WAVE_LABELS[kind][i], xy[i].x, cy + 0.5);
+    ctx.fillText(label, xy[i].x, cy + 0.5);
   }
   ctx.textAlign = 'start';
   ctx.textBaseline = 'alphabetic';
@@ -530,6 +555,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (!g || this.state.hidden) return null;
     const TOL = 14;
     for (const d of [...this.state.drawings].reverse()) {
+      if (d.off) continue;
       const xy = d.points.map((p) => ({
         x: d.type === 'hline' ? width / 2 : g.x(p.time),
         y: g.y(p.price),

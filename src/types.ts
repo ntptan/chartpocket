@@ -57,6 +57,14 @@ export interface Drawing {
   variant?: 'diagonal';
   /** Elliott: what to draw besides the legs (all on when missing) */
   show?: { targets?: boolean; ratios?: boolean; channel?: boolean };
+  /** line look (solid / thin-normal when missing) */
+  dash?: 'dashed' | 'dotted';
+  width?: 1 | 3;
+  /** hidden from the chart (still listed in the draw sheet) */
+  off?: boolean;
+  /** Elliott: 1 2 3 / i ii iii / (1) (2) (3) labels, with or without the ring */
+  labels?: 'minor' | 'paren';
+  noRing?: boolean;
   updatedAt: number;
   deletedAt?: number;
 }

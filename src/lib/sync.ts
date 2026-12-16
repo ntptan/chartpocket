@@ -17,6 +17,14 @@ const ms = (s?: string | null) => (s ? Date.parse(s) : undefined);
 type Row = Record<string, unknown>;
 
 // ---------- row mappers ----------
+type DrawingLook = Pick<Drawing, 'dash' | 'width' | 'off' | 'labels' | 'noRing'>;
+const LOOK_KEYS = ['dash', 'width', 'off', 'labels', 'noRing'] as const;
+/** Line style / hidden / wave label fields — only the ones that are set */
+const pickLook = (d: DrawingLook): DrawingLook => {
+  const out: Record<string, unknown> = {};
+  for (const k of LOOK_KEYS) if (d[k] != null && d[k] !== false) out[k] = d[k];
+  return out as DrawingLook;
+};
 const drawingToRow = (d: Drawing, uid: string): Row => ({
   id: d.id,
   user_id: uid,
@@ -28,12 +36,13 @@ const drawingToRow = (d: Drawing, uid: string): Row => ({
     locked: d.locked ?? false,
     ...(d.variant ? { variant: d.variant } : {}),
     ...(d.show ? { show: d.show } : {}),
+    ...pickLook(d),
   },
   updated_at: ts(d.updatedAt),
   deleted_at: ts(d.deletedAt),
 });
 const rowToDrawing = (r: Row): Drawing => {
-  const data = r.data as Pick<Drawing, 'type' | 'points' | 'color' | 'locked' | 'variant' | 'show'>;
+  const data = r.data as Pick<Drawing, 'type' | 'points' | 'color' | 'locked' | 'variant' | 'show'> & DrawingLook;
   return {
     id: r.id as string,
     symbol: r.symbol as string,
@@ -43,6 +52,7 @@ const rowToDrawing = (r: Row): Drawing => {
     locked: data.locked,
     ...(data.variant ? { variant: data.variant } : {}),
     ...(data.show ? { show: data.show } : {}),
+    ...pickLook(data),
     updatedAt: ms(r.updated_at as string) ?? 0,
     deletedAt: ms(r.deleted_at as string),
   };

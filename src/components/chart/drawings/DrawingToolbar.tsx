@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useDrawings } from '../../../store/drawingStore';
 import { useAlerts } from '../../../store/alertStore';
 import { toast, useUi } from '../../../store/uiStore';
 import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
-import { analyzeWaves, PATTERN_TH, waveBreak, type WaveBreak } from '../../../lib/elliott';
+import { analyzeWaves, PATTERN_TH, waveBreak, waveLabel, type WaveBreak } from '../../../lib/elliott';
 import { fmtPrice } from '../../../lib/format';
 import type { Candle, Drawing } from '../../../types';
 
@@ -247,26 +247,143 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
 
 export const COLORS = ['#38bdf8', '#22c55e', '#ef4444', '#eab308', '#a855f7', '#f97316', '#e5e7eb'];
 
+/** Small picture of a line style, for the style buttons */
+function LineSample({ dash, width, color }: { dash?: Drawing['dash']; width?: Drawing['width']; color: string }) {
+  const sw = width === 1 ? 1.2 : width === 3 ? 3.4 : 2;
+  const da = dash === 'dashed' ? '6 4' : dash === 'dotted' ? '0.1 4.5' : undefined;
+  return (
+    <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden>
+      <line x1="3" y1="5" x2="31" y2="5" stroke={color} strokeWidth={sw} strokeDasharray={da} strokeLinecap={dash === 'dotted' ? 'round' : 'butt'} />
+    </svg>
+  );
+}
+
+function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; aria: string }[]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div className="flex flex-1 gap-1 rounded-lg bg-panel2 p-0.5">
+      {items.map((it) => (
+        <button
+          key={it.aria}
+          aria-label={it.aria}
+          aria-pressed={it.v === value}
+          className={`flex min-h-10 flex-1 items-center justify-center rounded-md px-1 text-xs font-semibold ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted'}`}
+          onClick={() => onPick(it.v)}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Colour, line style and thickness for any drawing; label format and rings for wave counts. */
+function StylePanel({ d }: { d: Drawing }) {
+  const st = useDrawings.getState();
+  const set = (p: Partial<Drawing>) => st.update(d.id, p);
+  const wave = d.type === 'elliott' || d.type === 'abc';
+  const kind = d.type === 'abc' ? 'abc' : 'elliott';
+  const sample = (style: Drawing['labels']) =>
+    [1, 2, 3].map((i) => waveLabel(kind, i, style === undefined ? 'num' : style)).join(' ');
+  return (
+    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:w-[380px]">
+      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto">
+        {COLORS.map((c) => (
+          <button key={c} className="tap flex shrink-0 items-center justify-center" onClick={() => set({ color: c })} aria-label={`สี ${c}`}>
+            <span className={`h-6 w-6 rounded-full ${d.color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel' : ''}`} style={{ background: c }} />
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-12 shrink-0 text-xs text-muted">เส้น</span>
+        <Seg<Drawing['dash']>
+          value={d.dash}
+          onPick={(v) => set({ dash: v })}
+          items={[
+            { v: undefined, aria: 'เส้นทึบ', label: <LineSample color="currentColor" /> },
+            { v: 'dashed', aria: 'เส้นประ', label: <LineSample dash="dashed" color="currentColor" /> },
+            { v: 'dotted', aria: 'เส้นจุด', label: <LineSample dash="dotted" color="currentColor" /> },
+          ]}
+        />
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="w-12 shrink-0 text-xs text-muted">ความหนา</span>
+        <Seg<Drawing['width']>
+          value={d.width}
+          onPick={(v) => set({ width: v })}
+          items={[
+            { v: 1, aria: 'บาง', label: 'บาง' },
+            { v: undefined, aria: 'ปกติ', label: 'ปกติ' },
+            { v: 3, aria: 'หนา', label: 'หนา' },
+          ]}
+        />
+      </div>
+      {wave && (
+        <>
+          <div className="flex items-center gap-2">
+            <span className="w-12 shrink-0 text-xs text-muted">ป้ายคลื่น</span>
+            <Seg<Drawing['labels']>
+              value={d.labels}
+              onPick={(v) => set({ labels: v })}
+              items={[
+                { v: undefined, aria: 'ป้ายแบบตัวเลข', label: sample(undefined) },
+                { v: 'minor', aria: 'ป้ายแบบตัวเล็ก', label: sample('minor') },
+                { v: 'paren', aria: 'ป้ายแบบวงเล็บ', label: sample('paren') },
+              ]}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-12 shrink-0 text-xs text-muted">วงกลม</span>
+            <Seg
+              value={!!d.noRing}
+              onPick={(v) => set({ noRing: v || undefined })}
+              items={[
+                {
+                  v: false,
+                  aria: 'มีวงกลม',
+                  label: (
+                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full px-1 ring-[1.5px]" style={{ color: d.color }}>
+                      {waveLabel(kind, 1, d.labels)}
+                    </span>
+                  ),
+                },
+                { v: true, aria: 'ไม่มีวงกลม', label: <span style={{ color: d.color }}>{waveLabel(kind, 1, d.labels)}</span> },
+              ]}
+            />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }) {
   const id = useDrawings((s) => s.selectedId);
   const d = useDrawings((s) => s.drawings.find((x) => x.id === s.selectedId));
   const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === id && !a.deletedAt));
   const [ask, setAsk] = useState(false);
+  const [styling, setStyling] = useState(false);
+  useEffect(() => setStyling(false), [id]);
   if (!d) return null;
   const st = useDrawings.getState();
 
   const wave = d.type === 'elliott' || d.type === 'abc';
   return (
     <>
-      {wave && <WaveInfo d={d} bars={bars} />}
+      {styling ? <StylePanel d={d} /> : wave && <WaveInfo d={d} bars={bars} />}
       <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line">
-        <div className="no-scrollbar flex flex-1 gap-1 overflow-x-auto">
-          {COLORS.map((c) => (
-            <button key={c} className="tap flex shrink-0 items-center justify-center" onClick={() => st.update(d.id, { color: c })} aria-label={`สี ${c}`}>
-              <span className={`h-6 w-6 rounded-full ${d.color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel' : ''}`} style={{ background: c }} />
-            </button>
-          ))}
-        </div>
+        <button
+          className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold ${styling ? 'bg-accent/15 text-accent-ink' : ''}`}
+          aria-label="รูปแบบเส้น"
+          aria-expanded={styling}
+          onClick={() => setStyling(!styling)}
+        >
+          <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-line" style={{ background: d.color }} />
+          <span className="hidden min-[360px]:inline">
+            <LineSample dash={d.dash} width={d.width} color={d.color} />
+          </span>
+          รูปแบบ
+        </button>
+        <div className="flex-1" />
         {d.type === 'hline' && (
           <button
             className={`tap flex items-center justify-center rounded-lg ${linked ? 'text-yellow-500' : ''}`}
@@ -276,6 +393,17 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
             <Icon name="bell" />
           </button>
         )}
+        <button
+          className="tap flex items-center justify-center rounded-lg"
+          aria-label="ซ่อนเส้นนี้"
+          onClick={() => {
+            st.update(d.id, { off: true });
+            st.select(null);
+            toast('ซ่อนเส้นแล้ว — เปิดกลับได้ในเมนูวาดเส้น');
+          }}
+        >
+          <Icon name="eyeOff" />
+        </button>
         <button
           className={`tap flex items-center justify-center rounded-lg ${d.locked ? 'text-accent' : ''}`}
           aria-label="ล็อก"
