@@ -28,6 +28,8 @@ export interface EAlert {
     fast?: number;
     slow?: number;
     minutesBefore?: number;
+    /** trend line alert: the level moves along this line (times in seconds) */
+    line?: AlertLine;
   };
   repeat: 'once' | 'every';
   cooldownMin?: number;
@@ -36,6 +38,20 @@ export interface EAlert {
   lastPrice?: number;
   peakPrice?: number;
   lastTriggeredAt?: number;
+}
+
+/** a trend line through two points (unix seconds, price) */
+export interface AlertLine {
+  t1: number;
+  p1: number;
+  t2: number;
+  p2: number;
+}
+
+/** price of a trend line at time t (seconds), extended both ways */
+export function linePrice(l: AlertLine, t: number): number {
+  if (l.t2 === l.t1) return l.p1;
+  return l.p1 + ((l.p2 - l.p1) * (t - l.t1)) / (l.t2 - l.t1);
 }
 
 export interface EvalContext {
@@ -115,11 +131,15 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
   switch (a.type) {
     case 'price':
     case 'hline': {
-      if (p === undefined || a.params.price === undefined) return res;
-      const dir = a.params.direction ?? (p < a.params.price ? 'up' : 'down');
-      if (crossed(a.lastPrice, p, a.params.price, dir)) {
+      const ln = a.params.line;
+      const level = ln ? linePrice(ln, ctx.now / 1000) : a.params.price;
+      if (p === undefined || level === undefined) return res;
+      const dir = a.params.direction ?? (p < level ? 'up' : 'down');
+      if (crossed(a.lastPrice, p, level, dir)) {
         res.fire = true;
-        res.message = `${sym} ${dir === 'up' ? 'ขึ้นถึง' : 'ลงถึง'} ${fmtNum(a.params.price)} (ตอนนี้ ${fmtNum(p)})`;
+        res.message = ln
+          ? `${sym} ${dir === 'up' ? 'ทะลุเส้นเทรนด์ขึ้น' : 'หลุดเส้นเทรนด์ลง'} ที่ ${fmtNum(level)} (ตอนนี้ ${fmtNum(p)})`
+          : `${sym} ${dir === 'up' ? 'ขึ้นถึง' : 'ลงถึง'} ${fmtNum(level)} (ตอนนี้ ${fmtNum(p)})`;
       }
       return res;
     }

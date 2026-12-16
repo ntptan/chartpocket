@@ -100,6 +100,11 @@ export function ChartMenu({ at, onClose }: { at: MenuAt; onClose: () => void }) 
           >
             ซ่อนเส้นนี้
           </Item>
+          {(d.type === 'hline' || d.type === 'trend' || d.type === 'ray') && (
+            <Item icon="bell" onClick={run(() => useUi.getState().open('alerts', { createFromDrawing: d.id }))}>
+              {d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
+            </Item>
+          )}
           <Item icon="lock" onClick={run(() => st.update(d.id, { locked: !d.locked }))}>
             {d.locked ? 'ปลดล็อก' : 'ล็อกไม่ให้ขยับ'}
           </Item>

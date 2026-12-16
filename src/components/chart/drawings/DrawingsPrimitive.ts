@@ -14,6 +14,7 @@ import type {
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
 import { analyzeWaves, waveBreak, waveChannel, waveLabel } from '../../../lib/elliott';
+import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 
 /** canvas dash pattern for a drawing's line style */
 export const dashOf = (d: Pick<Drawing, 'dash'>): number[] => (d.dash === 'dashed' ? [7, 5] : d.dash === 'dotted' ? [1.5, 4] : []);
@@ -209,6 +210,8 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
+    } else if ((d.type === 'long' || d.type === 'short') && xy.length === 3 && xy.every((p) => p.x != null)) {
+      drawPosition(g, ctx, W, d, xy as { x: number; y: number }[], d.id !== '_' ? this.src.bars() : []);
     } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
       drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : [], d.id === '_' || d.id === this.waveFocus);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
@@ -313,6 +316,74 @@ class Renderer implements IPrimitivePaneRenderer {
     }
     ctx.restore();
   }
+}
+
+const POS_UP = '#22c55e';
+const POS_DOWN = '#ef4444';
+
+/** Long / short plan: a green box to the target, a red one to the stop, R:R and what the price did since. */
+function drawPosition(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: Drawing, xy: { x: number; y: number }[], bars: Candle[]) {
+  const kind = d.type as PositionKind;
+  const [e, st, tg] = d.points;
+  const l = Math.min(xy[0].x, xy[1].x);
+  const r = Math.max(xy[0].x, xy[1].x, l + 24);
+  const ye = xy[0].y;
+  const ys = xy[1].y;
+  const yt = xy[2].y;
+  const w = r - l;
+  ctx.setLineDash([]);
+  const zone = (y: number, col: string) => {
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.18;
+    ctx.fillRect(l, Math.min(ye, y), w, Math.abs(y - ye));
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(l, Math.min(ye, y), w, Math.abs(y - ye));
+    ctx.globalAlpha = 1;
+  };
+  zone(yt, POS_UP);
+  zone(ys, POS_DOWN);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(l, ye);
+  ctx.lineTo(r, ye);
+  ctx.stroke();
+  const s = positionStats(kind, e.price, st.price, tg.price);
+  const out = bars.length ? positionOutcome(kind, e.time, st.time, e.price, st.price, tg.price, bars) : null;
+  // the path of the price inside the box once the trade is on
+  if (out && (out.result === 'target' || out.result === 'stop')) {
+    const x2 = g.x(out.time);
+    if (x2 != null) {
+      ctx.fillStyle = out.result === 'target' ? POS_UP : POS_DOWN;
+      ctx.globalAlpha = 0.22;
+      const yEnd = out.result === 'target' ? yt : ys;
+      ctx.fillRect(l, Math.min(ye, yEnd), Math.max(0, Math.min(x2, r) - l), Math.abs(yEnd - ye));
+      ctx.globalAlpha = 1;
+    }
+  }
+  const pct = (v: number) => `${v.toFixed(2)}%`;
+  const fmtp = (v: number) => g.priceText(v);
+  ctx.font = '600 11px system-ui, sans-serif';
+  const label = (text: string, y: number, col: string, left = false) => {
+    const tw = ctx.measureText(text).width + 12;
+    // the entry's label starts right of its handle; the others sit centred above / below the box
+    const bx = Math.min(Math.max(2, left ? l + 12 : l + w / 2 - tw / 2), W - tw - 2);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, y - 9, tw, 18, 5);
+    else ctx.rect(bx, y - 9, tw, 18);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, bx + 6, y + 4);
+  };
+  const up = kind === 'long' ? -1 : 1; // which way the target box grows on screen
+  label(`เป้า ${fmtp(tg.price)} · +${pct(s.rewardPct)}`, yt + up * 12, POS_UP);
+  label(`Stop ${fmtp(st.price)} · −${pct(s.riskPct)}`, ys - up * 12, POS_DOWN);
+  const state =
+    !s.valid ? 'stop / เป้าผิดฝั่ง' : out?.result === 'target' ? 'ถึงเป้าแล้ว ✓' : out?.result === 'stop' ? 'โดน stop แล้ว' : out?.result === 'open' ? 'อยู่ในไม้' : '';
+  label(`${kind === 'long' ? 'Long' : 'Short'} · R:R ${s.rr.toFixed(2)}${state ? ` · ${state}` : ''}`, ye, !s.valid ? POS_DOWN : 'rgba(15,23,42,0.88)', true);
 }
 
 /** Text on a dark pill, so candles underneath don't hide it. */
@@ -600,11 +671,12 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     for (const d of s.drawings) {
       if (d.off || d.id.startsWith('_')) continue;
       const pts = d.type === 'hline' ? d.points.slice(0, 1) : d === lab && d.type !== 'vline' ? d.points : [];
-      for (const p of pts) {
+      const pos = d.type === 'long' || d.type === 'short';
+      pts.forEach((p, i) => {
         const y = g.y(p.price);
-        if (y == null) continue;
-        out.push(axisView(y, g.priceText(p.price), d.color));
-      }
+        if (y == null) return;
+        out.push(axisView(y, g.priceText(p.price), pos ? ['#64748b', POS_DOWN, POS_UP][i] : d.color));
+      });
     }
     return out;
   }
@@ -651,6 +723,16 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         continue;
       }
       if (xy.some((p) => p.x == null)) continue;
+      if (d.type === 'long' || d.type === 'short') {
+        const q = xy as { x: number; y: number }[];
+        if (q.length < 3) continue;
+        const l = Math.min(q[0].x, q[1].x);
+        const r = Math.max(q[0].x, q[1].x, l + 24);
+        const t = Math.min(q[1].y, q[2].y);
+        const bt = Math.max(q[1].y, q[2].y);
+        if (x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= bt + 4) return { id: d.id, handle: null };
+        continue;
+      }
       if (d.type === 'elliott' || d.type === 'abc') {
         const q = xy as { x: number; y: number }[];
         for (let i = 1; i < q.length; i++) if (segDist(x, y, q[i - 1].x, q[i - 1].y, q[i].x, q[i].y) < TOL) return { id: d.id, handle: null };

@@ -15,6 +15,8 @@ const P: Record<string, string> = {
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 118 0v4',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   hline: 'M3 12h18',
+  long: 'M4 4h16v16H4zM4 14h16M9 10l3-3 3 3',
+  short: 'M4 4h16v16H4zM4 10h16M9 14l3 3 3-3',
   vline: 'M12 3v18',
   ray: 'M3 18a2 2 0 104 0a2 2 0 10-4 0M11 11a2 2 0 104 0a2 2 0 10-4 0M6.5 16.7L11.5 12.3M14.5 9.7L21 4',
   measure: 'M4 20L20 4M4 20h5M4 20v-5M20 4h-5M20 4v5',

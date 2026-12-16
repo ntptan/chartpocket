@@ -122,3 +122,7 @@
   - ป้ายราคา/เวลาบนแกนของเส้นที่เลือก/ชี้ (`priceAxisViews`/`timeAxisViews`) · เส้นแนวนอนมีป้ายราคาบนแกนเสมอ (เอาตัวเลขในกราฟออก)
   - DrawOverlay บนคอม: ไม่มีแถบเครื่องมือ (ใช้ DrawRail) ป้ายขั้นตอนบนสุดมี × · กดลากค้าง = วาดเส้น 2 จุดในครั้งเดียว · Shift ล็อกมุม 0/45/90° (`SNAP_TOOLS` trend/ray/measure) · Ctrl/⌘ สลับแม่เหล็กชั่วคราว (`DrawMods`)
   - แถบเครื่องมือเส้นบนคอมลอยกลางบน กว้างพอดีปุ่ม · บนคอมไม่เลื่อน scaleMargins ตอนเลือกเส้น (`selTop`) ไม่งั้นเส้นกระโดดหนีเมาส์
+- [x] v1.15 — แผนเทรด + เตือนเส้นเทรนด์:
+  - เครื่องมือ `long` / `short` (Alt+L / Alt+S): แตะจุดเข้าครั้งเดียว → `defaultPosition` (stop 1.5×ช่วงแท่งเฉลี่ย 14 แท่ง, เป้า 2R, กว้าง 20 แท่ง) ผ่าน `addPoint(symbol, p, full)` · points = [เข้า, stop, เป้า] (stop/เป้า time เดียวกัน = ขอบขวา — ChartView ลากจุด 1/2 ปรับทั้งคู่) · `lib/position` (pure + test): `positionStats` (R:R, ขนาดไม้จาก `settings.riskAmount`), `positionOutcome` (แตะจุดเข้าก่อน แล้วโดน stop/เป้าอันไหนก่อน, แท่งเดียวโดนทั้งคู่ = stop) · แผง `PositionInfo` ใต้ toolbar: ตัวเลข, ยอมเสีย $, เตือนที่เป้า/stop, สลับ Long/Short
+  - เตือนเมื่อราคาตัดเส้นเทรนด์/เส้นต่อยาว: alert `hline` + `params.line {t1,p1,t2,p2}` (ไม่ต้อง migration) · `linePrice()` ใน lib/alerts (ยืดเส้นทั้งสองทาง) — check-alerts deploy แล้ว v8 · ปุ่ม 🔔 ใน toolbar + เมนูคลิกขวา · ลาก/undo เส้นแล้ว alert ตาม (`syncLinkedAlerts`)
+  - toast บนคอมอยู่มุมขวาล่าง · Ctrl+V วางต่ำกว่าเดิม 1.5% · ประวัติ undo เก็บ 30 ขั้นข้ามการรีโหลด · มือถือมีปุ่ม ย้อน/ทำซ้ำ ใน DrawSheet

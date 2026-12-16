@@ -8,6 +8,7 @@ import { Icon } from '../../common/Icon';
 import { COLORS } from './DrawingToolbar';
 import { fmtPrice } from '../../../lib/format';
 import { analyzeWaves, PATTERN_TH, WAVE_LABELS } from '../../../lib/elliott';
+import { positionStats } from '../../../lib/position';
 
 export const TOOLS: {
   type: DrawingType;
@@ -44,6 +45,8 @@ export const TOOLS: {
     icon: 'measure',
     hint: 'ขึ้น/ลงกี่ % กี่แท่ง',
   },
+  { type: 'long', label: 'แผนซื้อ (Long)', icon: 'long', hint: 'จุดเข้า stop เป้า R:R' },
+  { type: 'short', label: 'แผนขาย (Short)', icon: 'short', hint: 'เล่นขาลง stop เป้า' },
 ];
 
 export const toolOf = (t: DrawingType) => TOOLS.find((x) => x.type === t)!;
@@ -62,6 +65,11 @@ export function describe(d: Drawing): string {
       });
     case 'rect':
       return `${fmtPrice(Math.min(a.price, b.price))} – ${fmtPrice(Math.max(a.price, b.price))}`;
+    case 'long':
+    case 'short': {
+      const s = positionStats(d.type, a.price, b.price, d.points[2].price);
+      return `เข้า ${fmtPrice(a.price)} · R:R ${s.rr.toFixed(2)}`;
+    }
     case 'measure': {
       const pct = ((b.price - a.price) / a.price) * 100;
       return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
@@ -89,6 +97,8 @@ export function DrawSheet() {
   const all = useDrawings((s) => s.drawings);
   const drawings = useMemo(() => all.filter((d) => d.symbol === symbol && !d.deletedAt), [all, symbol]);
   const hidden = useDrawings((s) => s.hidden);
+  const canUndo = useDrawings((s) => s.past.some((e) => e.symbol === symbol) || s.drawings.some((d) => d.symbol === symbol && !d.deletedAt));
+  const canRedo = useDrawings((s) => s.future.some((e) => e.symbol === symbol));
   const color = useDrawings((s) => s.color);
   const magnet = useDrawings((s) => s.magnet);
   const waveTargets = useDrawings((s) => s.waveTargets);
@@ -160,16 +170,24 @@ export function DrawSheet() {
 
       <div className="mt-5 flex items-center gap-1">
         <h3 className="label mb-0 flex-1">เส้นบนกราฟนี้ ({drawings.length})</h3>
+        {canUndo && (
+          <button
+            className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted"
+            aria-label="ย้อนกลับ"
+            onClick={() => {
+              if (st.undo(symbol)) toast('ย้อนกลับแล้ว', 'info', 1500);
+            }}
+          >
+            <Icon name="undo" size={18} /> ย้อน
+          </button>
+        )}
+        {canRedo && (
+          <button className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted" aria-label="ทำซ้ำ" onClick={() => st.redo(symbol)}>
+            <Icon name="redo" size={18} /> ทำซ้ำ
+          </button>
+        )}
         {drawings.length > 0 && (
           <>
-            <button
-              className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted"
-              onClick={() => {
-                if (st.undo(symbol)) toast('ย้อนกลับแล้ว', 'info', 1500);
-              }}
-            >
-              <Icon name="undo" size={18} /> ย้อนกลับ
-            </button>
             <button className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted" onClick={() => st.setHidden(!hidden)}>
               <Icon name={hidden ? 'eye' : 'eyeOff'} size={18} /> {hidden ? 'แสดง' : 'ซ่อน'}
             </button>

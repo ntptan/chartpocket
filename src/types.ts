@@ -39,7 +39,7 @@ export interface SymbolInfo {
 
 export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
 
-export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc';
+export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short';
 
 export interface DrawingPoint {
   time: number;
@@ -117,6 +117,8 @@ export interface AlertParams {
   period?: number;
   /** market: minutes before open */
   minutesBefore?: number;
+  /** hline alert on a trend line / ray: the level follows the line (times in seconds) */
+  line?: { t1: number; p1: number; t2: number; p2: number };
 }
 
 export type TradeType = 'buy' | 'sell' | 'dividend' | 'split' | 'fee';

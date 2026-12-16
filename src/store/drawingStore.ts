@@ -46,7 +46,8 @@ interface DrawingState {
   setStyling: (b: boolean) => void;
   openStyle: () => void;
   setTool: (t: DrawingType | null) => void;
-  addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
+  /** `full`: the finished drawing's points when the tool builds more than it places (long / short) */
+  addPoint: (symbol: string, p: DrawingPoint, full?: DrawingPoint[]) => Drawing | null;
   /** wave counts: keep the points placed so far as a finished drawing */
   finish: (symbol: string) => Drawing | null;
   /** start the next count from the end of this one: A-B-C after a 1-5, a new 1-5 after an A-B-C */
@@ -79,9 +80,16 @@ interface DrawingState {
 
 const MAX_HISTORY = 100;
 
+/** a trend line / ray as an alert line (the alert level follows it); undefined for other drawings */
+export function lineOf(d: Drawing): { t1: number; p1: number; t2: number; p2: number } | undefined {
+  if ((d.type !== 'trend' && d.type !== 'ray') || d.points.length < 2) return undefined;
+  const [a, b] = d.points;
+  return { t1: a.time, p1: a.price, t2: b.time, p2: b.price };
+}
+
 export type AssistScope = 'screen' | 'more' | 'all';
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1 };
 
 export const useDrawings = create<DrawingState>()(
   persist(
@@ -120,7 +128,9 @@ export const useDrawings = create<DrawingState>()(
       paste: (symbol) => {
         const c = get().clip;
         if (!c) return null;
-        const d: Drawing = { ...c, id: uid(), symbol, locked: false, off: undefined, updatedAt: Date.now() };
+        // a little below the original (on the same chart), so the copy is visibly a second line
+        const shift = c.symbol === symbol ? 0.985 : 1;
+        const d: Drawing = { ...c, id: uid(), symbol, locked: false, off: undefined, points: c.points.map((p) => ({ time: p.time, price: p.price * shift })), updatedAt: Date.now() };
         delete d.deletedAt;
         hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], selectedId: d.id }));
@@ -181,14 +191,15 @@ export const useDrawings = create<DrawingState>()(
         return !!last;
       },
       setTool: (tool) => set({ tool, pending: [], selectedId: null }),
-      addPoint: (symbol, p) => {
+      addPoint: (symbol, p, full) => {
         const { tool, pending, color } = get();
         if (!tool) return null;
-        const pts = [...pending, p];
+        let pts = [...pending, p];
         if (pts.length < NEEDED[tool]) {
           set({ pending: pts });
           return null;
         }
+        if (full) pts = full;
         const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), updatedAt: Date.now() };
         hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
@@ -250,7 +261,8 @@ export const useDrawings = create<DrawingState>()(
     {
       name: 'cp-drawings',
       version: 2,
-      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet, waveTargets: s.waveTargets }),
+      // the last steps of undo history survive a reload
+      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet, waveTargets: s.waveTargets, past: s.past.slice(-30), future: s.future.slice(-30) }),
       // v2: A-B-C counts drawn before they had their own color
       migrate: (old, from) => {
         const st = old as { drawings?: Drawing[] };

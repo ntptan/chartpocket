@@ -6,6 +6,8 @@ import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
 import { analyzeWaves, PATTERN_TH, waveBreak, waveLabel, type WaveBreak } from '../../../lib/elliott';
 import { fmtPrice } from '../../../lib/format';
+import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
+import { useSettings } from '../../../store/settingsStore';
 import type { Candle, Drawing } from '../../../types';
 
 /** Under the toolbar for wave counts: rule check, and the most likely target with a one-tap alert. */
@@ -245,6 +247,84 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   );
 }
 
+/** Long / short plan: the numbers, the size for the money at risk, and alerts at the target / stop. */
+function PositionInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
+  const risk = useSettings((s) => s.riskAmount);
+  const kind = d.type as PositionKind;
+  const [e, stp, tg] = d.points;
+  const s = positionStats(kind, e.price, stp.price, tg.price, risk);
+  const out = positionOutcome(kind, e.time, stp.time, e.price, stp.price, tg.price, bars());
+  const st = useDrawings.getState();
+  const alert = (price: number) => useUi.getState().open('alerts', { createPrice: price });
+  const flip = () => {
+    // mirror the stop and the target around the entry
+    const m = (p: number) => 2 * e.price - p;
+    st.update(d.id, { type: kind === 'long' ? 'short' : 'long', points: [e, { ...stp, price: m(stp.price) }, { ...tg, price: m(tg.price) }] });
+  };
+  const status = !s.valid
+    ? { t: 'stop หรือเป้าอยู่ผิดฝั่งของจุดเข้า', c: 'text-down' }
+    : out.result === 'target'
+      ? { t: 'ราคาไปถึงเป้าแล้ว ✓', c: 'text-up' }
+      : out.result === 'stop'
+        ? { t: 'ราคาโดน stop ก่อนถึงเป้า', c: 'text-down' }
+        : out.result === 'open'
+          ? { t: 'ราคาผ่านจุดเข้าแล้ว ยังไม่ถึงเป้าหรือ stop', c: 'text-fg' }
+          : { t: 'ราคายังไม่มาถึงจุดเข้า', c: 'text-muted' };
+  return (
+    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[420px] lg:-translate-x-1/2">
+      <div className="grid grid-cols-4 gap-1 text-center text-xs">
+        <div>
+          <span className="block text-muted">เข้า</span>
+          <b className="num">{fmtPrice(e.price)}</b>
+        </div>
+        <div>
+          <span className="block text-muted">Stop</span>
+          <b className="num text-down">{fmtPrice(stp.price)}</b>
+          <span className="num block text-[11px] text-down">−{s.riskPct.toFixed(2)}%</span>
+        </div>
+        <div>
+          <span className="block text-muted">เป้า</span>
+          <b className="num text-up">{fmtPrice(tg.price)}</b>
+          <span className="num block text-[11px] text-up">+{s.rewardPct.toFixed(2)}%</span>
+        </div>
+        <div>
+          <span className="block text-muted">R:R</span>
+          <b className={`num text-base ${s.rr >= 2 ? 'text-up' : s.rr < 1 ? 'text-down' : ''}`}>{s.rr.toFixed(2)}</b>
+        </div>
+      </div>
+      <p className={`text-xs ${status.c}`}>{status.t}</p>
+      <div className="flex items-center gap-2 border-t border-line pt-2 text-xs">
+        <label className="flex items-center gap-1.5 text-muted">
+          ยอมเสีย $
+          <input
+            className="field num h-9 w-20 px-2 py-0 text-sm"
+            inputMode="decimal"
+            aria-label="เงินที่ยอมเสียต่อไม้ (ดอลลาร์)"
+            value={risk || ''}
+            onChange={(ev) => useSettings.getState().set({ riskAmount: Number(ev.target.value) || 0 })}
+          />
+        </label>
+        {s.qty != null && (
+          <span className="num min-w-0 flex-1 text-right">
+            {kind === 'long' ? 'ซื้อ' : 'ขาย'} <b>{s.qty >= 100 ? Math.floor(s.qty).toLocaleString() : +s.qty.toPrecision(3)}</b> หน่วย · ใช้ ${Math.round(s.cost!).toLocaleString()} · ได้ ${Math.round(s.profit!).toLocaleString()}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button className="flex min-h-9 items-center gap-1 rounded-full bg-up/10 px-3 text-xs font-semibold text-up" onClick={() => alert(tg.price)}>
+          <Icon name="bell" size={14} /> เตือนที่เป้า
+        </button>
+        <button className="flex min-h-9 items-center gap-1 rounded-full bg-down/10 px-3 text-xs font-semibold text-down" onClick={() => alert(stp.price)}>
+          <Icon name="bell" size={14} /> เตือนที่ stop
+        </button>
+        <button className="ml-auto flex min-h-9 items-center rounded-full bg-fg/10 px-3 text-xs font-semibold" onClick={flip}>
+          สลับเป็น {kind === 'long' ? 'Short' : 'Long'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export const COLORS = ['#38bdf8', '#22c55e', '#ef4444', '#eab308', '#a855f7', '#f97316', '#e5e7eb'];
 
 /** Small picture of a line style, for the style buttons */
@@ -369,7 +449,7 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   const wave = d.type === 'elliott' || d.type === 'abc';
   return (
     <>
-      {styling ? <StylePanel d={d} /> : wave && <WaveInfo d={d} bars={bars} />}
+      {styling ? <StylePanel d={d} /> : wave ? <WaveInfo d={d} bars={bars} /> : (d.type === 'long' || d.type === 'short') && <PositionInfo d={d} bars={bars} />}
       {/* computer: a compact bar floating at the top centre, like desktop chart apps */}
       <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:-translate-x-1/2">
         <button
@@ -386,10 +466,11 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
         </button>
         <div className="flex-1 lg:hidden" />
         <span className="mx-0.5 hidden h-6 w-px bg-line lg:block" />
-        {d.type === 'hline' && (
+        {(d.type === 'hline' || d.type === 'trend' || d.type === 'ray') && (
           <button
             className={`tap flex items-center justify-center rounded-lg ${linked ? 'text-yellow-500' : ''}`}
-            aria-label="ตั้งเตือนที่เส้นนี้"
+            aria-label={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
+            title={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
             onClick={() => useUi.getState().open('alerts', { createFromDrawing: d.id })}
           >
             <Icon name="bell" />

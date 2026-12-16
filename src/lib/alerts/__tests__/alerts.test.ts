@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canFire, crossed, evaluateAlert, inQuietHours, type EAlert } from '..';
+import { canFire, crossed, evaluateAlert, inQuietHours, linePrice, type EAlert } from '..';
 
 const base = (p: Partial<EAlert>): EAlert => ({
   id: 'a',
@@ -110,5 +110,28 @@ describe('market clock', () => {
     expect(minutesToOpen(Date.UTC(2026, 11, 15, 15, 0))).toBe(-30);
     // Friday 17:00 ET → Monday 09:30 ET = 3 days − 7.5 h
     expect(minutesToOpen(Date.UTC(2026, 11, 18, 22, 0))).toBe(3 * 1440 - 450);
+  });
+});
+
+describe('trend line alerts', () => {
+  // line rising 1 per second: 100 at t=1000s, 200 at t=1100s
+  const line = { t1: 1000, p1: 100, t2: 1100, p2: 200 };
+  it('linePrice extends the line both ways', () => {
+    expect(linePrice(line, 1050)).toBe(150);
+    expect(linePrice(line, 1200)).toBe(300);
+    expect(linePrice(line, 900)).toBe(0);
+    expect(linePrice({ ...line, t2: 1000 }, 5000)).toBe(100);
+  });
+  it('fires when price crosses the line level at that moment', () => {
+    const a = base({ type: 'hline', params: { line, direction: 'up' }, lastPrice: 240 });
+    // at t=1200s the line is at 300: 240 → 310 crosses up
+    const r = evaluateAlert(a, { price: 310, now: 1_200_000 });
+    expect(r.fire).toBe(true);
+    expect(r.message).toContain('เส้นเทรนด์');
+    expect(evaluateAlert(a, { price: 290, now: 1_200_000 }).fire).toBe(false);
+  });
+  it('down direction', () => {
+    const a = base({ type: 'hline', params: { line, direction: 'down' }, lastPrice: 160 });
+    expect(evaluateAlert(a, { price: 140, now: 1_050_000 }).fire).toBe(true);
   });
 });

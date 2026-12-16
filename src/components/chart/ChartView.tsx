@@ -21,12 +21,13 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { create } from 'zustand';
-import type { Candle, DrawingPoint, DrawingType } from '../../types';
+import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../types';
 import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
 import { useReplay } from '../../store/replayStore';
-import { useDrawings, waveColor } from '../../store/drawingStore';
+import { lineOf, useDrawings, waveColor } from '../../store/drawingStore';
+import { defaultPosition } from '../../lib/position';
 import { WaveAssist } from './drawings/WaveAssist';
 import { suggestWaves } from '../../lib/elliott/suggest';
 import { useAlerts } from '../../store/alertStore';
@@ -54,8 +55,25 @@ import { shortName } from '../../lib/data/symbols';
  */
 function selTop(t: DrawingType | null): number {
   if (!t || window.matchMedia('(min-width: 1024px)').matches) return 0.08;
-  return t === 'elliott' || t === 'abc' ? 0.3 : 0.14;
+  return t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.3 : 0.14;
 }
+
+/** keep alerts linked to a horizontal / trend line on it after the line moves */
+export function syncLinkedAlerts(d: Drawing) {
+  const line = lineOf(d);
+  if (d.type !== 'hline' && !line) return;
+  for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))
+    useAlerts.getState().update(a.id, { params: line ? { ...a.params, line } : { ...a.params, price: d.points[0].price }, lastPrice: undefined });
+}
+
+// undo / redo moves lines back and forth: their alerts follow
+useDrawings.subscribe((s, prev) => {
+  const undo = s.future.length > prev.future.length;
+  const redo = s.past.length > prev.past.length && s.future.length < prev.future.length;
+  if (!undo && !redo) return;
+  const ids = new Set(useAlerts.getState().alerts.filter((a) => a.drawingId && !a.deletedAt).map((a) => a.drawingId));
+  for (const d of s.drawings) if (ids.has(d.id) && !d.deletedAt) syncLinkedAlerts(d);
+});
 
 /** two-point tools whose angle Shift can lock */
 const SNAP_TOOLS = new Set<DrawingType>(['trend', 'ray', 'measure']);
@@ -942,7 +960,15 @@ export function ChartView() {
       if (drag.handle != null) {
         const pt = geo.toPoint(x, y, useDrawings.getState().magnet);
         if (!pt) return;
-        pts = drag.orig.map((p, i) => (i === drag!.handle ? (d.type === 'hline' ? { ...p, price: pt.price } : d.type === 'vline' ? { ...p, time: pt.time } : pt) : p));
+        if (d.type === 'long' || d.type === 'short') {
+          // entry moves on its own; the stop and the target share the box's right edge
+          const o = drag.orig;
+          if (drag.handle === 0) pts = [pt, o[1], o[2]];
+          else {
+            const end = Math.max(pt.time, o[0].time + TF_SECONDS[tfRef.current]);
+            pts = o.map((p, i) => (i === 0 ? p : { time: end, price: i === drag!.handle ? pt.price : p.price }));
+          }
+        } else pts = drag.orig.map((p, i) => (i === drag!.handle ? (d.type === 'hline' ? { ...p, price: pt.price } : d.type === 'vline' ? { ...p, time: pt.time } : pt) : p));
       } else {
         const pt = geo.toPoint(x, y, false);
         if (!pt) return;
@@ -964,9 +990,7 @@ export function ChartView() {
       e.stopPropagation();
       const d = useDrawings.getState().drawings.find((z) => z.id === drag!.id);
       // keep a linked alert on its line
-      if (drag.moved && d?.type === 'hline')
-        for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))
-          useAlerts.getState().update(a.id, { params: { ...a.params, price: d.points[0].price }, lastPrice: undefined });
+      if (drag.moved && d) syncLinkedAlerts(d);
       // let the touchend / click that follows pass to the chart only after this one is done
       setTimeout(() => (drag = null), 0);
       if (e.pointerType === 'mouse') setTimeout(() => hover(e), 0);
@@ -1005,7 +1029,7 @@ export function ChartView() {
     for (const a of alerts) {
       if (a.deletedAt || !a.active || a.symbol !== symbol) continue;
       let price: number | undefined;
-      if (a.type === 'price' || a.type === 'hline') price = a.params.price;
+      if ((a.type === 'price' || a.type === 'hline') && !a.params.line) price = a.params.price;
       if (a.type === 'avg_cost' && holding?.qty && a.params.pct !== undefined) price = holding.avgCost * (1 + a.params.pct / 100);
       if (price === undefined) continue;
       linesRef.current.push(
@@ -1110,7 +1134,16 @@ export function ChartView() {
       const pt = pointAt(x, y, mods);
       if (!pt) return;
       vibrate(20);
-      const made = useDrawings.getState().addPoint(useChart.getState().symbol, pt);
+      const st = useDrawings.getState();
+      let full: DrawingPoint[] | undefined;
+      if (st.tool === 'long' || st.tool === 'short') {
+        // stop from the recent bar ranges, target at 2R
+        const c = candlesRef.current;
+        const last = c.slice(-14);
+        const avg = last.length ? last.reduce((a, b) => a + (b.high - b.low), 0) / last.length : 0;
+        full = defaultPosition(st.tool, pt, avg, TF_SECONDS[tfRef.current]);
+      }
+      const made = st.addPoint(useChart.getState().symbol, pt, full);
       if (made) toast(window.matchMedia('(pointer: fine)').matches ? 'วาดแล้ว — ลากเพื่อย้าย · ดับเบิลคลิกเพื่อแก้รูปแบบ' : 'วาดแล้ว — ลากเพื่อย้าย แตะที่ว่างเมื่อเสร็จ', 'success', 2200);
     },
     [pointAt],

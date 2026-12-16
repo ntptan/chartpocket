@@ -4,7 +4,8 @@ import type { Alert, AlertParams, AlertType, Timeframe } from '../../types';
 import { useAlerts } from '../../store/alertStore';
 import { useUi, toast } from '../../store/uiStore';
 import { useChart } from '../../store/chartStore';
-import { useDrawings } from '../../store/drawingStore';
+import { lineOf, useDrawings } from '../../store/drawingStore';
+import { linePrice } from '../../lib/alerts';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useSettings } from '../../store/settingsStore';
 import { useAuth } from '../../store/authStore';
@@ -37,6 +38,7 @@ export function describe(a: Alert): string {
   switch (a.type) {
     case 'price':
     case 'hline':
+      if (p.line) return `${s} ${p.direction === 'down' ? 'หลุดเส้นเทรนด์ลง' : 'ทะลุเส้นเทรนด์ขึ้น'} (ตอนนี้เส้นอยู่ที่ ${fmtPrice(linePrice(p.line, Date.now() / 1000))})`;
       return `${s} ${p.direction === 'down' ? 'ลงถึง' : 'ขึ้นถึง'} ${fmtPrice(p.price)}${a.type === 'hline' ? ' (เส้น)' : ''}`;
     case 'avg_cost':
       return `${s} ${p.pct! > 0 ? 'กำไร +' : 'ขาดทุน '}${p.pct}% จากทุน`;
@@ -83,7 +85,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
     switch (d.type) {
       case 'price':
       case 'hline':
-        return !!p.price && p.price > 0;
+        return !!p.line || (!!p.price && p.price > 0);
       case 'avg_cost':
         return p.pct !== undefined && p.pct !== 0 && !!avg?.qty;
       case 'day_change':
@@ -160,10 +162,17 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
               <option value="down">ลงถึง / ต่ำกว่า</option>
             </select>
           </label>
-          <label>
-            <span className="label">ราคา</span>
-            <input className="field num" inputMode="decimal" value={d.params.price ?? ''} onChange={(e) => sp({ price: num(e.target.value) })} />
-          </label>
+          {d.params.line ? (
+            <div>
+              <span className="label">ตามเส้นเทรนด์</span>
+              <div className="field num flex items-center text-muted">ตอนนี้ {fmtPrice(linePrice(d.params.line, Date.now() / 1000))}</div>
+            </div>
+          ) : (
+            <label>
+              <span className="label">ราคา</span>
+              <input className="field num" inputMode="decimal" value={d.params.price ?? ''} onChange={(e) => sp({ price: num(e.target.value) })} />
+            </label>
+          )}
         </div>
       )}
 
@@ -453,8 +462,9 @@ export function AlertsPage() {
       if (existing) setForm({ draft: draftFrom(existing), id: existing.id });
       else if (dr) {
         const last = useLast.getState().price ?? 0;
-        const price = dr.points[0].price;
-        setForm({ draft: newDraft({ type: 'hline', symbol: dr.symbol, drawingId: dr.id, params: { price, direction: price >= last ? 'up' : 'down' } }) });
+        const line = lineOf(dr);
+        const price = line ? linePrice(line, Date.now() / 1000) : dr.points[0].price;
+        setForm({ draft: newDraft({ type: 'hline', symbol: dr.symbol, drawingId: dr.id, params: { price, line, direction: price >= last ? 'up' : 'down' } }) });
       }
     } else if (typeof arg.edit === 'string') {
       const a = useAlerts.getState().alerts.find((x) => x.id === arg.edit && !x.deletedAt);

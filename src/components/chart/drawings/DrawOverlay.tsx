@@ -136,7 +136,9 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
         ? `${tap}จุดเริ่ม 0`
         : `${tap}ปลายคลื่น ${WAVE_LABELS[wave][pending.length]}`
       : pending.length === 0
-        ? need === 1
+        ? tool === 'long' || tool === 'short'
+          ? `${tap}ที่ราคาจุดเข้า แล้วลากปรับ stop / เป้า`
+          : need === 1
           ? `${tap}ตรงที่จะวาง`
           : desk
             ? 'คลิกจุดแรก หรือกดลากค้าง'

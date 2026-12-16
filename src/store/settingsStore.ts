@@ -16,6 +16,8 @@ export interface SettingsState {
   deskWatch: boolean;
   /** computer layout: which panel is open right of the chart (null = only the icon strip) */
   deskPanel: 'watch' | 'info' | 'alerts' | 'objects' | null;
+  /** long / short tool: money at risk per trade (USD), for the position size */
+  riskAmount: number;
   showTradeMarkers: boolean;
   showAvgCostLine: boolean;
   sound: boolean;
@@ -50,6 +52,7 @@ export const useSettings = create<SettingsState>()(
       holdingsInWatchlist: true,
       deskWatch: true,
       deskPanel: 'watch',
+      riskAmount: 100,
       showTradeMarkers: true,
       showAvgCostLine: true,
       sound: true,
