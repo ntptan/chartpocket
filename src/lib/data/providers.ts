@@ -1,20 +1,24 @@
-import { US_POPULAR } from './usPopular';
+import { usFree } from './usFree';
 import type { SymbolInfo } from '../../types';
 import { hasAlpaca } from '../../store/settingsStore';
 import { alpaca } from './alpaca';
 import { binance } from './binance';
 import type { DataProvider, Quote } from './DataProvider';
-import { parseSymbol, rankMatches } from './symbols';
+import { parseSymbol } from './symbols';
 
 export function providerFor(symbol: string): DataProvider {
-  return parseSymbol(symbol).market === 'US' ? alpaca : binance;
+  return parseSymbol(symbol).market === 'US' ? usProvider() : binance;
+}
+
+/** Alpaca when the user added keys (real-time), otherwise our keyless server proxy. */
+function usProvider(): DataProvider {
+  return hasAlpaca() ? alpaca : usFree;
 }
 
 /** Search crypto and (when keys exist) US stocks in parallel. US results first when query looks like a stock ticker. */
 export async function searchAll(query: string): Promise<{ results: SymbolInfo[]; errors: string[] }> {
   const jobs: Promise<SymbolInfo[]>[] = [binance.searchSymbols(query)];
-  // with a key: Alpaca's full list; without one: the built-in popular US stocks & ETFs
-  jobs.push(hasAlpaca() ? alpaca.searchSymbols(query).catch(() => rankMatches(US_POPULAR, query, 30)) : Promise.resolve(rankMatches(US_POPULAR, query, 30)));
+  jobs.push(hasAlpaca() ? alpaca.searchSymbols(query).catch(() => usFree.searchSymbols(query)) : usFree.searchSymbols(query));
   const settled = await Promise.allSettled(jobs);
   const errors: string[] = [];
   const lists = settled.map((s) => {
@@ -39,6 +43,6 @@ export function subscribeQuotesMixed(symbols: string[], cb: (q: Quote) => void):
     binance.getQuotes(crypto).then((qs) => qs.forEach(cb)).catch(() => undefined);
     offs.push(binance.subscribeQuotes(crypto, cb));
   }
-  if (us.length && hasAlpaca()) offs.push(alpaca.subscribeQuotes(us, cb));
+  if (us.length) offs.push(usProvider().subscribeQuotes(us, cb));
   return () => offs.forEach((o) => o());
 }

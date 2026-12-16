@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { providerFor } from '../data/providers';
-import { isUS } from '../data/symbols';
-import { hasAlpaca } from '../../store/settingsStore';
 
 /** Last ~2 days of hourly closes per symbol, shared across rows and refreshed every 10 minutes. */
 const cache = new Map<string, { at: number; closes: number[] }>();
@@ -11,7 +9,6 @@ const TTL = 10 * 60_000;
 function load(symbol: string): Promise<number[]> {
   const hit = cache.get(symbol);
   if (hit && Date.now() - hit.at < TTL) return Promise.resolve(hit.closes);
-  if (isUS(symbol) && !hasAlpaca()) return Promise.resolve([]);
   let p = inflight.get(symbol);
   if (!p) {
     p = providerFor(symbol)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SymbolInfo } from '../../types';
 import { searchAll } from '../../lib/data/providers';
-import { hasAlpaca, useSettings } from '../../store/settingsStore';
+import { useSettings } from '../../store/settingsStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
 import { BottomSheet } from '../layout/BottomSheet';
@@ -49,19 +49,11 @@ export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: Symbol
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        {!hasAlpaca() && (
-          <p className="mt-2 text-xs text-muted">
-            มีหุ้น US ยอดนิยมให้เลือกแล้ว · ค้นได้ทุกตัวและดูราคาได้เมื่อใส่ Alpaca key (ฟรี) —{' '}
-            <button className="font-medium text-accent-ink underline" onClick={() => useUi.getState().open('settings')}>
-              ไปที่ตั้งค่า
-            </button>
-          </p>
-        )}
         {err && <p className="mt-2 text-xs text-down">{err}</p>}
       </div>
       {busy && !res.length && <p className="py-6 text-center text-sm text-muted">กำลังค้นหา…</p>}
       {!busy && !res.length && (
-        <p className="py-6 text-center text-sm text-muted">{hasAlpaca() ? 'ไม่พบชื่อนี้' : 'ไม่พบชื่อนี้ — หุ้น US ตัวอื่นค้นได้เมื่อใส่ Alpaca key'}</p>
+        <p className="py-6 text-center text-sm text-muted">ไม่พบชื่อนี้</p>
       )}
       <ul>
         {res.map((s) => (

@@ -191,7 +191,7 @@ export function PortfolioGrowth() {
       )}
       {missing.length > 0 && (
         <p className="mt-2 text-[11px] text-muted">
-          ยังไม่รวม {missing.map(shortName).join(', ')} ในกราฟ — ใส่ Alpaca key ในหน้าตั้งค่าเพื่อดึงราคาย้อนหลังหุ้น US
+          ยังไม่รวม {missing.map(shortName).join(', ')} ในกราฟ — ดึงราคาย้อนหลังไม่ได้ ลองใหม่ภายหลัง
         </p>
       )}
     </div>

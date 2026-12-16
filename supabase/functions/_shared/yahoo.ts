@@ -1,0 +1,219 @@
+// Keyless US stock data from Yahoo Finance's public chart/search endpoints.
+// Used by the us-data proxy (browser can't call Yahoo directly: no CORS) and by check-alerts
+// when no Alpaca secrets are configured. Pure fetch + parsing, no Deno/Node specific APIs.
+
+export interface YCandle {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export interface YQuote {
+  symbol: string;
+  price: number;
+  ref: number;
+  time: number;
+}
+
+const HOSTS = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
+const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; ChartPocket/1.0)', Accept: 'application/json' };
+
+/** App ticker (BRK.B) → Yahoo ticker (BRK-B) */
+export const toYahoo = (t: string) => t.replace(/^US:/, '').toUpperCase().replace(/\./g, '-');
+const fromYahoo = (t: string) => t.toUpperCase().replace(/-/g, '.');
+
+async function yget<T>(path: string): Promise<T> {
+  let last = 0;
+  for (const h of HOSTS) {
+    const r = await fetch(h + path, { headers: UA });
+    if (r.ok) return (await r.json()) as T;
+    last = r.status;
+    if (r.status === 404) break;
+  }
+  throw new Error(`yahoo ${last}`);
+}
+
+// timeframe → Yahoo interval, seconds per bar, and how far back Yahoo serves that interval
+const TF: Record<string, { iv: string; sec: number; maxBack: number }> = {
+  '1m': { iv: '1m', sec: 60, maxBack: 7 * 86400 },
+  '5m': { iv: '5m', sec: 300, maxBack: 59 * 86400 },
+  '15m': { iv: '15m', sec: 900, maxBack: 59 * 86400 },
+  '30m': { iv: '30m', sec: 1800, maxBack: 59 * 86400 },
+  '1h': { iv: '60m', sec: 3600, maxBack: 729 * 86400 },
+  '4h': { iv: '60m', sec: 14400, maxBack: 729 * 86400 },
+  '1d': { iv: '1d', sec: 86400, maxBack: 40 * 365 * 86400 },
+  '1w': { iv: '1wk', sec: 604800, maxBack: 40 * 365 * 86400 },
+};
+
+interface ChartResult {
+  meta: {
+    symbol: string;
+    regularMarketPrice?: number;
+    chartPreviousClose?: number;
+    previousClose?: number;
+    regularMarketTime?: number;
+    regularMarketDayHigh?: number;
+    regularMarketDayLow?: number;
+    regularMarketVolume?: number;
+  };
+  timestamp?: number[];
+  indicators: { quote: { open: (number | null)[]; high: (number | null)[]; low: (number | null)[]; close: (number | null)[]; volume: (number | null)[] }[] };
+}
+
+async function chart(sym: string, q: string): Promise<ChartResult> {
+  const r = await yget<{ chart: { result: ChartResult[] | null; error?: { description?: string } } }>(
+    `/v8/finance/chart/${encodeURIComponent(toYahoo(sym))}?${q}`,
+  );
+  const res = r.chart.result?.[0];
+  if (!res) throw new Error(r.chart.error?.description ?? 'not found');
+  return res;
+}
+
+function toCandles(res: ChartResult): YCandle[] {
+  const ts = res.timestamp ?? [];
+  const q = res.indicators.quote[0];
+  const out: YCandle[] = [];
+  for (let i = 0; i < ts.length; i++) {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (o == null || h == null || l == null || c == null) continue;
+    out.push({ time: ts[i], open: o, high: h, low: l, close: c, volume: q.volume[i] ?? 0 });
+  }
+  return out;
+}
+
+const nyDate = (sec: number) => new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+
+const nyTime = (sec: number) =>
+  new Date(sec * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** 9:30 New York on the same day (Yahoo stamps daily bars at the session open). */
+function sessionOpen(sec: number): number {
+  const [h, mi] = nyTime(sec).split(':').map(Number);
+  return sec - (sec % 60) - (h * 60 + mi - 570) * 60;
+}
+
+/** Yahoo's daily series can lag a day behind its live price: build today's bar from the quote. */
+function withToday(rows: YCandle[], res: ChartResult, tf: string, p2: number): YCandle[] {
+  const m = res.meta;
+  if (m.regularMarketPrice == null || !m.regularMarketTime || m.regularMarketTime >= p2 + 86400) return rows;
+  const last = rows[rows.length - 1];
+  const day = nyDate(m.regularMarketTime);
+  if (last && nyDate(last.time) >= day) return rows;
+  const price = m.regularMarketPrice;
+  if (tf === '1w' && last && Math.floor((Date.parse(day) - Date.parse(nyDate(last.time))) / 86400000) < 7) {
+    last.close = price;
+    last.high = Math.max(last.high, m.regularMarketDayHigh ?? price);
+    last.low = Math.min(last.low, m.regularMarketDayLow ?? price);
+    return rows;
+  }
+  // open of today isn't in the meta; the previous close is the closest stand-in
+  const open = last?.close ?? price;
+  return [
+    ...rows,
+    {
+      time: sessionOpen(m.regularMarketTime),
+      open,
+      high: Math.max(open, m.regularMarketDayHigh ?? price, price),
+      low: Math.min(open, m.regularMarketDayLow ?? price, price),
+      close: price,
+      volume: m.regularMarketVolume ?? 0,
+    },
+  ];
+}
+
+/** Yahoo sometimes adds the live price as an extra bar inside the current week: fold it in. */
+function mergeWeekTail(rows: YCandle[]): YCandle[] {
+  const out: YCandle[] = [];
+  for (const c of rows) {
+    const prev = out[out.length - 1];
+    if (prev && c.time - prev.time < 6 * 86400) {
+      prev.high = Math.max(prev.high, c.high);
+      prev.low = Math.min(prev.low, c.low);
+      prev.close = c.close;
+      prev.volume = Math.max(prev.volume, c.volume);
+    } else out.push({ ...c });
+  }
+  return out;
+}
+
+/** 4h bars: each trading day's hourly bars in groups of four (9:30–13:30, 13:30–close). */
+function toFourHour(rows: YCandle[]): YCandle[] {
+  const out: YCandle[] = [];
+  let day = '';
+  let n = 0;
+  for (const c of rows) {
+    const d = nyDate(c.time);
+    if (d !== day) {
+      day = d;
+      n = 0;
+    }
+    if (n % 4 === 0) out.push({ ...c });
+    else {
+      const b = out[out.length - 1];
+      b.high = Math.max(b.high, c.high);
+      b.low = Math.min(b.low, c.low);
+      b.close = c.close;
+      b.volume += c.volume;
+    }
+    n++;
+  }
+  return out;
+}
+
+/** Candles ending before `end` (unix seconds), oldest first, at most `limit`. */
+export async function yahooCandles(sym: string, tf: string, limit = 500, end?: number): Promise<YCandle[]> {
+  const t = TF[tf];
+  if (!t) throw new Error('bad timeframe');
+  const now = Math.floor(Date.now() / 1000);
+  const p2 = Math.min(end ?? now, now);
+  // markets trade ~1/4 of the hours → look back further for intraday
+  const factor = tf === '1d' || tf === '1w' ? 1.6 : 6;
+  const earliest = now - t.maxBack;
+  // at least a few days so a short request still reaches past weekends / holidays
+  const p1 = Math.max(earliest, p2 - Math.max(Math.ceil(limit * t.sec * factor), 5 * 86400));
+  if (p1 >= p2) return [];
+  // Yahoo leaves out the bar that is still forming unless period2 reaches past its start
+  const res = await chart(sym, `interval=${t.iv}&period1=${p1}&period2=${p2 + t.sec}&includePrePost=false&events=split`);
+  let rows = toCandles(res).filter((c) => c.time < p2);
+  if (tf === '1w') rows = mergeWeekTail(rows);
+  if (tf === '1d' || tf === '1w') rows = withToday(rows, res, tf, p2);
+  // Yahoo adds a zero-volume tick at the 16:00 close; it isn't a real intraday bar
+  else rows = rows.filter((c) => nyTime(c.time) < '16:00');
+  if (tf === '4h') rows = toFourHour(rows);
+  return rows.slice(-limit);
+}
+
+/** Latest price and previous close for each symbol. */
+export async function yahooQuotes(symbols: string[]): Promise<YQuote[]> {
+  const settled = await Promise.allSettled(
+    symbols.map(async (s) => {
+      const res = await chart(s, 'interval=1d&range=1d&includePrePost=false');
+      const m = res.meta;
+      if (m.regularMarketPrice == null) throw new Error('no price');
+      return {
+        symbol: `US:${fromYahoo(m.symbol)}`,
+        price: m.regularMarketPrice,
+        ref: m.chartPreviousClose ?? m.previousClose ?? m.regularMarketPrice,
+        time: (m.regularMarketTime ?? Math.floor(Date.now() / 1000)) * 1000,
+      };
+    }),
+  );
+  return settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+}
+
+const US_EXCH = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS', 'NAS', 'NYS', 'CXI', 'PNK', 'OQB', 'OQX', 'OEM']);
+
+/** US-listed stocks & ETFs matching the query. */
+export async function yahooSearch(query: string): Promise<{ ticker: string; name: string }[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const r = await yget<{ quotes?: { symbol: string; shortname?: string; longname?: string; quoteType?: string; exchange?: string }[] }>(
+    `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=20&newsCount=0&listsCount=0`,
+  );
+  return (r.quotes ?? [])
+    .filter((x) => (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && US_EXCH.has(x.exchange ?? '') && !x.symbol.includes('.'))
+    .map((x) => ({ ticker: fromYahoo(x.symbol), name: x.longname ?? x.shortname ?? x.symbol }));
+}

@@ -1,6 +1,6 @@
 # ChartPocket
 
-แอปดูกราฟเทรดบนมือถือ (PWA) — crypto (Binance) + หุ้น US (Alpaca), indicators, วาดเส้น, watchlist,
+แอปดูกราฟเทรดบนมือถือ (PWA) — crypto (Binance) + หุ้น US (Yahoo ผ่าน Edge Function `us-data` ไม่ต้องใช้ key / Alpaca ถ้าใส่ key = เรียลไทม์), indicators, วาดเส้น, watchlist,
 แจ้งเตือนราคา (ในแอป + Web Push ตอนปิดแอป) และพอร์ตจากการบันทึกรายการซื้อขาย
 
 - Spec: [TRADING_CHART_APP_SPEC.md](TRADING_CHART_APP_SPEC.md)
@@ -34,7 +34,7 @@ npm run build      # typecheck + build → dist/
    supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:you@example.com \
      CRON_SECRET=<สุ่มยาวๆ> ALPACA_KEY_ID=... ALPACA_SECRET_KEY=...
    ```
-   (ALPACA_* ใส่ถ้าต้องการแจ้งเตือนหุ้น US ตอนปิดแอป)
+   (ALPACA_* ไม่ใส่ก็ได้ — ไม่มีจะใช้ราคาจาก Yahoo แทน)
 6. Deploy function: `supabase functions deploy check-alerts --no-verify-jwt`
 7. SQL Editor → ใส่ Vault แล้วรัน cron:
    ```sql
@@ -51,14 +51,14 @@ npm run build      # typecheck + build → dist/
 4. push ขึ้น `main` → deploy อัตโนมัติ
 
 ### 3. ในแอป
-- Settings → US stocks → ใส่ Alpaca API key (บัญชี Paper Trading ฟรี) — เก็บในเครื่องเท่านั้น
+- หุ้น US ใช้ได้ทันทีผ่าน Edge Function `us-data` (deploy แบบ verify_jwt=false) · อยากได้ราคาเรียลไทม์: Settings → ใส่ Alpaca API key (Paper Trading ฟรี) — เก็บในเครื่องเท่านั้น
 - Settings → Account → login เพื่อ sync ข้ามเครื่อง และเปิด push
 - iPhone: Share → Add to Home Screen ก่อน ถึงจะรับ push ได้ (iOS 16.4+)
 
 ## โครงสร้าง
 - `src/lib/indicators` · `src/lib/portfolio` · `src/lib/alerts` — pure functions + Vitest
   (portfolio / alerts / marketClock / indicators ถูกคัดลอกไป `supabase/functions/_shared` ด้วย `npm run sync-shared` ตอน build — แก้ที่ `src/lib` เท่านั้น)
-- `src/lib/data` — `DataProvider` (Binance, Alpaca), WebSocket reconnect, market clock
+- `src/lib/data` — `DataProvider` (Binance, Alpaca, usFree = Yahoo ผ่าน us-data), WebSocket reconnect, market clock
 - `src/lib/sync.ts` — local-first sync (updatedAt ใหม่กว่าชนะ, ลบแบบ soft delete)
 - `src/components/chart` — ChartView, indicator panes, drawing primitives + magnifier
 - `supabase/functions/check-alerts` — ตรวจ alert ทุก 1 นาที + Web Push

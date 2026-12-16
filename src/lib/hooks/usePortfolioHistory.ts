@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePortfolio } from '../../store/portfolioStore';
-import { useSettings, hasAlpaca } from '../../store/settingsStore';
+import { useSettings } from '../../store/settingsStore';
 import { providerFor } from '../data/providers';
-import { isUS } from '../data/symbols';
 import { buildHistory, type DailyClose, type HistoryPoint } from '../portfolio/history';
 import { todayIso } from '../format';
 
@@ -22,7 +21,7 @@ async function dailyCloses(symbol: string, days: number): Promise<DailyClose[]> 
 export function useDailyCloses(symbol: string | null, days: number): DailyClose[] | null {
   const [data, setData] = useState<DailyClose[] | null>(null);
   useEffect(() => {
-    if (!symbol || (isUS(symbol) && !hasAlpaca())) return setData(null);
+    if (!symbol) return setData(null);
     let alive = true;
     dailyCloses(symbol, days)
       .then((c) => alive && setData(c))
@@ -54,7 +53,6 @@ export function usePortfolioHistory(): { points: HistoryPoint[]; loading: boolea
     setLoading(true);
     Promise.all(
       symbols.map(async (s) => {
-        if (isUS(s) && !hasAlpaca()) return [s, null] as const;
         try {
           return [s, await dailyCloses(s, days)] as const;
         } catch {

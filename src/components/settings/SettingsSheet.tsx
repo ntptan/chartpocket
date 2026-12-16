@@ -184,7 +184,7 @@ function UsStocks() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">
-        ราคาหุ้น US มาจาก Alpaca (ฟรี) — สมัครบัญชี <b>Paper Trading</b> ที่ alpaca.markets แล้วสร้าง API key มาใส่ที่นี่ key จะเก็บไว้ในเครื่องนี้เท่านั้น
+        ไม่ใส่ก็ดูราคาหุ้น US ได้ (อัปเดตทุก ~15 วินาที อาจช้ากว่าตลาดเล็กน้อย) — ถ้าอยากได้ราคาแบบเรียลไทม์ทุกวินาที สมัคร Alpaca (ฟรี) บัญชี <b>Paper Trading</b> ที่ alpaca.markets แล้วสร้าง API key มาใส่ที่นี่ key จะเก็บไว้ในเครื่องนี้เท่านั้น
       </p>
       <label className="block">
         <span className="label">API Key ID</span>
@@ -254,7 +254,7 @@ const PUSH_LABEL: Record<PushState, string> = {
 const SHEET_TITLE: Record<SheetKey, string> = {
   account: 'บัญชีและการซิงก์',
   push: 'แจ้งเตือนมือถือ',
-  us: 'ราคาหุ้น US (Alpaca)',
+  us: 'ราคาหุ้น US แบบเรียลไทม์ (Alpaca)',
   crypto: 'แหล่งข้อมูลคริปโต',
   csv: 'นำเข้า / ส่งออก CSV',
   about: 'เกี่ยวกับแอป',
@@ -400,8 +400,8 @@ export function SettingsPage() {
         </Field>
       </Group>
 
-      <Group title="ข้อมูลราคา" note="คริปโตใช้ได้ทันที หุ้น US ต้องใส่ key ฟรีจาก Alpaca ก่อน">
-        <Row icon="market" label="หุ้น US (Alpaca)" value={s.alpacaKey ? 'เชื่อมต่อแล้ว' : 'ยังไม่ได้ใส่ key'} tone={s.alpacaKey ? 'ok' : 'warn'} onClick={() => setSheet('us')} />
+      <Group title="ข้อมูลราคา" note="ใช้ได้ทันทีทั้งคริปโตและหุ้น US · ใส่ key Alpaca (ฟรี) ถ้าอยากได้ราคาหุ้น US แบบเรียลไทม์">
+        <Row icon="market" label="หุ้น US เรียลไทม์ (Alpaca)" value={s.alpacaKey ? 'เรียลไทม์' : 'ไม่ใส่ก็ได้'} tone={s.alpacaKey ? 'ok' : undefined} onClick={() => setSheet('us')} />
         <Row icon="database" label="แหล่งข้อมูลคริปโต" value={s.binanceRest === DEFAULT_BINANCE_REST ? 'ค่าเริ่มต้น' : 'กำหนดเอง'} onClick={() => setSheet('crypto')} />
       </Group>
 
@@ -441,7 +441,7 @@ export function SettingsPage() {
                 <b>ChartPocket</b> เป็นเครื่องมือดูกราฟ ไม่ใช่คำแนะนำการลงทุน ราคาอาจล่าช้าหรือไม่ครบ ควรตรวจกับโบรกเกอร์ก่อนซื้อขายทุกครั้ง
               </p>
               <p className="text-xs text-muted">
-                Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US: Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
+                Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US: Yahoo Finance / Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
               </p>
               <ScreenInfo />
             </div>

@@ -13,6 +13,7 @@ import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
 import { marketSession, minutesToOpen } from '../_shared/marketClock.ts';
 import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
+import { yahooCandles, yahooQuotes } from '../_shared/yahoo.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
@@ -70,7 +71,12 @@ function alpacaHeaders() {
 }
 
 async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
-  if (!symbols.length || !env('ALPACA_KEY_ID')) return {};
+  if (!symbols.length) return {};
+  if (!env('ALPACA_KEY_ID')) {
+    // no Alpaca secrets → keyless Yahoo prices
+    const qs = await yahooQuotes(symbols);
+    return Object.fromEntries(qs.map((q) => [q.symbol, { price: q.price, ref: q.ref }]));
+  }
   const r = await fetch(`${ALPACA_DATA}/v2/stocks/snapshots?feed=iex&symbols=${symbols.map(ticker).join(',')}`, { headers: alpacaHeaders() });
   if (!r.ok) throw new Error(`alpaca ${r.status}`);
   const data = (await r.json()) as Record<string, { latestTrade?: { p: number }; dailyBar?: { c: number }; prevDailyBar?: { c: number } }>;
@@ -85,7 +91,12 @@ async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
 /** Closed bars only (drops the bar that is still forming). */
 async function closedCloses(symbol: string, tf: string): Promise<number[]> {
   if (symbol.startsWith('US:')) {
-    if (!env('ALPACA_KEY_ID')) return [];
+    if (!env('ALPACA_KEY_ID')) {
+      const rows = await yahooCandles(symbol, tf, 400).catch(() => []);
+      // only the newest bar can still be forming, and only while the market trades
+      if (rows.length && marketSession(Date.now()) === 'open') rows.pop();
+      return rows.map((b) => b.close);
+    }
     const start = new Date(Date.now() - 400 * TF_MIN[tf] * 60_000 * (tf === '1d' ? 1.6 : 7)).toISOString();
     const r = await fetch(
       `${ALPACA_DATA}/v2/stocks/${ticker(symbol)}/bars?timeframe=${ALPACA_TF[tf]}&limit=1000&adjustment=split&feed=iex&start=${start}`,
