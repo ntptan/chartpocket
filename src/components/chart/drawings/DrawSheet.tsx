@@ -7,15 +7,43 @@ import { BottomSheet, Confirm, Switch } from '../../layout/BottomSheet';
 import { Icon } from '../../common/Icon';
 import { COLORS } from './DrawingToolbar';
 import { fmtPrice } from '../../../lib/format';
+import { analyzeWaves, WAVE_LABELS } from '../../../lib/elliott';
 
-export const TOOLS: { type: DrawingType; label: string; icon: string; hint: string }[] = [
+export const TOOLS: {
+  type: DrawingType;
+  label: string;
+  icon: string;
+  hint: string;
+}[] = [
   { type: 'hline', label: 'แนวนอน', icon: 'hline', hint: 'แนวรับ แนวต้าน' },
-  { type: 'trend', label: 'เส้นเทรนด์', icon: 'trend', hint: 'ลากจากจุดถึงจุด' },
-  { type: 'ray', label: 'เส้นต่อยาว', icon: 'ray', hint: 'เทรนด์ที่ยืดไปข้างหน้า' },
+  {
+    type: 'trend',
+    label: 'เส้นเทรนด์',
+    icon: 'trend',
+    hint: 'ลากจากจุดถึงจุด',
+  },
+  {
+    type: 'ray',
+    label: 'เส้นต่อยาว',
+    icon: 'ray',
+    hint: 'เทรนด์ที่ยืดไปข้างหน้า',
+  },
   { type: 'vline', label: 'แนวตั้ง', icon: 'vline', hint: 'มาร์กวันหรือเวลา' },
   { type: 'rect', label: 'กรอบโซน', icon: 'rect', hint: 'โซนราคาสะสม' },
   { type: 'fib', label: 'Fibonacci', icon: 'fib', hint: 'หาจุดย่อตัว' },
-  { type: 'measure', label: 'วัดระยะ', icon: 'measure', hint: 'ขึ้น/ลงกี่ % กี่แท่ง' },
+  {
+    type: 'elliott',
+    label: 'คลื่น 1–5',
+    icon: 'wave',
+    hint: 'Elliott เช็กกฎ + เป้า',
+  },
+  { type: 'abc', label: 'คลื่น A–B–C', icon: 'abc', hint: 'คลื่นปรับฐาน' },
+  {
+    type: 'measure',
+    label: 'วัดระยะ',
+    icon: 'measure',
+    hint: 'ขึ้น/ลงกี่ % กี่แท่ง',
+  },
 ];
 
 const toolOf = (t: DrawingType) => TOOLS.find((x) => x.type === t)!;
@@ -26,12 +54,28 @@ function describe(d: Drawing): string {
     case 'hline':
       return fmtPrice(a.price);
     case 'vline':
-      return new Date(a.time * 1000).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return new Date(a.time * 1000).toLocaleString('th-TH', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
     case 'rect':
       return `${fmtPrice(Math.min(a.price, b.price))} – ${fmtPrice(Math.max(a.price, b.price))}`;
     case 'measure': {
       const pct = ((b.price - a.price) / a.price) * 100;
       return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+    }
+    case 'elliott':
+    case 'abc': {
+      const w = analyzeWaves(
+        d.type,
+        d.points.map((p) => p.price),
+      );
+      const last = WAVE_LABELS[d.type][d.points.length - 1];
+      const strong = w.targets.find((t) => t.strong);
+      const head = w.issues.length ? `ผิดกฎ ${w.issues.length} ข้อ` : `นับถึง ${last}`;
+      return strong ? `${head} · เป้า ${w.next} ${fmtPrice(strong.price)}` : head;
     }
     default:
       return `${fmtPrice(a.price)} → ${fmtPrice(b.price)}`;
@@ -109,7 +153,9 @@ export function DrawSheet() {
         )}
       </div>
       {drawings.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">ยังไม่มีเส้น เลือกเครื่องมือแล้วแตะบนกราฟ แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวางจุด</p>
+        <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">
+          ยังไม่มีเส้น เลือกเครื่องมือแล้วแตะบนกราฟ แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวางจุด
+        </p>
       ) : (
         <ul className={`rounded-xl bg-panel2/60 px-3 ${hidden ? 'opacity-50' : ''}`}>
           {[...drawings].reverse().map((d) => (

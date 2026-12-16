@@ -17,6 +17,8 @@ interface DrawingState {
   undo: (symbol: string) => Drawing | null;
   setTool: (t: DrawingType | null) => void;
   addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
+  /** wave counts: keep the points placed so far as a finished drawing */
+  finish: (symbol: string) => Drawing | null;
   update: (id: string, p: Partial<Drawing>) => void;
   remove: (id: string) => void;
   removeAll: (symbol: string) => void;
@@ -27,7 +29,7 @@ interface DrawingState {
   replaceAll: (d: Drawing[]) => void;
 }
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4 };
 
 export const useDrawings = create<DrawingState>()(
   persist(
@@ -57,6 +59,13 @@ export const useDrawings = create<DrawingState>()(
           return null;
         }
         const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color, updatedAt: Date.now() };
+        set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
+        return d;
+      },
+      finish: (symbol) => {
+        const { tool, pending, color } = get();
+        if (!tool || pending.length < 2) return null;
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color, updatedAt: Date.now() };
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
       },

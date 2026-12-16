@@ -12,6 +12,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
+import { analyzeWaves, WAVE_LABELS } from '../../../lib/elliott';
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -131,7 +132,19 @@ class Renderer implements IPrimitivePaneRenderer {
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
         const pts = s.hoverPoint ? [...s.pending, s.hoverPoint] : s.pending;
-        this.drawOne(ctx, W, { id: '_', symbol: '', type: s.pendingType, points: pts, color: '#94a3b8', updatedAt: 0 }, true);
+        this.drawOne(
+          ctx,
+          W,
+          {
+            id: '_',
+            symbol: '',
+            type: s.pendingType,
+            points: pts,
+            color: '#94a3b8',
+            updatedAt: 0,
+          },
+          true,
+        );
       }
     });
   }
@@ -160,6 +173,8 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.lineTo(W, y);
       ctx.stroke();
       ctx.fillText(fmt(d.points[0].price), 6, y - 4);
+    } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
+      drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
       const [a, b] = xy as { x: number; y: number }[];
       if (d.type === 'trend') {
@@ -262,6 +277,100 @@ class Renderer implements IPrimitivePaneRenderer {
   }
 }
 
+/** Elliott count: legs (red when a rule is broken), wave labels, ratios, and the next wave's targets. */
+function drawWaves(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: Drawing, xy: { x: number; y: number }[], selected: boolean, fmt: (v: number) => string) {
+  const kind = d.type as 'elliott' | 'abc';
+  const prices = d.points.map((p) => p.price);
+  const w = analyzeWaves(kind, prices);
+  const bad = new Set(w.issues.map((i) => i.wave));
+  const BAD = '#ef4444';
+
+  // legs
+  for (let i = 1; i < xy.length; i++) {
+    ctx.strokeStyle = bad.has(i) ? BAD : d.color;
+    ctx.beginPath();
+    ctx.moveTo(xy[i - 1].x, xy[i - 1].y);
+    ctx.lineTo(xy[i].x, xy[i].y);
+    ctx.stroke();
+  }
+
+  // ratio of each leg, beside its middle (only when selected, to keep the chart calm)
+  if (selected) {
+    ctx.font = '500 10px system-ui, sans-serif';
+    for (const r of w.ratios) {
+      const a = xy[r.wave - 1];
+      const b = xy[r.wave];
+      ctx.fillStyle = bad.has(r.wave) ? BAD : 'rgba(148,163,184,0.95)';
+      ctx.fillText(r.text, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 3);
+    }
+  }
+
+  // targets for the next wave: dashed levels from the last point to the right edge
+  const last = xy[xy.length - 1];
+  const right = W - 4;
+  ctx.font = '600 10px system-ui, sans-serif';
+  for (const t of w.targets) {
+    const y = g.y(t.price);
+    if (y == null) continue;
+    ctx.globalAlpha = t.strong ? 0.95 : 0.55;
+    ctx.strokeStyle = d.color;
+    ctx.lineWidth = t.strong ? 1.6 : 1;
+    ctx.setLineDash([5, 4]);
+    const text = `${w.next} ${t.ratio} · ${fmt(t.price)}`;
+    const tw = ctx.measureText(text).width;
+    // near the right edge the level starts further left, so its label still fits
+    const x0 = Math.min(last.x, right - tw - 8);
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = d.color;
+    ctx.fillText(text, right - tw - 2, y - 3);
+  }
+  ctx.globalAlpha = 1;
+  if (w.invalid != null) {
+    const y = g.y(w.invalid);
+    if (y != null) {
+      ctx.strokeStyle = BAD;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.7;
+      ctx.setLineDash([2, 3]);
+      const text = `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
+      const tw = ctx.measureText(text).width;
+      ctx.beginPath();
+      ctx.moveTo(Math.min(last.x, right - tw - 8), y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = BAD;
+      ctx.fillText(text, right - tw - 2, y + 12);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // wave labels in small rings, above peaks and below troughs
+  ctx.font = '700 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < xy.length; i++) {
+    const up = i === 0 ? w.dir < 0 : (i % 2 === 1) === w.dir > 0;
+    const cy = xy[i].y + (up ? -15 : 15);
+    const broke = bad.has(i);
+    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+    ctx.strokeStyle = broke ? BAD : d.color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(xy[i].x, cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = broke ? BAD : d.color;
+    ctx.fillText(WAVE_LABELS[kind][i], xy[i].x, cy + 0.5);
+  }
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
 class PaneView implements IPrimitivePaneView {
   constructor(private src: DrawingsPrimitive) {}
   renderer(): IPrimitivePaneRenderer {
@@ -270,7 +379,14 @@ class PaneView implements IPrimitivePaneView {
 }
 
 export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
-  state: State = { drawings: [], pending: [], pendingType: null, hoverPoint: null, selectedId: null, hidden: false };
+  state: State = {
+    drawings: [],
+    pending: [],
+    pendingType: null,
+    hoverPoint: null,
+    selectedId: null,
+    hidden: false,
+  };
   geo: Geometry | null = null;
   private requestUpdate: (() => void) | null = null;
   private views = [new PaneView(this)];
@@ -305,7 +421,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (!g || this.state.hidden) return null;
     const TOL = 14;
     for (const d of [...this.state.drawings].reverse()) {
-      const xy = d.points.map((p) => ({ x: d.type === 'hline' ? width / 2 : g.x(p.time), y: g.y(p.price) }));
+      const xy = d.points.map((p) => ({
+        x: d.type === 'hline' ? width / 2 : g.x(p.time),
+        y: g.y(p.price),
+      }));
       if (d.id === this.state.selectedId) {
         const h = xy.findIndex((p) => p.x != null && p.y != null && Math.hypot(p.x - x, p.y - y) < 22);
         if (h >= 0) return { id: d.id, handle: h };
@@ -320,6 +439,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         continue;
       }
       if (xy.some((p) => p.x == null)) continue;
+      if (d.type === 'elliott' || d.type === 'abc') {
+        const q = xy as { x: number; y: number }[];
+        for (let i = 1; i < q.length; i++) if (segDist(x, y, q[i - 1].x, q[i - 1].y, q[i].x, q[i].y) < TOL) return { id: d.id, handle: null };
+        continue;
+      }
       const [a, b] = xy as { x: number; y: number }[];
       if (d.type === 'trend' && segDist(x, y, a.x, a.y, b.x, b.y) < TOL) return { id: d.id, handle: null };
       if (d.type === 'ray') {

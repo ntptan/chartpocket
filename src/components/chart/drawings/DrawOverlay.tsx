@@ -4,6 +4,9 @@ import { useDrawings, NEEDED_POINTS } from '../../../store/drawingStore';
 import { fmtPrice } from '../../../lib/format';
 import { Icon } from '../../common/Icon';
 import { TOOLS } from './DrawSheet';
+import { WAVE_LABELS, WAVE_MIN_POINTS } from '../../../lib/elliott';
+import { useChart } from '../../../store/chartStore';
+import { toast } from '../../../store/uiStore';
 
 const MAG = 120; // magnifier diameter (CSS px)
 const ZOOM = 2;
@@ -83,25 +86,37 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
 
   const need = tool ? NEEDED_POINTS[tool] : 1;
   const magnet = useDrawings((s) => s.magnet);
-  const msg = hint ?? (pending.length === 0 ? (need === 1 ? 'แตะตรงที่จะวาง' : 'แตะจุดแรก') : 'แตะจุดที่สอง');
+  const wave = tool === 'elliott' || tool === 'abc' ? tool : null;
+  const msg =
+    hint ??
+    (wave
+      ? pending.length === 0
+        ? 'แตะจุดเริ่ม 0'
+        : `แตะปลายคลื่น ${WAVE_LABELS[wave][pending.length]}`
+      : pending.length === 0
+        ? need === 1
+          ? 'แตะตรงที่จะวาง'
+          : 'แตะจุดแรก'
+        : 'แตะจุดที่สอง');
+  const canFinish = !!wave && pending.length >= WAVE_MIN_POINTS[wave];
   const price = pos ? priceAt(pos.y) : null;
   const magTop = pos ? Math.max(4, pos.y - LIFT - MAG) : 0;
   const magLeft = pos ? Math.min(Math.max(4, pos.x - MAG / 2), (box.current?.clientWidth ?? 0) - MAG - 4) : 0;
   const label = tool ? TOOLS.find((t) => t.type === tool)?.label : null;
   // controls must not start a point
-  const guard = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation() };
+  const guard = {
+    onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+  };
+  const dock = useRef<HTMLDivElement>(null);
+  // keep the active tool in view when the dock scrolls
+  useEffect(() => {
+    dock.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [tool]);
 
   return (
-    <div
-      ref={box}
-      className="absolute inset-0 z-10 touch-none"
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={() => setPos(null)}
-    >
+    <div ref={box} className="absolute inset-0 z-10 touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setPos(null)}>
       <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity ${pos ? 'opacity-0' : ''}`}>
-        <div className="flex items-center gap-2 rounded-full bg-panel/95 px-3.5 py-1.5 text-sm shadow-lg ring-1 ring-line">
+        <div className={`flex items-center gap-2 rounded-full bg-panel/95 py-1.5 pl-3.5 text-sm shadow-lg ring-1 ring-line ${canFinish ? 'pointer-events-auto pr-1.5' : 'pr-3.5'}`}>
           {label && <span className="font-semibold text-accent-ink">{label}</span>}
           <span>{msg}</span>
           {need > 1 && !hint && (
@@ -111,17 +126,32 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
               ))}
             </span>
           )}
+          {canFinish && (
+            <button
+              className="-my-1 ml-1 min-h-9 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent"
+              {...guard}
+              onClick={() => {
+                if (useDrawings.getState().finish(useChart.getState().symbol))
+                  toast(`นับถึงคลื่น ${WAVE_LABELS[wave!][pending.length - 1]} แล้ว — เส้นประคือเป้าคลื่นถัดไป`, 'success', 2600);
+              }}
+            >
+              จบตรงนี้
+            </button>
+          )}
         </div>
       </div>
 
       {/* tool dock: switch tools, magnet and cancel without reopening the sheet */}
-      <div className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity ${pos ? 'pointer-events-none opacity-0' : ''}`} {...guard}>
+      <div
+        className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity ${pos ? 'pointer-events-none opacity-0' : ''}`}
+        {...guard}
+      >
         {tool ? (
-          <div className="flex min-w-0 flex-1">
+          <div ref={dock} className="no-scrollbar flex min-w-0 flex-1 overflow-x-auto">
             {TOOLS.map((t) => (
               <button
                 key={t.type}
-                className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl ${tool === t.type ? 'bg-accent text-on-accent' : 'text-fg'}`}
+                className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-xl ${tool === t.type ? 'bg-accent text-on-accent' : 'text-fg'}`}
                 onClick={() => useDrawings.getState().setTool(t.type)}
                 aria-label={t.label}
                 aria-pressed={tool === t.type}
