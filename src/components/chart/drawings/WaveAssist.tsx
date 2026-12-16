@@ -72,7 +72,7 @@ function Option({ s }: { s: WaveSuggestion }) {
           )}
         </p>
       )}
-      {s.reasons.length > 0 && <p className="mt-1 text-[12px] text-up">✓ {s.reasons.join(' · ')}</p>}
+      {s.reasons.length > 0 && <p className="mt-1 text-[12px] text-up">เหตุผลเสริม: {s.reasons.join(' · ')}</p>}
     </div>
   );
 }

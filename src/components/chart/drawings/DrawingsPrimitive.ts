@@ -473,7 +473,7 @@ function drawPosition(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: 
   label(`เป้า ${fmtp(tg.price)} · +${pct(s.rewardPct)}`, yt + up * 12, POS_UP);
   label(`Stop ${fmtp(st.price)} · −${pct(s.riskPct)}`, ys - up * 12, POS_DOWN);
   const state =
-    !s.valid ? 'stop / เป้าผิดฝั่ง' : out?.result === 'target' ? 'ถึงเป้าแล้ว ✓' : out?.result === 'stop' ? 'โดน stop แล้ว' : out?.result === 'open' ? 'อยู่ในไม้' : '';
+    !s.valid ? 'stop / เป้าผิดฝั่ง' : out?.result === 'target' ? 'ถึงเป้าแล้ว' : out?.result === 'stop' ? 'โดน stop แล้ว' : out?.result === 'open' ? 'อยู่ในไม้' : '';
   label(`${kind === 'long' ? 'Long' : 'Short'} · R:R ${s.rr.toFixed(2)}${state ? ` · ${state}` : ''}`, ye, !s.valid ? POS_DOWN : 'rgba(15,23,42,0.88)', true);
 }
 
@@ -624,7 +624,7 @@ function drawWaves(
     ctx.strokeStyle = d.color;
     ctx.lineWidth = t.strong ? 1.6 : 1;
     ctx.setLineDash([5, 4]);
-    const text = `${tag} · ${w.next} ${t.ratio} · ${fmt(t.price)}${inZone ? ' ◆' : ''}`;
+    const text = `${tag} · ${w.next} ${t.ratio} · ${fmt(t.price)}${inZone ? ' · โซน' : ''}`;
     const tw = ctx.measureText(text).width;
     // near the right edge the level starts further left, so its label still fits
     const x0 = Math.min(last.x, right - tw - 8);

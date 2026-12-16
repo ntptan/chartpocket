@@ -55,9 +55,10 @@ import { alignCompare, COMPARE_COLORS } from '../../lib/compare';
  * Top margin of the price scale while a drawing is selected: room for its toolbar on a phone.
  * A computer keeps the chart still (the bar is small, and a line that jumps away on click can't be dragged or double-clicked).
  */
-function selTop(t: DrawingType | null): number {
-  if (!t || window.matchMedia('(min-width: 1024px)').matches) return 0.08;
-  return t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.3 : 0.14;
+/** Price-scale margins while a drawing is selected: room for the toolbar on top and, on a phone, the info strip at the bottom. */
+function selMargins(t: DrawingType | null): { top: number; bottom: number } {
+  if (!t || window.matchMedia('(min-width: 1024px)').matches) return { top: 0.08, bottom: 0.22 };
+  return { top: 0.14, bottom: t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.34 : 0.22 };
 }
 
 /** keep alerts linked to a horizontal / trend line on it after the line moves */
@@ -773,8 +774,7 @@ export function ChartView() {
   // leave room there so the top of the drawing isn't hidden underneath
   const selType = useDrawings((s) => s.drawings.find((d) => d.id === s.selectedId)?.type ?? null);
   useEffect(() => {
-    const top = selTop(selType);
-    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
+    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: selMargins(selType) });
   }, [selType]);
 
   // "help me count": find the best Elliott counts and show them as a dashed draft to pick from (WaveAssist)
@@ -846,8 +846,7 @@ export function ChartView() {
   }, [assistPick]);
   useEffect(() => {
     if (assist) return;
-    const top = selTop(selType);
-    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
+    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: selMargins(selType) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assist]);
   // another symbol or timeframe: the draft no longer belongs here
@@ -1265,9 +1264,9 @@ export function ChartView() {
       )}
       </div>
       {!placing && <PaneControls chart={chartRef.current} host={host.current} version={paneVer} />}
-      {!autoFit && !placing && (
+      {!autoFit && !placing && !selectedId && (
         <button
-          // bottom of the price pane, above any indicator panes (RSI, MACD…)
+          // bottom of the price pane (hidden while a drawing is selected: its info strip sits there), above any indicator panes (RSI, MACD…)
           style={fitButtonStyle(chartRef.current)}
           className="absolute right-[72px] z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"
           onClick={fitPrice}

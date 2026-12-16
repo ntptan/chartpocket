@@ -157,7 +157,7 @@ export function GoalCard({ compact = false }: { compact?: boolean }) {
             <div className="num font-semibold">{dca > 0 ? `${m(dca)}/เดือน` : 'ยังไม่มีแผน'}</div>
             {dca > 0 && (
               <div className={`text-[11px] ${eta != null && eta <= left ? 'text-up' : 'text-down'}`}>
-                {eta == null ? 'ไม่ถึงเป้า' : eta <= left ? `ถึงเป้าใน ~${yearsText(eta)} ✓` : `ถึงใน ~${yearsText(eta)} (ช้ากว่าเป้า)`}
+                {eta == null ? 'ไม่ถึงเป้า' : eta <= left ? `ถึงเป้าใน ~${yearsText(eta)}` : `ถึงใน ~${yearsText(eta)} (ช้ากว่าเป้า)`}
               </div>
             )}
           </div>

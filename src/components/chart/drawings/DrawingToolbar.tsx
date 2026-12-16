@@ -10,9 +10,35 @@ import { positionOutcome, positionStats, type PositionKind } from '../../../lib/
 import { useSettings } from '../../../store/settingsStore';
 import type { Candle, Drawing } from '../../../types';
 
-/** Under the toolbar for wave counts: rule check, and the most likely target with a one-tap alert. */
-/** What a broken count most likely means, and the fix worth trying first. */
-function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
+/**
+ * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the
+ * time axis and clear of the attribution logo in the bottom-left corner. Long explanations sit behind "รายละเอียด".
+ */
+function Dock({ children, details }: { children: ReactNode; details?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="absolute inset-x-2 bottom-[66px] z-10 rounded-xl bg-panel/95 px-2 py-1.5 text-[12px] shadow-lg ring-1 ring-line lg:bottom-9 lg:left-[58px] lg:right-[76px] lg:mx-auto lg:w-fit lg:max-w-[calc(100%-134px)]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {children}
+        {details && (
+          <button className={`act-sm ${open ? 'bg-fg/10 text-fg' : 'text-muted'}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            รายละเอียด <Icon name="chevron" size={12} className={open ? 'rotate-180' : undefined} />
+          </button>
+        )}
+      </div>
+      {open && details && <div className="mt-1.5 space-y-0.5 border-t border-line pt-1.5 text-[11.5px] text-muted">{details}</div>}
+    </div>
+  );
+}
+
+/** status dot instead of tick / cross characters */
+const Dot = ({ c }: { c: string }) => <span className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${c}`} aria-hidden />;
+
+/** thin divider between groups in the strip (computer only: on a phone groups wrap) */
+const Sep = () => <span className="hidden h-4 w-px bg-line lg:block" />;
+
+/** What a broken count most likely means, and the fixes worth trying. */
+function brokenParts(d: Drawing, b: WaveBreak) {
   const st = useDrawings.getState();
   const n = d.points.length;
   const abcDone = d.type === 'abc' && n === 4;
@@ -29,45 +55,43 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
       : diag && n === 4
         ? 'ราคาลงเลยปลายคลื่น 2 — Diagonal ใช้ไม่ได้ ลองนับใหม่'
         : n === 3
-        ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
-        : n === 4
-          ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
-          : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
-  return (
-    <div>
-      <p className="font-semibold text-down">
-        ✕ ราคาผ่าน {fmtPrice(b.level)} ไปแล้ว — {abcDone ? 'คลื่น C ยังวิ่งต่อ' : 'การนับนี้ใช้ไม่ได้'}
-      </p>
-      {why && <p className="mt-0.5 text-xs text-muted">{why}</p>}
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {d.type === 'elliott' && n === 4 && !diag && (
-          <button
-            className="act bg-accent/15 text-accent-ink"
-            onClick={() => st.update(d.id, { type: 'abc' })}
-          >
-            ดูเป็น A–B–C
-          </button>
-        )}
-        {moveLast && (
-          <button
-            className="act bg-accent/15 text-accent-ink"
-            onClick={() => st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: b.extreme.time, price: b.extreme.price }] })}
-          >
-            ย้ายจุด {lastLabel} ไป {fmtPrice(b.extreme.price)}
-          </button>
-        )}
-        <button
-          className="act bg-fg/10 text-fg"
-          onClick={() => {
-            st.select(null);
-            st.requestSuggest(d.points[0].time);
-          }}
-        >
-          ให้แอปช่วยนับใหม่
-        </button>
-      </div>
-    </div>
+          ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
+          : n === 4
+            ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
+            : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
+  const head = (
+    <span className="flex items-center gap-1.5 font-semibold text-down">
+      <Dot c="bg-down" />
+      หลุด <span className="num">{fmtPrice(b.level)}</span> แล้ว · {abcDone ? 'C ยังวิ่งต่อ' : 'นับนี้ใช้ไม่ได้'}
+    </span>
   );
+  const actions = (
+    <>
+      {d.type === 'elliott' && n === 4 && !diag && (
+        <button className="act-sm bg-accent/15 text-accent-ink" onClick={() => st.update(d.id, { type: 'abc' })}>
+          ดูเป็น A–B–C
+        </button>
+      )}
+      {moveLast && (
+        <button
+          className="act-sm bg-accent/15 text-accent-ink"
+          onClick={() => st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: b.extreme.time, price: b.extreme.price }] })}
+        >
+          ย้ายจุด {lastLabel} ไป <span className="num">{fmtPrice(b.extreme.price)}</span>
+        </button>
+      )}
+      <button
+        className="act-sm bg-fg/10 text-fg"
+        onClick={() => {
+          st.select(null);
+          st.requestSuggest(d.points[0].time);
+        }}
+      >
+        ให้แอปช่วยนับใหม่
+      </button>
+    </>
+  );
+  return { head, actions, why };
 }
 
 /** The alert that follows a wave count: fires when price crosses the level that breaks it. */
@@ -123,101 +147,15 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
     useDrawings.getState().update(d.id, { type: n.kind, variant: undefined, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
     useDrawings.getState().setSuggestions({ ...sug, i });
   };
-  return (
-    <div className="absolute inset-x-2 top-[64px] z-10 rounded-xl bg-panel/95 px-3 py-2 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[420px] lg:-translate-x-1/2">
-      {sug && (
-        <div className="-mt-0.5 mb-1 flex items-center gap-2 border-b border-line pb-1.5 text-xs text-muted">
-          <span className="min-w-0 flex-1">
-            ร่างจากแอป ลากจุดเพื่อปรับได้
-            {sug.list[sug.i]?.reasons.length > 0 && <span className="block text-accent-ink">+ {sug.list[sug.i].reasons.join(' · ')}</span>}
-          </span>
-          {sug.list.length > 1 && (
-            <button className="act act-side bg-fg/10 text-fg" onClick={flip}>
-              แบบอื่น <span className="num text-muted">{sug.i + 1}/{sug.list.length}</span>
-            </button>
-          )}
-        </div>
-      )}
-      {broken ? (
-        <BrokenInfo d={d} b={broken} />
-      ) : w.issues.length ? (
-        <ul className="space-y-0.5 text-down">
-          {w.issues.map((i) => (
-            <li key={i.wave}>✕ {i.text}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="flex items-center gap-2 text-up">
-          <span className="min-w-0 flex-1">
-            ✓ ผ่านกฎ · <span className="font-semibold">{PATTERN_TH[w.pattern]}</span>
-          </span>
-          <span
-            className={`inline-flex h-7 shrink-0 items-center justify-center rounded-full px-3 text-[11px] font-semibold act-side ${
-              w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'
-            }`}
-          >
-            ความน่าจะเป็น{w.confidence === 'high' ? 'สูง' : w.confidence === 'mid' ? 'กลาง' : 'ต่ำ'}
-          </span>
-        </p>
-      )}
-      {!broken && !w.issues.length && w.notes.length > 0 && (
-        <ul className="mt-0.5 space-y-0.5 text-xs text-yellow-500">
-          {w.notes.map((x, i) => (
-            <li key={i}>△ {x.text}</li>
-          ))}
-        </ul>
-      )}
-      {!broken && (w.canBeDiagonal || opts.diagonal) && (
-        <div className="mt-1 flex items-center gap-2 text-xs text-muted">
-          <span className="min-w-0 flex-1">
-            {opts.diagonal ? 'นับเป็น Diagonal: คลื่น 4 ทับคลื่น 1 ได้ เส้นสองข้างบีบเข้าหากัน' : 'คลื่น 4 ทับคลื่น 1 แต่อาจเป็น Diagonal (ลิ่ม) ซึ่งทับได้'}
-          </span>
-          <button
-            className="act act-side bg-accent/15 text-accent-ink"
-            onClick={() => st.update(d.id, { variant: opts.diagonal ? undefined : 'diagonal' })}
-          >
-            {opts.diagonal ? 'เป็นคลื่นปกติ' : 'ดูเป็น Diagonal'}
-          </button>
-        </div>
-      )}
-      {strong && !broken && show.targets && (
-        <div className="mt-1 flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-muted">
-            {w.next === 'กลับตัว' ? 'เป้ากลับตัวที่พบบ่อย' : `เป้าคลื่น ${w.next} ที่พบบ่อย`}{' '}
-            <span className="num font-semibold text-fg">{fmtPrice(strong.price)}</span>
-            <span className="num block text-xs">
-              ช่วงที่ไปได้ {fmtPrice(Math.min(...w.targets.map((t) => t.price)))} – {fmtPrice(Math.max(...w.targets.map((t) => t.price)))}
-            </span>
-            {w.zone && (
-              <span className="num block text-xs text-accent-ink">
-                ◆ โซนน่าจับตา {fmtPrice(w.zone.lo)}
-                {w.zone.hi - w.zone.lo > 1e-9 && `–${fmtPrice(w.zone.hi)}`} · {w.zone.why}
-              </span>
-            )}
-          </span>
-          <button
-            className="act act-side bg-accent/15 text-accent-ink"
-            onClick={() => useUi.getState().open('alerts', { createPrice: strong.price })}
-          >
-            <Icon name="bell" size={14} /> เตือนที่เป้า
-          </button>
-        </div>
-      )}
-      {w.invalid != null && !broken && show.targets && (
-        <div className="mt-1 flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-xs text-muted">
-            {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าราคาผ่าน' : 'นับผิดถ้าราคาผ่าน'} <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
-          </span>
-          <button
-            className={`act act-side ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
-            aria-pressed={!!linked}
-            onClick={toggleAlert}
-          >
-            <Icon name="bell" size={14} /> {linked ? 'เตือนอยู่ ✓' : 'เตือนถ้าหลุด'}
-          </button>
-        </div>
-      )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-1.5">
+  const br = broken ? brokenParts(d, broken) : null;
+  const reasons = sug?.list[sug.i]?.reasons ?? [];
+  const diagHint = !broken && (w.canBeDiagonal || opts.diagonal);
+  const conf = w.confidence === 'high' ? 'สูง' : w.confidence === 'mid' ? 'กลาง' : 'ต่ำ';
+
+  const details = (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <span className="mr-0.5">แสดงบนกราฟ</span>
         {(
           [
             ['targets', 'เป้า'],
@@ -225,26 +163,118 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             ['channel', 'Channel'],
           ] as const
         ).map(([k, label]) => (
-          <button
-            key={k}
-            className={`act px-2.5 ${show[k] ? 'bg-fg/10 text-fg' : 'text-muted ring-1 ring-line ring-inset'}`}
-            aria-pressed={show[k]}
-            onClick={() => toggleShow(k)}
-          >
-            {show[k] && <span aria-hidden>✓</span>}
+          <button key={k} className={`act-sm ${show[k] ? 'bg-accent/15 text-accent-ink' : 'text-muted ring-1 ring-line ring-inset'}`} aria-pressed={show[k]} onClick={() => toggleShow(k)}>
             {label}
           </button>
         ))}
-        {done && !broken && !w.issues.length && (
-          <button
-            className="act ml-auto bg-accent text-on-accent lg:act-side"
-            onClick={() => st.continueFrom(d)}
-          >
-            นับต่อ {kind === 'elliott' ? 'A–B–C' : '1–5'} →
-          </button>
-        )}
       </div>
-    </div>
+      {sug && <p>ร่างจากแอป ลากจุดเพื่อปรับได้{reasons.length > 0 && <span className="text-accent-ink"> · + {reasons.join(' · ')}</span>}</p>}
+      {br && <p>{br.why}</p>}
+      {!broken &&
+        w.issues.map((i) => (
+          <p key={i.wave} className="flex items-baseline gap-1.5 text-down">
+            <Dot c="bg-down -translate-y-px" />
+            {i.text}
+          </p>
+        ))}
+      {!broken &&
+        !w.issues.length &&
+        w.notes.map((x, i) => (
+          <p key={i} className="flex items-baseline gap-1.5 text-yellow-500">
+            <Dot c="bg-yellow-500 -translate-y-px" />
+            {x.text}
+          </p>
+        ))}
+      {diagHint && <p>{opts.diagonal ? 'นับเป็น Diagonal: คลื่น 4 ทับคลื่น 1 ได้ เส้นสองข้างบีบเข้าหากัน' : 'คลื่น 4 ทับคลื่น 1 แต่อาจเป็น Diagonal (ลิ่ม) ซึ่งทับได้'}</p>}
+      {strong && !broken && (
+        <p className="num">
+          ช่วงเป้าที่ไปได้ {fmtPrice(Math.min(...w.targets.map((t) => t.price)))} – {fmtPrice(Math.max(...w.targets.map((t) => t.price)))}
+          {w.zone && (
+            <span className="text-accent-ink">
+              {' '}
+              · โซนน่าจับตา {fmtPrice(w.zone.lo)}
+              {w.zone.hi - w.zone.lo > 1e-9 && `–${fmtPrice(w.zone.hi)}`} · {w.zone.why}
+            </span>
+          )}
+        </p>
+      )}
+    </>
+  );
+
+  return (
+    <Dock details={details}>
+      {/* status */}
+      {br ? (
+        br.head
+      ) : w.issues.length ? (
+        <span className="flex min-w-0 max-w-[18rem] items-center gap-1.5 font-semibold text-down" title={w.issues.map((i) => i.text).join('\n')}>
+          <Dot c="bg-down" />
+          <span className="truncate">{w.issues[0].text}</span>
+          {w.issues.length > 1 && <span className="shrink-0 font-normal">+{w.issues.length - 1}</span>}
+        </span>
+      ) : (
+        <span className="flex items-center gap-1.5 font-semibold text-up">
+          <Dot c="bg-up" />
+          {PATTERN_TH[w.pattern]}
+          <span
+            className={`rounded-full px-1.5 py-px text-[10.5px] ${w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'}`}
+            title="ความน่าจะเป็นของการนับนี้"
+          >
+            {conf}
+          </span>
+          {w.notes.length > 0 && (
+            <span className="rounded-full bg-yellow-500/10 px-1.5 py-px text-[10.5px] text-yellow-500" title={w.notes.map((x) => x.text).join('\n')}>
+              หมายเหตุ {w.notes.length}
+            </span>
+          )}
+        </span>
+      )}
+      {br?.actions}
+      {diagHint && (
+        <button className="act-sm bg-accent/15 text-accent-ink" onClick={() => st.update(d.id, { variant: opts.diagonal ? undefined : 'diagonal' })}>
+          {opts.diagonal ? 'เป็นคลื่นปกติ' : 'ดูเป็น Diagonal'}
+        </button>
+      )}
+      {strong && !broken && show.targets && (
+        <>
+          <Sep />
+          <span className="text-muted">
+            {w.next === 'กลับตัว' ? 'เป้ากลับตัว' : `เป้า ${w.next}`} <b className="num text-fg">{fmtPrice(strong.price)}</b>
+          </span>
+          <button className="act-sm act-icon bg-accent/15 text-accent-ink" aria-label="เตือนที่เป้า" title="เตือนที่เป้า" onClick={() => useUi.getState().open('alerts', { createPrice: strong.price })}>
+            <Icon name="bell" size={13} />
+          </button>
+        </>
+      )}
+      {w.invalid != null && !broken && show.targets && (
+        <>
+          <Sep />
+          <span className="text-muted">
+            {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าผ่าน' : 'ผิดถ้าผ่าน'} <b className="num text-down">{fmtPrice(w.invalid)}</b>
+          </span>
+          <button
+            className={`act-sm act-icon ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
+            aria-pressed={!!linked}
+            aria-label={linked ? 'เตือนถ้าหลุดอยู่ — แตะเพื่อยกเลิก' : 'เตือนถ้าหลุด'}
+            title={linked ? 'เตือนอยู่ — คลิกเพื่อยกเลิก' : 'เตือนถ้าหลุด'}
+            onClick={toggleAlert}
+          >
+            <Icon name="bell" size={13} />
+          </button>
+        </>
+      )}
+      <Sep />
+      {sug && sug.list.length > 1 && (
+        <button className="act-sm bg-fg/10 text-fg" onClick={flip}>
+          แบบอื่น <span className="num text-muted">{sug.i + 1}/{sug.list.length}</span>
+        </button>
+      )}
+      {done && !broken && !w.issues.length && (
+        <button className="act-sm bg-accent text-on-accent" onClick={() => st.continueFrom(d)}>
+          นับต่อ {kind === 'elliott' ? 'A–B–C' : '1–5'} <Icon name="next" size={12} />
+        </button>
+      )}
+    </Dock>
   );
 }
 
@@ -263,66 +293,58 @@ function PositionInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
     st.update(d.id, { type: kind === 'long' ? 'short' : 'long', points: [e, { ...stp, price: m(stp.price) }, { ...tg, price: m(tg.price) }] });
   };
   const status = !s.valid
-    ? { t: 'stop หรือเป้าอยู่ผิดฝั่งของจุดเข้า', c: 'text-down' }
+    ? { t: 'stop/เป้าผิดฝั่ง', c: 'text-down' }
     : out.result === 'target'
-      ? { t: 'ราคาไปถึงเป้าแล้ว ✓', c: 'text-up' }
+      ? { t: 'ถึงเป้าแล้ว', c: 'text-up' }
       : out.result === 'stop'
-        ? { t: 'ราคาโดน stop ก่อนถึงเป้า', c: 'text-down' }
+        ? { t: 'โดน stop', c: 'text-down' }
         : out.result === 'open'
-          ? { t: 'ราคาผ่านจุดเข้าแล้ว ยังไม่ถึงเป้าหรือ stop', c: 'text-fg' }
-          : { t: 'ราคายังไม่มาถึงจุดเข้า', c: 'text-muted' };
+          ? { t: 'เข้าแล้ว รอผล', c: 'text-fg' }
+          : { t: 'ยังไม่ถึงจุดเข้า', c: 'text-muted' };
   return (
-    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[420px] lg:-translate-x-1/2">
-      <div className="grid grid-cols-4 gap-1 text-center text-xs">
-        <div>
-          <span className="block text-muted">เข้า</span>
-          <b className="num">{fmtPrice(e.price)}</b>
-        </div>
-        <div>
-          <span className="block text-muted">Stop</span>
-          <b className="num text-down">{fmtPrice(stp.price)}</b>
-          <span className="num block text-[11px] text-down">−{s.riskPct.toFixed(2)}%</span>
-        </div>
-        <div>
-          <span className="block text-muted">เป้า</span>
-          <b className="num text-up">{fmtPrice(tg.price)}</b>
-          <span className="num block text-[11px] text-up">+{s.rewardPct.toFixed(2)}%</span>
-        </div>
-        <div>
-          <span className="block text-muted">R:R</span>
-          <b className={`num text-base ${s.rr >= 2 ? 'text-up' : s.rr < 1 ? 'text-down' : ''}`}>{s.rr.toFixed(2)}</b>
-        </div>
-      </div>
-      <p className={`text-xs ${status.c}`}>{status.t}</p>
-      <div className="flex items-center gap-2 border-t border-line pt-2 text-xs">
-        <label className="flex items-center gap-1.5 text-muted">
-          ยอมเสีย $
-          <input
-            className="field num h-9 w-20 px-2 py-0 text-sm"
-            inputMode="decimal"
-            aria-label="เงินที่ยอมเสียต่อไม้ (ดอลลาร์)"
-            value={risk || ''}
-            onChange={(ev) => useSettings.getState().set({ riskAmount: Number(ev.target.value) || 0 })}
-          />
-        </label>
-        {s.qty != null && (
-          <span className="num min-w-0 flex-1 text-right">
-            {kind === 'long' ? 'ซื้อ' : 'ขาย'} <b>{s.qty >= 100 ? Math.floor(s.qty).toLocaleString() : +s.qty.toPrecision(3)}</b> หน่วย · ใช้ ${Math.round(s.cost!).toLocaleString()} · ได้ ${Math.round(s.profit!).toLocaleString()}
-          </span>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button className="act bg-up/10 text-up" onClick={() => alert(tg.price)}>
-          <Icon name="bell" size={14} /> เตือนที่เป้า
-        </button>
-        <button className="act bg-down/10 text-down" onClick={() => alert(stp.price)}>
-          <Icon name="bell" size={14} /> เตือนที่ stop
-        </button>
-        <button className="act ml-auto bg-fg/10 text-fg" onClick={flip}>
-          สลับเป็น {kind === 'long' ? 'Short' : 'Long'}
-        </button>
-      </div>
-    </div>
+    <Dock>
+      <span className={`font-semibold ${kind === 'long' ? 'text-up' : 'text-down'}`}>{kind === 'long' ? 'Long' : 'Short'}</span>
+      <span className="num text-muted">
+        เข้า <b className="text-fg">{fmtPrice(e.price)}</b>
+      </span>
+      <span className="num text-muted">
+        Stop <b className="text-down">{fmtPrice(stp.price)}</b> <span className="text-down">−{s.riskPct.toFixed(2)}%</span>
+      </span>
+      <span className="num text-muted">
+        เป้า <b className="text-up">{fmtPrice(tg.price)}</b> <span className="text-up">+{s.rewardPct.toFixed(2)}%</span>
+      </span>
+      <span className="num text-muted">
+        R:R <b className={s.rr >= 2 ? 'text-up' : s.rr < 1 ? 'text-down' : 'text-fg'}>{s.rr.toFixed(2)}</b>
+      </span>
+      <span className={status.c}>· {status.t}</span>
+      <Sep />
+      <label className="flex items-center gap-1 text-muted">
+        ยอมเสีย $
+        <input
+          className="field num h-8 w-16 rounded-lg px-1.5 py-0 text-[12px] lg:h-7"
+          inputMode="decimal"
+          aria-label="เงินที่ยอมเสียต่อไม้ (ดอลลาร์)"
+          value={risk || ''}
+          onChange={(ev) => useSettings.getState().set({ riskAmount: Number(ev.target.value) || 0 })}
+        />
+      </label>
+      {s.qty != null && (
+        <span className="num text-muted" title={`ใช้ $${Math.round(s.cost!).toLocaleString()} · ได้ $${Math.round(s.profit!).toLocaleString()} ถ้าถึงเป้า`}>
+          {kind === 'long' ? 'ซื้อ' : 'ขาย'} <b className="text-fg">{s.qty >= 100 ? Math.floor(s.qty).toLocaleString() : +s.qty.toPrecision(3)}</b> หน่วย · ใช้ $
+          {Math.round(s.cost!).toLocaleString()}
+        </span>
+      )}
+      <Sep />
+      <button className="act-sm bg-up/10 text-up" onClick={() => alert(tg.price)}>
+        <Icon name="bell" size={13} /> เป้า
+      </button>
+      <button className="act-sm bg-down/10 text-down" onClick={() => alert(stp.price)}>
+        <Icon name="bell" size={13} /> stop
+      </button>
+      <button className="act-sm bg-fg/10 text-fg" onClick={flip}>
+        สลับเป็น {kind === 'long' ? 'Short' : 'Long'}
+      </button>
+    </Dock>
   );
 }
 
@@ -333,7 +355,7 @@ function LineSample({ dash, width, color }: { dash?: Drawing['dash']; width?: Dr
   const sw = width === 1 ? 1.2 : width === 3 ? 3.4 : 2;
   const da = dash === 'dashed' ? '6 4' : dash === 'dotted' ? '0.1 4.5' : undefined;
   return (
-    <svg width="34" height="10" viewBox="0 0 34 10" aria-hidden>
+    <svg width="26" height="10" viewBox="0 0 34 10" aria-hidden>
       <line x1="3" y1="5" x2="31" y2="5" stroke={color} strokeWidth={sw} strokeDasharray={da} strokeLinecap={dash === 'dotted' ? 'round' : 'butt'} />
     </svg>
   );
@@ -341,13 +363,14 @@ function LineSample({ dash, width, color }: { dash?: Drawing['dash']; width?: Dr
 
 function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; aria: string }[]; value: T; onPick: (v: T) => void }) {
   return (
-    <div className="flex flex-1 gap-1 rounded-lg bg-panel2 p-0.5">
+    <div className="flex gap-0.5 rounded-lg bg-panel2 p-0.5">
       {items.map((it) => (
         <button
           key={it.aria}
           aria-label={it.aria}
           aria-pressed={it.v === value}
-          className={`flex min-h-10 flex-1 items-center justify-center rounded-md px-1 text-xs font-semibold ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted'}`}
+          title={it.aria}
+          className={`flex h-8 min-w-9 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold lg:h-7 ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted'}`}
           onClick={() => onPick(it.v)}
         >
           {it.label}
@@ -366,17 +389,11 @@ function StylePanel({ d }: { d: Drawing }) {
   const sample = (style: Drawing['labels']) =>
     [1, 2, 3].map((i) => waveLabel(kind, i, style === undefined ? 'num' : style)).join(' ');
   return (
-    <div className="absolute inset-x-2 top-[64px] z-10 space-y-2 rounded-xl bg-panel/95 px-3 py-2.5 text-sm shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:w-[380px] lg:-translate-x-1/2">
-      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto">
-        {COLORS.map((c) => (
-          <button key={c} className="tap flex shrink-0 items-center justify-center" onClick={() => set({ color: c })} aria-label={`สี ${c}`}>
-            <span className={`h-6 w-6 rounded-full ${d.color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel' : ''}`} style={{ background: c }} />
-          </button>
-        ))}
-      </div>
+    <Dock>
       {d.type === 'text' && (
         <textarea
-          className="field min-h-[64px] w-full resize-y text-sm"
+          className="field min-h-8 w-full resize-y rounded-lg px-2 py-1 text-[13px] lg:w-64"
+          rows={1}
           aria-label="ข้อความบนกราฟ"
           value={d.text ?? ''}
           // computer: type straight away; a phone waits for a tap (no keyboard popping up by itself)
@@ -395,74 +412,76 @@ function StylePanel({ d }: { d: Drawing }) {
           placeholder="พิมพ์ข้อความ (Enter = ขึ้นบรรทัดใหม่)"
         />
       )}
-      <div className={`flex items-center gap-2 ${d.type === 'text' ? 'hidden' : ''}`}>
-        <span className="w-12 shrink-0 text-xs text-muted">เส้น</span>
-        <Seg<Drawing['dash']>
-          value={d.dash}
-          onPick={(v) => set({ dash: v })}
-          items={[
-            { v: undefined, aria: 'เส้นทึบ', label: <LineSample color="currentColor" /> },
-            { v: 'dashed', aria: 'เส้นประ', label: <LineSample dash="dashed" color="currentColor" /> },
-            { v: 'dotted', aria: 'เส้นจุด', label: <LineSample dash="dotted" color="currentColor" /> },
-          ]}
-        />
+      <div className="flex items-center">
+        {COLORS.map((c) => (
+          <button key={c} className="flex h-8 w-7 shrink-0 items-center justify-center lg:h-7" onClick={() => set({ color: c })} aria-label={`สี ${c}`} title="สี">
+            <span className={`h-4.5 w-4.5 rounded-full ${d.color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel' : ''}`} style={{ background: c }} />
+          </button>
+        ))}
       </div>
-      <div className="flex items-center gap-2">
-        <span className="w-12 shrink-0 text-xs text-muted">{d.type === 'text' ? 'ขนาด' : 'ความหนา'}</span>
-        <Seg<Drawing['width']>
-          value={d.width}
-          onPick={(v) => set({ width: v })}
-          items={
-            d.type === 'text'
-              ? [
-                  { v: 1, aria: 'ตัวเล็ก', label: 'เล็ก' },
-                  { v: undefined, aria: 'ตัวปกติ', label: 'ปกติ' },
-                  { v: 3, aria: 'ตัวใหญ่', label: 'ใหญ่' },
-                ]
-              : [
-                  { v: 1, aria: 'บาง', label: 'บาง' },
-                  { v: undefined, aria: 'ปกติ', label: 'ปกติ' },
-                  { v: 3, aria: 'หนา', label: 'หนา' },
-                ]
-          }
-        />
-      </div>
-      {wave && (
+      {d.type !== 'text' && (
         <>
-          <div className="flex items-center gap-2">
-            <span className="w-12 shrink-0 text-xs text-muted">ป้ายคลื่น</span>
-            <Seg<Drawing['labels']>
-              value={d.labels}
-              onPick={(v) => set({ labels: v })}
-              items={[
-                { v: undefined, aria: 'ป้ายแบบตัวเลข', label: sample(undefined) },
-                { v: 'minor', aria: 'ป้ายแบบตัวเล็ก', label: sample('minor') },
-                { v: 'paren', aria: 'ป้ายแบบวงเล็บ', label: sample('paren') },
-              ]}
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-12 shrink-0 text-xs text-muted">วงกลม</span>
-            <Seg
-              value={!!d.noRing}
-              onPick={(v) => set({ noRing: v || undefined })}
-              items={[
-                {
-                  v: false,
-                  aria: 'มีวงกลม',
-                  label: (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full px-1 ring-[1.5px]" style={{ color: d.color }}>
-                      {waveLabel(kind, 1, d.labels)}
-                    </span>
-                  ),
-                },
-                { v: true, aria: 'ไม่มีวงกลม', label: <span style={{ color: d.color }}>{waveLabel(kind, 1, d.labels)}</span> },
-              ]}
-            />
-          </div>
+          <Sep />
+          <Seg<Drawing['dash']>
+            value={d.dash}
+            onPick={(v) => set({ dash: v })}
+            items={[
+              { v: undefined, aria: 'เส้นทึบ', label: <LineSample color="currentColor" /> },
+              { v: 'dashed', aria: 'เส้นประ', label: <LineSample dash="dashed" color="currentColor" /> },
+              { v: 'dotted', aria: 'เส้นจุด', label: <LineSample dash="dotted" color="currentColor" /> },
+            ]}
+          />
         </>
       )}
-    </div>
+      <Sep />
+      <Seg<Drawing['width']>
+        value={d.width}
+        onPick={(v) => set({ width: v })}
+        items={
+          d.type === 'text'
+            ? [
+                { v: 1, aria: 'ตัวเล็ก', label: 'เล็ก' },
+                { v: undefined, aria: 'ตัวปกติ', label: 'ปกติ' },
+                { v: 3, aria: 'ตัวใหญ่', label: 'ใหญ่' },
+              ]
+            : [
+                { v: 1, aria: 'บาง', label: <LineSample width={1} color="currentColor" /> },
+                { v: undefined, aria: 'ปกติ', label: <LineSample color="currentColor" /> },
+                { v: 3, aria: 'หนา', label: <LineSample width={3} color="currentColor" /> },
+              ]
+        }
+      />
+      {wave && (
+        <>
+          <Sep />
+          <Seg<Drawing['labels']>
+            value={d.labels}
+            onPick={(v) => set({ labels: v })}
+            items={[
+              { v: undefined, aria: 'ป้ายแบบตัวเลข', label: sample(undefined) },
+              { v: 'minor', aria: 'ป้ายแบบตัวเล็ก', label: sample('minor') },
+              { v: 'paren', aria: 'ป้ายแบบวงเล็บ', label: sample('paren') },
+            ]}
+          />
+          <Seg
+            value={!!d.noRing}
+            onPick={(v) => set({ noRing: v || undefined })}
+            items={[
+              {
+                v: false,
+                aria: 'มีวงกลม',
+                label: (
+                  <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-0.5 text-[10px] ring-[1.5px]" style={{ color: d.color }}>
+                    {waveLabel(kind, 1, d.labels)}
+                  </span>
+                ),
+              },
+              { v: true, aria: 'ไม่มีวงกลม', label: <span style={{ color: d.color }}>{waveLabel(kind, 1, d.labels)}</span> },
+            ]}
+          />
+        </>
+      )}
+    </Dock>
   );
 }
 
