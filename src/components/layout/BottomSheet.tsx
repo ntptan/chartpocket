@@ -66,14 +66,14 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
   return createPortal(
     <div
       className="fixed inset-x-0 z-40 flex flex-col justify-end"
-      style={area ? { top: area.top, height: area.height } : { top: 0, bottom: 0 }}
+      style={area ? { top: area.top, height: area.height, paddingTop: area.top > 0 ? 8 : 'calc(env(safe-area-inset-top) + 8px)' } : { top: 0, bottom: 0 }}
       role="dialog"
       aria-modal
     >
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
         ref={panel}
-        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${area ? (tall ? 'h-[calc(100%-8px)]' : 'max-h-[calc(100%-8px)]') : tall ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}
+        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${area ? (tall ? 'h-full' : 'max-h-full') : tall ? 'h-[min(88dvh,calc(100dvh-env(safe-area-inset-top)-12px))]' : 'max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-12px))]'}`}
       >
         <div className="shrink-0 touch-none" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line" />
