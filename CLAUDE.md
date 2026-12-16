@@ -92,4 +92,5 @@
   - BottomSheet / Confirm = dialog กลางจอบน lg (`dialog-in`) · `Page` เนื้อหา max-w 1120 กลางจอ · พอร์ต/ตลาด/แจ้งเตือน/ตั้งค่า จัดคอลัมน์ด้วย `lg:grid` / `lg:columns-2`
   - คีย์ลัด `lib/shortcuts.ts` (`shortcutFor` pure + test, `SHORTCUT_HELP`) ต่อ store ใน `useShortcuts` (App.tsx): `/` Ctrl+K ค้นหา · 1–9 timeframe · Alt+1–5 หมวด (อ่าน `e.code` เพราะ Mac) · Delete ลบเส้นที่เลือก · Ctrl+Z · Esc · ? · ไม่ทำงานตอนพิมพ์ในช่อง / ตอนมี dialog
   - เมาส์: `cursor: pointer`, hover, scrollbar บาง (`@media (hover: hover)`) · บนคอมเลือกข้อความได้
+  - lightweight-charts 5.4 `logicalToCoordinate(ไม่ใช่จำนวนเต็ม)` คืน 0 → `Geometry.x` คำนวณจากแท่งเต็มสองข้างแล้วเฉลี่ย (ไม่งั้นเส้นที่วางบน 1D ไปกองขอบซ้ายตอนดู 1W/1M)
   - อย่ารัน `prettier --write` ทั้งไฟล์ (ไม่มี config — จัดรูปแบบใหม่ทั้งไฟล์)

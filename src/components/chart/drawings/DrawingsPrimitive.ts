@@ -44,8 +44,15 @@ export class Geometry {
 
   x(time: number): number | null {
     const l = this.logicalOf(time);
-    if (l == null) return null;
-    return this.chart.timeScale().logicalToCoordinate(l as Logical);
+    if (l == null || !isFinite(l)) return null;
+    const ts = this.chart.timeScale();
+    // lightweight-charts answers 0 for a fractional index (a daily point on a weekly chart,
+    // anything past the last bar): place it between the two whole bars around it
+    const a = Math.floor(l);
+    const xa = ts.logicalToCoordinate(a as Logical);
+    if (xa == null || l === a) return xa;
+    const xb = ts.logicalToCoordinate((a + 1) as Logical);
+    return xb == null ? null : xa + (xb - xa) * (l - a);
   }
 
   y(price: number): number | null {
