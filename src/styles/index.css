@@ -46,10 +46,12 @@
 }
 
 html {
-  background: var(--panel);
+  background: var(--bg);
 }
-/* like ET Works: a normal document (no height lock on html/body) — iOS 26 home-screen apps
-   left an unpainted band at the bottom when the whole page was locked to 100% height */
+/* iPhone home-screen apps (iOS 26) report a viewport shorter than the screen by the status-bar
+   height. WebKit anchors position:fixed to the document when the document is shorter than the
+   screen, so the fixed shell (and its bottom menu) stopped above a dead band. ET Works never hit
+   this because its page is long. Keep the document taller than the screen on every phone. */
 html,
 body,
 #root {
@@ -64,7 +66,7 @@ body,
   background: var(--bg);
 }
 #root {
-  min-height: 100dvh;
+  min-height: calc(100lvh + env(safe-area-inset-top) + env(safe-area-inset-bottom) + 1px);
 }
 body {
   font-family: var(--font-sans);
