@@ -140,10 +140,11 @@ export function Switch({ label, hint, on, set }: { label: string; hint?: string;
   );
 }
 
+/** Rendered at <body> so the bottom menu and the chart's layers never cover its buttons. */
 export function Confirm({ text, onYes, onNo, yes = 'ลบ' }: { text: string; onYes: () => void; onNo: () => void; yes?: string }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4" onClick={onNo}>
-      <div className="pb-safe w-full max-w-sm rounded-2xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)]" role="alertdialog" aria-modal onClick={onNo}>
+      <div className="sheet-anim w-full max-w-sm rounded-2xl bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <p className="mb-4">{text}</p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn-ghost" onClick={onNo}>
@@ -154,6 +155,7 @@ export function Confirm({ text, onYes, onNo, yes = 'ลบ' }: { text: string; o
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
