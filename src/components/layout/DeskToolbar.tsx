@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TIMEFRAMES } from '../../types';
 import { useChart } from '../../store/chartStore';
+import { useSettings } from '../../store/settingsStore';
 import { useDrawings } from '../../store/drawingStore';
 import { useUi } from '../../store/uiStore';
 import { useWatchlist } from '../../store/watchlistStore';
@@ -91,6 +92,7 @@ export function DeskToolbar() {
   const chartType = useChart((s) => s.chartType);
   const nInd = useChart((s) => s.indicators.length);
   const nCmp = useChart((s) => s.compare.length);
+  const layout = useSettings((s) => s.deskLayout);
   const price = useLast((s) => s.price);
   const ref = useLast((s) => s.ref);
   const hoverPrice = useHover((s) => s.price);
@@ -158,6 +160,28 @@ export function DeskToolbar() {
             }
           </Dropdown>
           <TBtn icon="fx" label="อินดิเคเตอร์" title="อินดิเคเตอร์" count={nInd} onClick={() => open('indicators')} />
+          <Dropdown label="จำนวนกราฟ" button={<Icon name={layout === 1 ? 'layout1' : layout === 2 ? 'layout2' : 'layout4'} size={18} />}>
+            {(close) =>
+              ([
+                [1, 'กราฟเดียว', 'layout1'],
+                [2, '2 กราฟ (ซ้าย–ขวา)', 'layout2'],
+                [4, '4 กราฟ', 'layout4'],
+              ] as const).map(([n, label, icon]) => (
+                <button
+                  key={n}
+                  role="menuitemradio"
+                  aria-checked={layout === n}
+                  className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] hover:bg-panel2 ${layout === n ? 'text-accent-ink' : ''}`}
+                  onClick={() => {
+                    useSettings.getState().set({ deskLayout: n });
+                    close();
+                  }}
+                >
+                  <Icon name={icon} size={18} /> {label}
+                </button>
+              ))
+            }
+          </Dropdown>
           <TBtn icon="compare" title="เปรียบเทียบกับหุ้นอื่น (%)" count={nCmp} onClick={() => open('search', { compare: true })} />
           <Div />
           <TBtn icon="bell" label="ตั้งเตือน" title="ตั้งเตือน (Alt+A)" onClick={() => open('alerts', { createPrice: hoverPrice ?? price ?? undefined })} />

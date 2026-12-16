@@ -16,6 +16,8 @@ import { TimeframeBar } from './components/layout/TimeframeBar';
 import { BottomNav } from './components/layout/BottomNav';
 import { Toasts } from './components/layout/Toasts';
 import { ChartView } from './components/chart/ChartView';
+import { MiniChart } from './components/chart/MiniChart';
+import { useDesktop } from './lib/hooks/useDesktop';
 import { SearchSheet } from './components/search/SymbolSearch';
 import { ChartTypeSheet, IndicatorsSheet } from './components/indicators/IndicatorsSheet';
 import { DrawSheet } from './components/chart/drawings/DrawSheet';
@@ -178,6 +180,10 @@ export default function App() {
   const tab = useUi((s) => s.tab);
   const theme = useSettings((s) => s.theme);
   const [help, setHelp] = useState(false);
+  // computer: 2 or 4 charts side by side (only on the chart page)
+  const desk = useDesktop();
+  const layout = useSettings((s) => s.deskLayout);
+  const multi = desk && tab === 'chart' && layout > 1;
   const showHelp = useMemo(() => () => setHelp(true), []);
   useLiveQuotes();
   useShortcuts(showHelp);
@@ -222,9 +228,12 @@ export default function App() {
         <DeskToolbar />
         <div className="flex min-h-0 flex-1">
           <DrawRail />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <ChartView />
-            <DeskBottomBar />
+          <div className={multi ? `grid min-h-0 min-w-0 flex-1 gap-px bg-line ${layout === 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}` : 'flex min-h-0 min-w-0 flex-1'}>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+              <ChartView />
+              <DeskBottomBar />
+            </div>
+            {multi && Array.from({ length: layout - 1 }, (_, i) => <MiniChart key={i} index={i} />)}
           </div>
           <RightDock />
         </div>

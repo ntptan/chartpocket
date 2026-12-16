@@ -112,7 +112,7 @@ export const useLast = create<{
   setBars: (c) => set({ bar: c[c.length - 1] ? { ...c[c.length - 1] } : null, prev: c[c.length - 2] ?? null }),
 }));
 
-function themeOptions(dark: boolean) {
+export function themeOptions(dark: boolean) {
   return {
     layout: {
       background: { type: ColorType.Solid, color: dark ? '#0f1115' : '#ffffff' },

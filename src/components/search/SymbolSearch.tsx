@@ -7,6 +7,7 @@ import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
+import { setSlot } from '../chart/MiniChart';
 
 /** Search box + results list, reusable inside other forms. */
 export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean }) {
@@ -86,6 +87,27 @@ export function SearchSheet() {
   const close = useUi((s) => s.close);
   // opened from "compare": the pick goes on the chart as a % line instead of opening it
   const compare = !!useUi((s) => s.sheetArg?.compare);
+  const slot = useUi((s) => s.sheetArg?.slot) as number | undefined;
+  if (typeof slot === 'number')
+    return (
+      <BottomSheet title={`กราฟที่ ${slot + 2}`} onClose={close} tall>
+        <button
+          className="mb-2 flex min-h-11 w-full items-center gap-2 rounded-xl bg-panel2 px-3 text-left text-sm font-semibold"
+          onClick={() => {
+            setSlot(slot, { symbol: null });
+            close();
+          }}
+        >
+          <Icon name="link" size={16} /> ใช้ตัวเดียวกับกราฟหลักเสมอ (ดูหลาย timeframe)
+        </button>
+        <SymbolPicker
+          onPick={(s) => {
+            setSlot(slot, { symbol: s.id });
+            close();
+          }}
+        />
+      </BottomSheet>
+    );
   if (compare)
     return (
       <BottomSheet title="เปรียบเทียบกับ" onClose={close} tall>

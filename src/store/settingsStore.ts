@@ -1,5 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { Timeframe } from '../types';
+
+/** a small extra chart on the computer layout; symbol null = the same symbol as the main chart */
+export interface DeskSlot {
+  symbol: string | null;
+  tf: Timeframe;
+}
 
 export interface SettingsState {
   theme: 'dark' | 'light';
@@ -18,6 +25,9 @@ export interface SettingsState {
   deskPanel: 'watch' | 'info' | 'alerts' | 'objects' | null;
   /** long / short tool: money at risk per trade (USD), for the position size */
   riskAmount: number;
+  /** computer chart page: 1, 2 or 4 charts */
+  deskLayout: 1 | 2 | 4;
+  deskSlots: DeskSlot[];
   showTradeMarkers: boolean;
   showAvgCostLine: boolean;
   sound: boolean;
@@ -53,6 +63,12 @@ export const useSettings = create<SettingsState>()(
       deskWatch: true,
       deskPanel: 'watch',
       riskAmount: 100,
+      deskLayout: 1,
+      deskSlots: [
+        { symbol: null, tf: '4h' },
+        { symbol: null, tf: '1w' },
+        { symbol: null, tf: '1h' },
+      ],
       showTradeMarkers: true,
       showAvgCostLine: true,
       sound: true,

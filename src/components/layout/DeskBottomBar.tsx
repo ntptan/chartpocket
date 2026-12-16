@@ -28,6 +28,7 @@ export function DeskBottomBar() {
   const [range, setRange] = useState<string | null>(null);
   const tf = useChart((s) => s.tf);
   const symbol = useChart((s) => s.symbol);
+  const multi = useSettings((s) => s.deskLayout) > 1;
   // a timeframe or symbol picked by hand: no range is "on" any more
   useEffect(() => {
     setRange((r) => (r && RANGES.find((x) => x.label === r)?.tf === tf ? r : null));
@@ -35,7 +36,7 @@ export function DeskBottomBar() {
   useEffect(() => setRange(null), [symbol]);
 
   return (
-    <div className="hidden h-9 shrink-0 items-center gap-0.5 border-t border-line bg-panel px-2 lg:flex">
+    <div className="no-scrollbar hidden h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-t border-line bg-panel px-2 lg:flex">
       <div className="flex items-center" role="group" aria-label="ช่วงเวลา">
         {RANGES.map((r) => (
           <button
@@ -54,8 +55,13 @@ export function DeskBottomBar() {
         ))}
       </div>
       <div className="ml-auto flex items-center gap-0.5">
-        <Clock />
-        <span className="mx-1 h-5 w-px bg-line" />
+        {/* several charts: the main one is narrow, the clock goes */}
+        {multi ? null : (
+          <>
+            <Clock />
+            <span className="mx-1 h-5 w-px bg-line" />
+          </>
+        )}
         <button
           className={`${btn} ${mode === 'pct' ? 'bg-accent/15 text-accent-ink' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
           aria-pressed={mode === 'pct'}
