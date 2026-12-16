@@ -26,7 +26,11 @@ export default defineConfig({
         theme_color: '#131c2a',
         background_color: '#131c2a',
         display: 'standalone',
-        orientation: 'any',
+        // same as ET Works (full screen on iPhone): with 'any', iOS 26 home-screen apps leave
+        // a status-bar-high band under the bottom menu
+        orientation: 'portrait',
+        id: '/chartpocket/',
+        lang: 'th',
         start_url: '/chartpocket/',
         scope: '/chartpocket/',
         icons: [
