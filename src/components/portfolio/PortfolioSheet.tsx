@@ -17,6 +17,7 @@ import { TradeForm, type TradeMode } from './TradeForm';
 import { BUY_TAG, DcaDueCards, DcaTab } from './Dca';
 import { PortfolioGrowth, SymbolGrowth } from './Growth';
 import { useDca } from '../../store/dcaStore';
+import { DividendCalendar, GoalCard, YearDetail } from './Plan';
 
 type Tab = 'holdings' | 'dca' | 'history' | 'summary';
 type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
@@ -605,6 +606,7 @@ function Years() {
             <Stat label="ปันผล (ก่อนหักภาษี)" value={fmtMoney(y.dividends)} />
             <Stat label="ภาษีที่ถูกหัก" value={fmtMoney(y.dividendTax)} />
           </div>
+          <YearDetail year={y.year} />
         </div>
       ))}
       <p className="mt-3 text-xs text-muted">ใช้เป็นบันทึกส่วนตัว ไม่ใช่คำแนะนำด้านภาษี — รายได้จากต่างประเทศที่นำเข้าไทยอาจต้องเสียภาษี ควรปรึกษาผู้เชี่ยวชาญ</p>
@@ -862,6 +864,7 @@ export function PortfolioPage() {
       <div className={rows.length ? 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-5' : ''}>
         <div>
           <Hero />
+          <GoalCard compact />
           <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
           <DcaDueCards onBuy={buyDca} />
         </div>
@@ -902,6 +905,16 @@ export function PortfolioPage() {
             <div>
               <SectionHead>สถิติการขาย</SectionHead>
               <TradeStatsCard />
+            </div>
+          </div>
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+            <div>
+              <SectionHead>เป้าหมายพอร์ต</SectionHead>
+              <GoalCard />
+            </div>
+            <div>
+              <SectionHead>ปฏิทินปันผล 12 เดือนข้างหน้า</SectionHead>
+              <DividendCalendar />
             </div>
           </div>
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>

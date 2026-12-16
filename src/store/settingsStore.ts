@@ -25,6 +25,8 @@ export interface SettingsState {
   deskPanel: 'watch' | 'info' | 'alerts' | 'objects' | null;
   /** long / short tool: money at risk per trade (USD), for the position size */
   riskAmount: number;
+  /** portfolio goal: reach `amount` (in `currency`) by `date` (YYYY-MM), assuming `returnPct` a year */
+  goal: { amount: number; currency: 'USD' | 'THB'; date: string; returnPct: number } | null;
   /** computer chart page: 1, 2 or 4 charts */
   deskLayout: 1 | 2 | 4;
   deskSlots: DeskSlot[];
@@ -63,6 +65,7 @@ export const useSettings = create<SettingsState>()(
       deskWatch: true,
       deskPanel: 'watch',
       riskAmount: 100,
+      goal: null,
       deskLayout: 1,
       deskSlots: [
         { symbol: null, tf: '4h' },
