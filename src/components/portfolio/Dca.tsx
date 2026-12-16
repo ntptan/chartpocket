@@ -4,7 +4,7 @@ import { useDca } from '../../store/dcaStore';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useSettings } from '../../store/settingsStore';
 import { useUi, toast } from '../../store/uiStore';
-import { historicalCagr, nextDue, pendingRound, projectDca } from '../../lib/dca';
+import { coveredRound, daysLate, historicalCagr, nextDue, pendingRound, projectDca } from '../../lib/dca';
 import { fmtDateTh, fmtPct, fmtQty, todayIso } from '../../lib/format';
 import { shortName } from '../../lib/data/symbols';
 import { usePortfolioView, useUsdThb } from '../../lib/hooks/usePortfolioView';
@@ -30,6 +30,22 @@ export function shortMoney(v: number, sym: string): string {
   const a = Math.abs(v);
   const s = a >= 1e6 ? `${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M` : a >= 1e4 ? `${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}k` : a.toLocaleString('en-US', { maximumFractionDigits: a >= 100 ? 0 : 2 });
   return `${v < 0 ? '−' : ''}${sym}${s.replace(/\.0([kM])$/, '$1')}`;
+}
+
+/** A buy of the plan's symbol on or after its pending round counts as that round (bought outside the DCA card too). */
+export function useAutoDcaDone() {
+  const plans = useDca((s) => s.plans);
+  const trades = usePortfolio((s) => s.trades);
+  const tz = useSettings((s) => s.timezone);
+  useEffect(() => {
+    const today = todayIso(tz);
+    const live = trades.filter((t) => !t.deletedAt);
+    for (const p of plans) {
+      if (p.deletedAt) continue;
+      const round = pendingRound(p, today);
+      if (round && coveredRound(p.symbol, round, live)) useDca.getState().markDone(p.id, round);
+    }
+  }, [plans, trades, tz]);
 }
 
 export const BUY_TAG = (id: string) => `dca:${id}`;
@@ -265,15 +281,16 @@ export function DcaForm({ initial, onDone }: { initial?: DcaPlan; onDone: () => 
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <label>
+        <label className="min-w-0">
           <span className="label">เตือนตอน</span>
           <input type="time" className="field" value={remindTime} onChange={(e) => setRemindTime(e.target.value || '09:00')} />
         </label>
-        <label>
+        <label className="min-w-0">
           <span className="label">เริ่มวันที่</span>
           <input type="date" className="field" value={startDate} onChange={(e) => setStartDate(e.target.value || today)} />
         </label>
       </div>
+      <p className="-mt-2 text-xs text-muted">ถึงวันแล้วยังไม่ได้ซื้อ จะเตือนซ้ำทุกวันเวลานี้ จนกว่าจะบันทึกการซื้อหรือกดข้ามรอบ</p>
       {symbol && <ReturnPicker symbol={symbol} value={expectedReturn} onChange={setExpectedReturn} />}
       {valid && (
         <div>
@@ -325,7 +342,7 @@ export function DcaPlanSheet({ plan, onClose, onEdit, onBuy }: { plan: DcaPlan; 
       <div className="flex items-end justify-between">
         <div>
           <div className="num text-[26px] leading-tight font-bold">{ccy(plan.amount, plan.currency, true)}</div>
-          <div className="text-sm text-muted">{scheduleText(plan)} · เตือน {plan.remindTime} น.</div>
+          <div className="text-sm text-muted">{scheduleText(plan)} · เตือน {plan.remindTime} น. ทุกวันจนกว่าจะซื้อ</div>
         </div>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${plan.active ? 'bg-up/15 text-up' : 'bg-panel2 text-muted'}`}>{plan.active ? 'กำลังทำ' : 'พักไว้'}</span>
       </div>
@@ -417,7 +434,8 @@ export function DcaDueCards({ onBuy }: { onBuy: (plan: DcaPlan, round: string) =
               DCA {shortName(p.symbol)}
             </div>
             <div className="num truncate text-xs text-muted">
-              {ccy(p.amount, p.currency, true)} · ถึงรอบ {fmtDateTh(round!)}
+              {ccy(p.amount, p.currency, true)} ·{' '}
+              {daysLate(round!, today) > 0 ? <span className="text-accent-ink">เลยมา {daysLate(round!, today)} วัน (รอบ {fmtDateTh(round!)})</span> : `ถึงรอบวันนี้`}
             </div>
           </div>
           <button

@@ -1,3 +1,4 @@
+import { useAutoDcaDone } from './components/portfolio/Dca';
 import { useEffect, useMemo } from 'react';
 import { Header } from './components/layout/Header';
 import { TimeframeBar } from './components/layout/TimeframeBar';
@@ -68,6 +69,7 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => startSync(), []);
+  useAutoDcaDone();
 
   // open a symbol from a notification tap (#symbol=US:AAPL or SW message)
   useEffect(() => {

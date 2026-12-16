@@ -12,7 +12,7 @@ import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
 import { marketSession, minutesToOpen } from '../_shared/marketClock.ts';
-import { shouldRemind } from '../_shared/dca.ts';
+import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
@@ -179,6 +179,21 @@ async function remindDca(now: number): Promise<number> {
       lastRemindedOn: p.last_reminded_on,
     };
     if (!shouldRemind(plan, today, minutesOfDay(now, tz))) continue;
+    const round = pendingRound(plan, today)!;
+    // bought it already (even without the DCA button)? then the round is done — no reminder
+    const { data: bought } = await db
+      .from('trades')
+      .select('id')
+      .eq('user_id', p.user_id)
+      .eq('symbol', p.symbol)
+      .eq('type', 'buy')
+      .gte('trade_date', round)
+      .is('deleted_at', null)
+      .limit(1);
+    if (bought?.length) {
+      await db.from('dca_plans').update({ last_done_on: round, updated_at: new Date(now).toISOString() }).eq('id', p.id);
+      continue;
+    }
     // claim the reminder first so overlapping runs never send it twice
     const { data: claimed } = await db
       .from('dca_plans')
@@ -188,9 +203,12 @@ async function remindDca(now: number): Promise<number> {
       .select('id');
     if (!claimed?.length) continue;
     const amount = `${Number(p.amount).toLocaleString('en-US')} ${p.currency === 'THB' ? 'บาท' : 'USD'}`;
+    const late = daysLate(round, today);
     await sendPush(p.user_id, {
-      title: `💰 ถึงรอบ DCA ${ticker(p.symbol)}`,
-      body: `วันนี้ซื้อ ${ticker(p.symbol)} ${amount} ตามแผน — แตะเพื่อบันทึก`,
+      title: late ? `⏰ ยังไม่ได้ DCA ${ticker(p.symbol)} รอบนี้` : `💰 ถึงรอบ DCA ${ticker(p.symbol)}`,
+      body: late
+        ? `เลยมา ${late} วันแล้ว — ซื้อ ${ticker(p.symbol)} ${amount} แล้วแตะเพื่อบันทึก หรือข้ามรอบนี้ในแอป`
+        : `วันนี้ซื้อ ${ticker(p.symbol)} ${amount} ตามแผน — แตะเพื่อบันทึก`,
       tag: `dca-${p.id}`,
       dca: p.id,
     });

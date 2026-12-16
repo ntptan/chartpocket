@@ -60,12 +60,26 @@ export function pendingRound(p: DcaSchedule, today: string): string | null {
   return null;
 }
 
-/** Should the server send today's reminder now? `nowMin` = minutes since local midnight. */
+/**
+ * Should the server send today's reminder now? `nowMin` = minutes since local midnight.
+ * From the round's day on, it reminds once a day (after the reminder time) until the
+ * round is bought or skipped — a missed month keeps nagging daily.
+ */
 export function shouldRemind(p: DcaSchedule, today: string, nowMin: number): boolean {
-  if (!p.active || !isDueOn(p, today)) return false;
-  if (p.lastRemindedOn === today || (p.lastDoneOn && p.lastDoneOn >= today)) return false;
+  if (!p.active || p.lastRemindedOn === today) return false;
+  if (!pendingRound(p, today)) return false;
   const [h, m] = (p.remindTime || '09:00').split(':').map(Number);
   return nowMin >= h * 60 + m;
+}
+
+/** Whole days from `round` to `today`. */
+export function daysLate(round: string, today: string): number {
+  return Math.round((Date.parse(today) - Date.parse(round)) / 86_400_000);
+}
+
+/** Has this symbol been bought on or after `round`? (any buy counts, tagged DCA or not) */
+export function coveredRound(symbol: string, round: string, trades: { symbol: string; type: string; date: string }[]): boolean {
+  return trades.some((t) => t.symbol === symbol && t.type === 'buy' && t.date >= round);
 }
 
 export interface ProjectionPoint {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historicalCagr, isDueOn, nextDue, pendingRound, projectDca, shouldRemind, type DcaSchedule } from '..';
+import { coveredRound, daysLate, historicalCagr, isDueOn, nextDue, pendingRound, projectDca, shouldRemind, type DcaSchedule } from '..';
 
 const monthly: DcaSchedule = { frequency: 'monthly', day: 25, remindTime: '09:00', startDate: '2026-01-01', active: true };
 
@@ -31,6 +31,33 @@ describe('schedule', () => {
     expect(shouldRemind(monthly, '2026-03-25', 9 * 60)).toBe(true);
     expect(shouldRemind({ ...monthly, lastRemindedOn: '2026-03-25' }, '2026-03-25', 10 * 60)).toBe(false);
     expect(shouldRemind({ ...monthly, lastDoneOn: '2026-03-25' }, '2026-03-25', 10 * 60)).toBe(false);
+  });
+  it('keeps reminding every day until the round is bought or skipped', () => {
+    // due on the 25th, not bought: remind on the 26th, the 2nd of next month…
+    expect(shouldRemind(monthly, '2026-03-26', 9 * 60)).toBe(true);
+    expect(shouldRemind(monthly, '2026-04-02', 9 * 60)).toBe(true);
+    expect(shouldRemind({ ...monthly, lastRemindedOn: '2026-03-26' }, '2026-03-27', 9 * 60)).toBe(true);
+    // …but only once a day, and not before the reminder time
+    expect(shouldRemind({ ...monthly, lastRemindedOn: '2026-03-27' }, '2026-03-27', 12 * 60)).toBe(false);
+    expect(shouldRemind(monthly, '2026-03-27', 8 * 60)).toBe(false);
+    // bought or skipped → quiet until the next round
+    expect(shouldRemind({ ...monthly, lastDoneOn: '2026-03-25' }, '2026-04-02', 9 * 60)).toBe(false);
+    expect(shouldRemind({ ...monthly, lastDoneOn: '2026-03-25' }, '2026-04-25', 9 * 60)).toBe(true);
+    // never before the first round
+    expect(shouldRemind({ ...monthly, startDate: '2026-03-20' }, '2026-03-22', 9 * 60)).toBe(false);
+  });
+  it('counts days late', () => {
+    expect(daysLate('2026-03-25', '2026-03-25')).toBe(0);
+    expect(daysLate('2026-03-25', '2026-04-02')).toBe(8);
+  });
+  it('a buy of the same symbol on or after the round covers it', () => {
+    const buys = [
+      { symbol: 'BINANCE:BTCUSDT', type: 'buy', date: '2026-03-20' },
+      { symbol: 'BINANCE:ETHUSDT', type: 'buy', date: '2026-03-27' },
+    ];
+    expect(coveredRound('BINANCE:BTCUSDT', '2026-03-25', buys)).toBe(false);
+    expect(coveredRound('BINANCE:ETHUSDT', '2026-03-25', buys)).toBe(true);
+    expect(coveredRound('BINANCE:ETHUSDT', '2026-03-25', [{ ...buys[1], type: 'sell' }])).toBe(false);
   });
 });
 
