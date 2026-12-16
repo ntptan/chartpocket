@@ -8,7 +8,7 @@ import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
 
 /** Search box + results list, reusable inside other forms. */
-export function SymbolPicker({ onPick, autoFocus = true }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean }) {
+export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SymbolInfo[]>([]);
   const [err, setErr] = useState('');
@@ -51,7 +51,7 @@ export function SymbolPicker({ onPick, autoFocus = true }: { onPick: (s: SymbolI
         </div>
         {!hasAlpaca() && (
           <p className="mt-2 text-xs text-muted">
-            ค้นหุ้น US ได้เมื่อใส่ Alpaca key (ฟรี) —{' '}
+            มีหุ้น US ยอดนิยมให้เลือกแล้ว · ค้นได้ทุกตัวและดูราคาได้เมื่อใส่ Alpaca key (ฟรี) —{' '}
             <button className="font-medium text-accent-ink underline" onClick={() => useUi.getState().open('settings')}>
               ไปที่ตั้งค่า
             </button>
@@ -60,7 +60,9 @@ export function SymbolPicker({ onPick, autoFocus = true }: { onPick: (s: SymbolI
         {err && <p className="mt-2 text-xs text-down">{err}</p>}
       </div>
       {busy && !res.length && <p className="py-6 text-center text-sm text-muted">กำลังค้นหา…</p>}
-      {!busy && !res.length && <p className="py-6 text-center text-sm text-muted">ไม่พบชื่อนี้</p>}
+      {!busy && !res.length && (
+        <p className="py-6 text-center text-sm text-muted">{hasAlpaca() ? 'ไม่พบชื่อนี้' : 'ไม่พบชื่อนี้ — หุ้น US ตัวอื่นค้นได้เมื่อใส่ Alpaca key'}</p>
+      )}
       <ul>
         {res.map((s) => (
           <li key={s.id} className="flex items-center border-b border-line">
