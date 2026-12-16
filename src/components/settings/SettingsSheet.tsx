@@ -467,7 +467,7 @@ export function SettingsPage() {
                 <b>ChartPocket</b> เป็นเครื่องมือดูกราฟ ไม่ใช่คำแนะนำการลงทุน ราคาอาจล่าช้าหรือไม่ครบ ควรตรวจกับโบรกเกอร์ก่อนซื้อขายทุกครั้ง
               </p>
               <p className="text-xs text-muted">
-                Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US: Yahoo Finance / Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
+                Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US / หุ้นไทย: Yahoo Finance / Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
               </p>
               <ScreenInfo />
             </div>

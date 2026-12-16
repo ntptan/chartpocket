@@ -7,10 +7,10 @@ import { useDrawings } from '../../store/drawingStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { usePortfolioView, useMoney } from '../../lib/hooks/usePortfolioView';
 import { fmtPct, fmtPrice, fmtQty, pnlClass } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
+import { isStock, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
 import { WatchList } from '../markets/WatchPanel';
-import { SessionBadge } from '../markets/MarketsPage';
+import { MarketBadge } from '../markets/MarketsPage';
 import { describe as describeAlert } from '../alerts/AlertsSheet';
 import { describe as describeDrawing, toolOf } from './drawings/DrawSheet';
 import { indicatorName } from './ChartLegend';
@@ -58,10 +58,10 @@ function InfoPanel() {
   return (
     <div className="p-4">
       <p className="text-[20px] leading-tight font-bold">{shortName(symbol)}</p>
-      <p className="mt-0.5 text-[12px] text-muted">{isUS(symbol) ? <SessionBadge /> : 'คริปโต · เปิด 24 ชม.'}</p>
+      <p className="mt-0.5 text-[12px] text-muted"><MarketBadge symbol={symbol} /></p>
       <p className="num mt-3 text-[28px] leading-none font-bold">{fmtPrice(price)}</p>
       <p className={`num mt-1 text-[13px] font-semibold ${pnlClass(ch)}`}>
-        {ch == null ? '—' : `${ch >= 0 ? '+' : ''}${fmtPrice(ch)}`} ({fmtPct(pct)}) <span className="font-normal text-muted">{isUS(symbol) ? 'วันนี้' : '24 ชม.'}</span>
+        {ch == null ? '—' : `${ch >= 0 ? '+' : ''}${fmtPrice(ch)}`} ({fmtPct(pct)}) <span className="font-normal text-muted">{isStock(symbol) ? 'วันนี้' : '24 ชม.'}</span>
       </p>
 
       {bar && (

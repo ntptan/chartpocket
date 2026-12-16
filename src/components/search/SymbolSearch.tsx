@@ -42,7 +42,7 @@ export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: Symbol
           <Icon name="search" size={18} className="absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
           <input
             className="field pl-9"
-            placeholder="พิมพ์ชื่อ เช่น AAPL, NVDA, BTC"
+            placeholder="พิมพ์ชื่อ เช่น AAPL, PTT, BTC"
             value={q}
             autoFocus={autoFocus}
             autoCapitalize="characters"
@@ -61,8 +61,8 @@ export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: Symbol
         {res.map((s) => (
           <li key={s.id} className="flex items-center border-b border-line">
             <button className="flex min-h-12 flex-1 items-center gap-3 text-left" onClick={() => onPick(s)}>
-              <span className={`w-12 shrink-0 rounded-md py-0.5 text-center text-[11px] font-semibold ${s.market === 'US' ? 'bg-[#5b8def]/15 text-[#5b8def]' : 'bg-accent/15 text-accent-ink'}`}>
-                {s.market === 'US' ? 'หุ้น US' : 'คริปโต'}
+              <span className={`w-12 shrink-0 rounded-md py-0.5 text-center text-[11px] font-semibold ${s.market === 'US' ? 'bg-[#5b8def]/15 text-[#5b8def]' : s.market === 'SET' ? 'bg-[#3bb3a8]/15 text-[#3bb3a8]' : 'bg-accent/15 text-accent-ink'}`}>
+                {s.market === 'US' ? 'หุ้น US' : s.market === 'SET' ? 'หุ้นไทย' : 'คริปโต'}
               </span>
               <span className="min-w-0">
                 <span className="block font-semibold">{s.ticker}</span>

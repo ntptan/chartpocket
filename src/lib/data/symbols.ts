@@ -15,6 +15,21 @@ export function isUS(id: string): boolean {
   return id.startsWith('US:');
 }
 
+/** Thai stock on the SET (prices in baht, via Yahoo `.BK`). */
+export function isSET(id: string): boolean {
+  return id.startsWith('SET:');
+}
+
+/** Stock (US or Thai) — not crypto. */
+export function isStock(id: string): boolean {
+  return isUS(id) || isSET(id);
+}
+
+/** 'หุ้น US' / 'หุ้นไทย' / 'คริปโต' */
+export function marketLabel(id: string): string {
+  return isUS(id) ? 'หุ้น US' : isSET(id) ? 'หุ้นไทย' : 'คริปโต';
+}
+
 export function info(id: string, name?: string): SymbolInfo {
   const { market, ticker } = parseSymbol(id);
   return { id, market, ticker, name };

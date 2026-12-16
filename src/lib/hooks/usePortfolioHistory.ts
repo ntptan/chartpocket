@@ -4,6 +4,8 @@ import { useSettings } from '../../store/settingsStore';
 import { providerFor } from '../data/providers';
 import { buildHistory, type DailyClose, type HistoryPoint } from '../portfolio/history';
 import { todayIso } from '../format';
+import { tradesInUsd, usdPer } from '../portfolio/ccy';
+import { useUsdThb } from './usePortfolioView';
 
 /** Daily closes per symbol, kept for 30 minutes and shared by every chart. */
 const cache = new Map<string, { at: number; days: number; closes: DailyClose[] }>();
@@ -73,6 +75,16 @@ export function usePortfolioHistory(): { points: HistoryPoint[]; loading: boolea
     };
   }, [symbols.join(','), from, today, alpacaKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const points = useMemo(() => (symbols.length && from <= today ? buildHistory(live, closes, from, today) : []), [live, closes, from, today, symbols.length]);
+  // SET symbols are in baht: add them up in USD like the rest of the portfolio
+  const thb = useUsdThb();
+  const points = useMemo(() => {
+    if (!symbols.length || from > today) return [];
+    const usd: Record<string, DailyClose[]> = {};
+    for (const [s, list] of Object.entries(closes)) {
+      const f = usdPer(s, thb);
+      usd[s] = f === 1 ? list : list.map((c) => ({ date: c.date, close: c.close * f }));
+    }
+    return buildHistory(tradesInUsd(live, thb), usd, from, today);
+  }, [live, closes, from, today, symbols.length, thb]);
   return { points, loading, missing };
 }

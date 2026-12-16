@@ -3,8 +3,8 @@ import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { fmtPct, fmtPrice, fmtQty, vibrate } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
-import { marketSession, openCountdownTh, SESSION_LABEL, type MarketSession } from '../../lib/data/marketClock';
+import { isSET, isStock, isUS, marketLabel, shortName } from '../../lib/data/symbols';
+import { marketSession, openCountdownTh, SESSION_LABEL, SET_LABEL, setSession, type MarketSession } from '../../lib/data/marketClock';
 import { useSparkline } from '../../lib/hooks/useSparkline';
 import { useMoney, usePortfolioView } from '../../lib/hooks/usePortfolioView';
 import { Page, HeadBtn, SectionHead } from '../layout/Page';
@@ -12,7 +12,7 @@ import { Tabs } from '../layout/BottomSheet';
 import { Sparkline } from '../common/Sparkline';
 import { Icon } from '../common/Icon';
 
-type Filter = 'all' | 'held' | 'us' | 'crypto';
+type Filter = 'all' | 'held' | 'us' | 'th' | 'crypto';
 const ROW = 64;
 
 export function useSessionNow(): MarketSession {
@@ -25,6 +25,28 @@ export function useSessionNow(): MarketSession {
 }
 
 const SESSION_DOT: Record<MarketSession, string> = { open: 'bg-up', pre: 'bg-accent', post: 'bg-accent', closed: 'bg-muted' };
+
+/** Session of the symbol's market: US / Thai stocks, or "open 24h" for crypto. */
+export function MarketBadge({ symbol }: { symbol: string }) {
+  if (isUS(symbol)) return <SessionBadge />;
+  if (isSET(symbol)) return <SetBadge />;
+  return <>คริปโต · เปิด 24 ชม.</>;
+}
+
+function SetBadge() {
+  const [s, setS] = useState(setSession());
+  useEffect(() => {
+    const iv = setInterval(() => setS(setSession()), 30_000);
+    return () => clearInterval(iv);
+  }, []);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className={`h-2 w-2 rounded-full ${s === 'open' ? 'bg-up' : 'bg-muted'}`} />
+      {SET_LABEL[s]}
+      {s !== 'open' && <span className="text-muted">· 10:00–16:30 น.</span>}
+    </span>
+  );
+}
 
 export function SessionBadge() {
   const s = useSessionNow();
@@ -47,7 +69,7 @@ function QuoteRow({ id, sub, onRemove, grip }: { id: string; sub?: string; onRem
       <button className="flex h-full min-w-0 flex-1 items-center gap-3 text-left" onClick={() => useUi.getState().showChart(id)}>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-semibold">{shortName(id)}</span>
-          <span className="block truncate text-xs text-muted">{sub ?? (isUS(id) ? 'หุ้น US' : 'คริปโต')}</span>
+          <span className="block truncate text-xs text-muted">{sub ?? marketLabel(id)}</span>
         </span>
         <Sparkline data={spark} last={q?.price} />
         <span className="num w-[92px] shrink-0 text-right">
@@ -129,7 +151,8 @@ export function MarketsPage() {
   // in "ทั้งหมด" a held symbol shows once, under ที่ถืออยู่ (edit mode still lists the whole watchlist)
   const skipHeld = filter === 'all' && showHeld && !editing;
   const us = symbols.filter((s) => isUS(s) && !(skipHeld && held.includes(s)));
-  const crypto = symbols.filter((s) => !isUS(s) && !(skipHeld && held.includes(s)));
+  const th = symbols.filter((s) => isSET(s) && !(skipHeld && held.includes(s)));
+  const crypto = symbols.filter((s) => !isStock(s) && !(skipHeld && held.includes(s)));
   const heldSub = (id: string) => {
     const r = rows.find((x) => x.symbol === id);
     return r ? `ถือ ${fmtQty(r.h.qty)} · ${money(r.value)}` : undefined;
@@ -175,6 +198,7 @@ export function MarketsPage() {
             ['all', 'ทั้งหมด'],
             ['held', `ที่ถืออยู่ ${held.length || ''}`],
             ['us', 'หุ้น US'],
+            ...(symbols.some(isSET) || filter === 'th' ? ([['th', 'หุ้นไทย']] as [Filter, string][]) : []),
             ['crypto', 'คริปโต'],
           ]}
         />
@@ -183,14 +207,15 @@ export function MarketsPage() {
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 xl:grid-cols-3">
         {(filter === 'all' || filter === 'held') && showHeld && section('ที่ถืออยู่', held, false)}
         {(filter === 'all' || filter === 'us') && section('หุ้น US', us, true)}
+        {(filter === 'all' || filter === 'th') && section('หุ้นไทย', th, true)}
         {(filter === 'all' || filter === 'crypto') && section('คริปโต', crypto, true)}
       </div>
-      {filter === 'all' && !editing && symbols.length > 0 && !us.length && !crypto.length && (
+      {filter === 'all' && !editing && symbols.length > 0 && !us.length && !th.length && !crypto.length && (
         <button className="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted" onClick={() => setEditing(true)}>
           แก้ไขรายการติดตาม ({symbols.length})
         </button>
       )}
-      {((filter === 'us' && !us.length) || (filter === 'crypto' && !crypto.length) || (filter === 'held' && !held.length) || (filter === 'all' && !symbols.length && !held.length)) && (
+      {((filter === 'us' && !us.length) || (filter === 'th' && !th.length) || (filter === 'crypto' && !crypto.length) || (filter === 'held' && !held.length) || (filter === 'all' && !symbols.length && !held.length)) && (
         <div className="py-10 text-center">
           <p className="text-sm text-muted">{filter === 'held' ? 'ยังไม่มีหุ้นในพอร์ต' : 'ยังไม่มีรายการ'}</p>
           <button className="btn-primary mt-3" onClick={() => (filter === 'held' ? open('portfolio', { form: { mode: 'opening' } }) : open('search'))}>

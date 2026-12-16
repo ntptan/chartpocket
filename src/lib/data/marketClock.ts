@@ -108,3 +108,35 @@ export function usBarEnd(startMs: number, tfMin: number): number {
 export function barClosedJustNow(endMs: number, nowMs: number): boolean {
   return Math.floor(nowMs / 60_000) - Math.floor(endMs / 60_000) === 1;
 }
+
+// ---- Thai stocks (SET) ----
+// Treated as one session 10:00–16:40 Bangkok on weekdays (pre-open, the midday hours and the
+// close auction included — Yahoo's hourly bars cover them). Exchange holidays aren't listed:
+// on those days prices simply don't move.
+
+export type SetSession = 'open' | 'closed';
+
+const SET_OPEN = 10 * 60;
+const SET_CLOSE = 16 * 60 + 40;
+const BKK = 7 * 60; // Bangkok has no daylight saving
+
+/** Bangkok minutes-of-day and weekday (0 = Sunday). */
+function bkk(ms: number): { minutes: number; weekday: number } {
+  const d = new Date(ms + BKK * 60_000);
+  return { minutes: d.getUTCHours() * 60 + d.getUTCMinutes(), weekday: d.getUTCDay() };
+}
+
+export function setSession(ms = Date.now()): SetSession {
+  const { minutes, weekday } = bkk(ms);
+  if (weekday === 0 || weekday === 6) return 'closed';
+  return minutes >= SET_OPEN && minutes < SET_CLOSE ? 'open' : 'closed';
+}
+
+export const SET_LABEL: Record<SetSession, string> = { open: 'ตลาดหุ้นไทยเปิด', closed: 'ตลาดหุ้นไทยปิด' };
+
+/** End (ms) of a SET intraday bar that starts at `startMs`: one bar later, or the close if sooner. */
+export function setBarEnd(startMs: number, tfMin: number): number {
+  const { minutes } = bkk(startMs);
+  const close = Math.floor(startMs / 60_000) * 60_000 + (SET_CLOSE - minutes) * 60_000;
+  return Math.min(startMs + tfMin * 60_000, close);
+}

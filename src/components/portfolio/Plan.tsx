@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useSettings } from '../../store/settingsStore';
-import { usePortfolio } from '../../store/portfolioStore';
 import { useDca } from '../../store/dcaStore';
 import { useMoney, usePortfolioView, useUsdThb } from '../../lib/hooks/usePortfolioView';
 import { monthsToGoal, projectDividends, requiredMonthly, symbolYear } from '../../lib/portfolio/plan';
@@ -171,14 +170,13 @@ export function GoalCard({ compact = false }: { compact?: boolean }) {
 
 /** Dividends expected in the next 12 months, from the ones recorded, month by month. */
 export function DividendCalendar() {
-  const trades = usePortfolio((s) => s.trades);
-  const { res } = usePortfolioView();
+  const { res, usdTrades } = usePortfolioView();
   const money = useMoney();
   const list = useMemo(() => {
     const held: Record<string, number> = {};
     for (const [s, h] of Object.entries(res.holdings)) held[s] = h.qty;
-    return projectDividends(trades, held, today(), 12);
-  }, [trades, res]);
+    return projectDividends(usdTrades, held, today(), 12);
+  }, [usdTrades, res]);
   if (!list.length)
     return <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">บันทึกปันผลของหุ้นที่ถืออย่างน้อย 2 ครั้ง แอปจะคาดรอบจ่ายครั้งถัดไปให้</p>;
   const months = new Map<string, typeof list>();

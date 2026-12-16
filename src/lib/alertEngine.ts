@@ -1,5 +1,7 @@
 // In-app alert engine: evaluates alerts on every live quote while the app is open.
 // When signed in, a trigger is "claimed" via RPC so the server won't push it again.
+import { usdPer } from './portfolio/ccy';
+import { lastUsdThb } from './hooks/usePortfolioView';
 import type { Alert } from '../types';
 import { evaluateAlert, type EAlert } from './alerts';
 import { computePortfolio, unrealized } from './portfolio';
@@ -105,7 +107,9 @@ export function checkTimers(): void {
     let pnl = 0;
     let complete = true;
     for (const h of Object.values(res.holdings)) {
-      pnl += h.realizedPnl;
+      // Thai stocks are in baht: add everything up in USD
+      const f = usdPer(h.symbol, lastUsdThb());
+      pnl += h.realizedPnl * f;
       if (h.qty <= 0) continue;
       const q = quotes[h.symbol];
       if (!q) {
@@ -113,8 +117,8 @@ export function checkTimers(): void {
         continue;
       }
       const u = unrealized(h, q.price);
-      pnl += u.pnl;
-      cost += h.totalCost;
+      pnl += u.pnl * f;
+      cost += h.totalCost * f;
     }
     if (complete) {
       for (const a of port) {

@@ -12,8 +12,8 @@ import { tfLabel } from '../chart/ChartLegend';
 import { CHART_TYPES } from '../indicators/IndicatorsSheet';
 import { ReplayControls } from './Header';
 import { fmtPct, fmtPrice } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
-import { SessionBadge } from '../markets/MarketsPage';
+import { shortName } from '../../lib/data/symbols';
+import { MarketBadge } from '../markets/MarketsPage';
 import { Icon } from '../common/Icon';
 
 const Div = () => <span className="mx-1 h-6 w-px shrink-0 bg-line" />;
@@ -203,7 +203,7 @@ export function DeskToolbar() {
       )}
 
       <div className="ml-auto flex shrink-0 items-center">
-        <span className="mr-2 hidden text-[11px] text-muted 2xl:inline">{isUS(symbol) ? <SessionBadge /> : 'คริปโต · เปิด 24 ชม.'}</span>
+        <span className="mr-2 hidden text-[11px] text-muted 2xl:inline"><MarketBadge symbol={symbol} /></span>
         <TBtn icon="undo" title="ย้อนกลับ (Ctrl+Z)" onClick={() => useDrawings.getState().undo(symbol)} />
         <TBtn icon="redo" title="ทำซ้ำ (Ctrl+Y)" onClick={() => useDrawings.getState().redo(symbol)} />
         <TBtn icon="camera" title="บันทึกภาพกราฟ (Ctrl+Alt+S)" onClick={() => chartCtl.snapshot()} />

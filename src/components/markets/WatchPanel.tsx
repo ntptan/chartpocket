@@ -5,7 +5,7 @@ import { useUi } from '../../store/uiStore';
 import { usePortfolioView } from '../../lib/hooks/usePortfolioView';
 import { useSparkline } from '../../lib/hooks/useSparkline';
 import { fmtPct, fmtPrice } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
+import { marketLabel, shortName } from '../../lib/data/symbols';
 import { Sparkline } from '../common/Sparkline';
 
 function Row({ id, active }: { id: string; active: boolean }) {
@@ -20,7 +20,7 @@ function Row({ id, active }: { id: string; active: boolean }) {
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold">{shortName(id)}</span>
-        <span className="block truncate text-[11px] text-muted">{isUS(id) ? 'หุ้น US' : 'คริปโต'}</span>
+        <span className="block truncate text-[11px] text-muted">{marketLabel(id)}</span>
       </span>
       <span className="w-[64px] shrink-0 opacity-90">
         <Sparkline data={spark} last={q?.price} />

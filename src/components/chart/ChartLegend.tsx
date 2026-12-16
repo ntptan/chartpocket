@@ -2,7 +2,7 @@ import { COMPARE_COLORS } from '../../lib/compare';
 import { useChart, INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
 import { fmtPrice, fmtVol } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
+import { marketLabel, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
 import { useHover, useLast } from './ChartView';
 import { useLegend } from './chartCtl';
@@ -49,7 +49,7 @@ export function ChartLegend() {
     <div className="pointer-events-none absolute top-2 left-3 z-[5] hidden max-w-[calc(100%-120px)] text-[12px] lg:block">
       <div className="num flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
         <span className="text-[13px] font-semibold text-fg">
-          {shortName(symbol)} <span className="font-normal text-muted">· {tfLabel(tf)} · {isUS(symbol) ? 'หุ้น US' : 'คริปโต'}</span>
+          {shortName(symbol)} <span className="font-normal text-muted">· {tfLabel(tf)} · {marketLabel(symbol)}</span>
         </span>
         {bar && (
           <>

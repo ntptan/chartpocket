@@ -135,3 +135,10 @@
   - `settings.goal` {amount, currency, date 'YYYY-MM', returnPct} · `GoalCard` (compact ใต้ Hero / เต็มในแท็บสรุป): ความคืบหน้า, ต้องลงเพิ่มเดือนละ (`requiredMonthly`), ตามแผน DCA ถึงเมื่อไร (`monthsToGoal`)
   - `DividendCalendar`: `projectDividends(trades, held, today, 12)` ใช้ระยะห่างมัธยฐานของปันผลที่บันทึก (ต้อง ≥ 2 ครั้ง) → รอบ 1/3/6/12 เดือน × หุ้นที่ถืออยู่
   - `YearDetail` ในการ์ดแต่ละปี: กำไรขาย + ปันผลรายตัว (`symbolYear`) + ดาวน์โหลด CSV ปีนั้น
+- [x] v1.20 — หุ้นไทย (SET) ผ่าน Yahoo `.BK` ไม่ต้องใช้ key:
+  - id `SET:PTT` (Market `'SET'`, `isSET` / `isStock` / `marketLabel` ใน symbols.ts) · `providerFor` → `usFree` เสมอ (Alpaca มีแค่ US) · `TH_POPULAR` (lib/data/thPopular.ts ชื่อไทย ค้นด้วยภาษาไทยได้) + ค้นจาก Yahoo (`fn=search&th=1` — ไม่มี th=1 ไม่คืนหุ้นไทย กัน build เก่าตีเป็น US)
+  - `_shared/yahoo.ts`: `toYahoo`/`fromYahoo` (SET:PTT ↔ PTT.BK, คืน id เต็ม), `Exchange` {tz, open, cutoff} ต่อ symbol — วันที่/เวลาแท่ง, 4h, withToday ใช้เวลาตลาดนั้น · `yahooUsdThb()` (THB=X) · us-data deploy แล้ว v7 (TICKER รับ `SET:`)
+  - เวลาตลาด `setSession()` 10:00–16:40 กรุงเทพ จ.–ศ. (ไม่มีวันหยุด — Yahoo มีแท่งช่วงเที่ยงด้วย จึงนับเป็นช่วงเดียว) · `setBarEnd` · `MarketBadge` (MarketsPage) แทน SessionBadge ในหัวกราฟ
+  - พอร์ตรวมเป็น USD: `lib/portfolio/ccy.ts` (pure + test) `tradesInUsd(trades, thb)` แปลงเงินบาทด้วยเรตปัจจุบัน (บันทึกเป็น fxRate → ดูเป็น ฿ ได้ตัวเลขบาทตรง) · `usePortfolioView` คืน `res` (USD) + `usdTrades`, แถว `h`/`price` เป็นสกุลของหุ้นเอง, `value/cost/pnl/today` เป็น USD, `fx` = USD ต่อ 1 หน่วยสกุลหุ้น · หมวด `th` หุ้นไทย · กราฟการเติบโตแปลง closes ด้วย
+  - TradeForm: ราคา (บาท), ภาษีปันผล 10%, งบ DCA แปลงตามสกุลหุ้น · CSV: `PTT.BK` → SET:PTT, ตัวเลือก "หุ้นไทย"
+  - check-alerts v9: ราคาหุ้นไทยจาก Yahoo เสมอ, ข้ามตอนตลาดไทยปิด, อินดิเคเตอร์ตาม `setBarEnd`, alert พอร์ตแปลงบาทด้วย THB=X

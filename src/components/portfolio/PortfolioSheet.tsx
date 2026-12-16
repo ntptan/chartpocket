@@ -141,7 +141,7 @@ function Holdings({ onOpen }: { onOpen: (s: string) => void }) {
   const sorted = [...rows].sort((a, b) =>
     sort === 'name' ? a.symbol.localeCompare(b.symbol) : sort === 'pnl' ? b.pnl - a.pnl : sort === 'pct' ? b.pct - a.pct : b.value - a.value,
   );
-  const groups = (['us', 'crypto'] as Category[]).map((c) => ({ c, list: sorted.filter((r) => r.category === c) })).filter((g) => g.list.length);
+  const groups = (['us', 'th', 'crypto'] as Category[]).map((c) => ({ c, list: sorted.filter((r) => r.category === c) })).filter((g) => g.list.length);
 
   return (
     <>
@@ -331,8 +331,8 @@ function HoldingSheet({ symbol, onClose, onForm }: { symbol: string; onClose: ()
         <Stat label="ราคาทุน" value={fmtPrice(h.avgCost)} />
         <Stat label="ราคาล่าสุด" value={fmtPrice(r.price)} />
         <Stat label="วันนี้" value={money(r.today, { signed: true })} cls={pnlClass(r.today)} />
-        <Stat label="ขายไปแล้วได้" value={money(h.realizedPnl, { signed: true })} cls={pnlClass(h.realizedPnl)} />
-        <Stat label="ปันผลสุทธิ" value={money(h.dividends - h.dividendTax)} />
+        <Stat label="ขายไปแล้วได้" value={money(h.realizedPnl * r.fx, { signed: true })} cls={pnlClass(h.realizedPnl)} />
+        <Stat label="ปันผลสุทธิ" value={money((h.dividends - h.dividendTax) * r.fx)} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button className="btn-primary" onClick={() => onForm({ mode: 'trade', initial: { symbol, type: 'buy' } })}>
@@ -621,7 +621,7 @@ function Allocation() {
   const R = 70;
   const C = 2 * Math.PI * R;
   let acc = 0;
-  const cats = (['us', 'crypto'] as Category[])
+  const cats = (['us', 'th', 'crypto'] as Category[])
     .map((c) => ({ c, v: rows.filter((r) => r.category === c).reduce((a, r) => a + r.value, 0) }))
     .filter((x) => x.v > 0);
   return (
@@ -653,7 +653,7 @@ function Allocation() {
         </div>
       </div>
       {cats.length > 1 && (
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className={`mt-4 grid gap-2 ${cats.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {cats.map(({ c, v }) => (
             <div key={c} className="rounded-xl bg-panel p-3">
               <div className="text-xs text-muted">{CATEGORY_LABEL[c]}</div>
@@ -697,7 +697,7 @@ export function CsvTools() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<string[][] | null>(null);
   const [map, setMap] = useState<Partial<Record<TradeField, number>>>({});
-  const [market, setMarket] = useState<'US' | 'BINANCE'>('US');
+  const [market, setMarket] = useState<'US' | 'SET' | 'BINANCE'>('US');
 
   const exportCsv = () => {
     const blob = new Blob([tradesToCsv(trades)], { type: 'text/csv' });
@@ -766,6 +766,7 @@ export function CsvTools() {
           onChange={setMarket}
           items={[
             ['US', 'หุ้น US'],
+            ['SET', 'หุ้นไทย'],
             ['BINANCE', 'คริปโต'],
           ]}
         />

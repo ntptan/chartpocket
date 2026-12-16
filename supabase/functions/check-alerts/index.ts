@@ -11,9 +11,9 @@ import webpush from 'npm:web-push@3.6.7';
 import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_shared/alerts.ts';
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
-import { barClosedJustNow, marketSession, minutesToOpen, usBarEnd } from '../_shared/marketClock.ts';
+import { barClosedJustNow, marketSession, minutesToOpen, setBarEnd, setSession, usBarEnd } from '../_shared/marketClock.ts';
 import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
-import { yahooCandles, yahooQuotes } from '../_shared/yahoo.ts';
+import { yahooCandles, yahooQuotes, yahooUsdThb } from '../_shared/yahoo.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
@@ -92,6 +92,16 @@ async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
 async function closedBars(symbol: string, tf: string): Promise<{ closes: number[]; lastEnd: number | null }> {
   const now = Date.now();
   const m = TF_MIN[tf];
+  if (symbol.startsWith('SET:')) {
+    // Thai stocks (Yahoo .BK): a bar ends one bar later or at the 16:40 close, whichever is first
+    const rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close }));
+    if (tf === '1d') {
+      if (rows.length && setSession(now) === 'open') rows.pop();
+      return { closes: rows.map((b) => b.close), lastEnd: null };
+    }
+    const done = rows.filter((b) => setBarEnd(b.start, m) <= now);
+    return { closes: done.map((b) => b.close), lastEnd: done.length ? setBarEnd(done[done.length - 1].start, m) : null };
+  }
   if (symbol.startsWith('US:')) {
     // a US bar ends one bar later or at the session close, whichever is first (bars start at 9:30)
     const endOf = (startMs: number) => (tf === '1d' ? startMs + 86_400_000 : usBarEnd(startMs, m));
@@ -133,6 +143,10 @@ async function closedBars(symbol: string, tf: string): Promise<{ closes: number[
 function barMayHaveClosed(tf: string, symbol: string, nowMs: number): boolean {
   const m = TF_MIN[tf];
   if (!m) return false;
+  if (symbol.startsWith('SET:')) {
+    if (tf === '1d') return setSession(nowMs - 60_000) === 'open' && setSession(nowMs) !== 'open';
+    return setSession(nowMs - 60_000) === 'open';
+  }
   if (symbol.startsWith('US:')) {
     // daily: right after the close · intraday: only while the session ran a minute ago
     if (tf === '1d') return marketSession(nowMs - 60_000) === 'open' && marketSession(nowMs) !== 'open';
@@ -280,11 +294,19 @@ async function run(): Promise<Record<string, unknown>> {
     }
   }
   const all = [...syms];
-  const [cq, uq] = await Promise.allSettled([
+  const thSyms = all.filter((s) => s.startsWith('SET:'));
+  const [cq, uq, tq, fxq] = await Promise.allSettled([
     binanceQuotes(all.filter((s) => s.startsWith('BINANCE:'))),
     alpacaQuotes(all.filter((s) => s.startsWith('US:'))),
+    // Thai stocks: always Yahoo (.BK)
+    thSyms.length ? yahooQuotes(thSyms) : Promise.resolve([]),
+    // baht → USD for portfolio totals that hold Thai stocks
+    thSyms.length ? yahooUsdThb() : Promise.resolve(null),
   ]);
   const quotes: Record<string, Quote> = { ...(cq.status === 'fulfilled' ? cq.value : {}), ...(uq.status === 'fulfilled' ? uq.value : {}) };
+  if (tq.status === 'fulfilled') for (const q of tq.value) quotes[q.symbol] = { price: q.price, ref: q.ref };
+  const usdThb = fxq.status === 'fulfilled' ? fxq.value : null;
+  const setOpen = setSession(now) === 'open';
   const usOpen = marketSession(now) === 'open';
   const usAny = marketSession(now) !== 'closed';
   const mto = minutesToOpen(now);
@@ -301,6 +323,7 @@ async function run(): Promise<Record<string, unknown>> {
     const ctx: EvalContext = { now };
     if (a.symbol) {
       if (a.symbol.startsWith('US:') && (a.market_hours_only ? !usOpen : !usAny) && a.type !== 'indicator') continue;
+      if (a.symbol.startsWith('SET:') && !setOpen && a.type !== 'indicator') continue;
       const q = quotes[a.symbol];
       if (q) {
         ctx.price = q.price;
@@ -318,15 +341,21 @@ async function run(): Promise<Record<string, unknown>> {
       let cost = 0;
       let complete = true;
       for (const h of Object.values(p.holdings)) {
-        pnl += h.realizedPnl;
+        // Thai stocks are in baht: add up in USD (skip the alert without a rate)
+        const f = h.symbol.startsWith('SET:') ? (usdThb ? 1 / usdThb : NaN) : 1;
+        if (Number.isNaN(f)) {
+          complete = false;
+          break;
+        }
+        pnl += h.realizedPnl * f;
         if (h.qty <= 0) continue;
         const q = quotes[h.symbol];
         if (!q) {
           complete = false;
           break;
         }
-        pnl += unrealized(h, q.price).pnl;
-        cost += h.totalCost;
+        pnl += unrealized(h, q.price).pnl * f;
+        cost += h.totalCost * f;
       }
       if (!complete) continue;
       ctx.portfolioPnl = pnl;

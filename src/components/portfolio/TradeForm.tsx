@@ -6,7 +6,7 @@ import { useUi, toast } from '../../store/uiStore';
 import { computePortfolio, qtyHeldAt } from '../../lib/portfolio';
 import { sellPnl } from '../../lib/portfolio/calc';
 import { providerFor } from '../../lib/data/providers';
-import { isUS, shortName } from '../../lib/data/symbols';
+import { isSET, isStock, isUS, shortName } from '../../lib/data/symbols';
 import { fx } from '../../lib/fx';
 import { zonedToUtc } from '../../lib/time';
 import { fmtDateTh, fmtPct, fmtPrice, fmtQty, pnlClass, todayIso } from '../../lib/format';
@@ -57,16 +57,18 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   const [qtyTouched, setQtyTouched] = useState(initial?.qty != null);
   const [thbNow, setThbNow] = useState<number | null>(null);
   useEffect(() => {
-    if (budget?.currency === 'THB') fx.latest().then(setThbNow);
-  }, [budget?.currency]);
+    if (budget && (budget.currency === 'THB') !== isSET(symbol)) fx.latest().then(setThbNow);
+  }, [budget?.currency, symbol]); // eslint-disable-line react-hooks/exhaustive-deps
   // DCA budget → quantity (fractional shares / coins)
   useEffect(() => {
     if (!budget || qtyTouched) return;
     const p = Number(price.replace(/,/g, ''));
-    const rate = budget.currency === 'THB' ? Number(fxRate) || thbNow : 1;
+    const thb = Number(fxRate) || thbNow;
+    // the budget in the symbol's own currency (Thai stocks are priced in baht)
+    const own = isSET(symbol) ? 'THB' : 'USD';
+    const rate = budget.currency === own ? 1 : thb ? (own === 'THB' ? thb : 1 / thb) : 0;
     if (!(p > 0) || !rate) return;
-    const usd = budget.amount / rate;
-    setQty(String(+(usd / p).toFixed(isUS(symbol) ? 4 : 6)));
+    setQty(String(+((budget.amount * rate) / p).toFixed(isStock(symbol) ? 4 : 6)));
   }, [budget, price, fxRate, thbNow, qtyTouched, symbol]);
 
   // prefill price: latest for today, the day's close for past dates
@@ -168,6 +170,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   };
 
   const total = type === 'dividend' ? (q > 0 ? q * pr : pr) : q * pr;
+  // dividend withholding: 15% for US stocks (with a W-8BEN), 10% for Thai ones
+  const taxRate = isSET(symbol) ? 0.1 : 0.15;
 
   return (
     <div className="space-y-4">
@@ -248,7 +252,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
           {type !== 'split' && (
             <label>
               <span className="label">
-                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isUS(symbol) ? 'USD' : 'USDT'})
+                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isSET(symbol) ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT'})
               </span>
               <input
                 className="field num"
@@ -283,8 +287,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
             <span className="label">ภาษีหัก ณ ที่จ่าย</span>
             <input className="field num" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} />
             {total > 0 && (
-              <button type="button" className="mt-1 text-[11px] text-accent" onClick={() => setTax((total * 0.15).toFixed(2))}>
-                ใช้ 15% ({(total * 0.15).toFixed(2)})
+              <button type="button" className="mt-1 text-[11px] text-accent" onClick={() => setTax((total * taxRate).toFixed(2))}>
+                ใช้ {taxRate * 100}% ({(total * taxRate).toFixed(2)})
               </button>
             )}
           </label>

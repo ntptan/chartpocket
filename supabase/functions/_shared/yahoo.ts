@@ -21,9 +21,31 @@ export interface YQuote {
 const HOSTS = ['https://query1.finance.yahoo.com', 'https://query2.finance.yahoo.com'];
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; ChartPocket/1.0)', Accept: 'application/json' };
 
-/** App ticker (BRK.B) → Yahoo ticker (BRK-B) */
-export const toYahoo = (t: string) => t.replace(/^US:/, '').toUpperCase().replace(/\./g, '-');
-const fromYahoo = (t: string) => t.toUpperCase().replace(/-/g, '.');
+/** App id → Yahoo ticker: US:BRK.B → BRK-B · SET:PTT → PTT.BK (Thai stocks) · THB=X as it is */
+export const toYahoo = (t: string) => {
+  const u = t.toUpperCase();
+  if (u.startsWith('SET:')) return `${u.slice(4)}.BK`;
+  return u.replace(/^US:/, '').replace(/\./g, '-');
+};
+/** Yahoo ticker → app id */
+export const fromYahoo = (t: string) => {
+  const u = t.toUpperCase();
+  if (u.endsWith('.BK')) return `SET:${u.slice(0, -3)}`;
+  return `US:${u.replace(/-/g, '.')}`;
+};
+
+/** Where a symbol trades: time zone, regular session open, and the time after which Yahoo's extra ticks are dropped. */
+interface Exchange {
+  tz: string;
+  /** minutes after midnight */
+  open: number;
+  /** intraday bars stamped at or after this time (HH:mm) aren't real bars */
+  cutoff: string;
+}
+const US: Exchange = { tz: 'America/New_York', open: 570, cutoff: '16:00' };
+// SET: 10:00–12:30 and 14:30–16:30 (+ close auction)
+const SET: Exchange = { tz: 'Asia/Bangkok', open: 600, cutoff: '17:00' };
+const exchangeOf = (sym: string): Exchange => (toYahoo(sym).endsWith('.BK') ? SET : US);
 
 async function yget<T>(path: string): Promise<T> {
   let last = 0;
@@ -85,15 +107,17 @@ function toCandles(res: ChartResult): YCandle[] {
   return out;
 }
 
-const nyDate = (sec: number) => new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+// the exchange's local date / time of a bar (set per request by yahooCandles)
+let ex: Exchange = US;
+const nyDate = (sec: number) => new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: ex.tz });
 
 const nyTime = (sec: number) =>
-  new Date(sec * 1000).toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false });
+  new Date(sec * 1000).toLocaleTimeString('en-GB', { timeZone: ex.tz, hour: '2-digit', minute: '2-digit', hour12: false });
 
-/** 9:30 New York on the same day (Yahoo stamps daily bars at the session open). */
+/** Session open on the same local day (Yahoo stamps daily bars at the session open). */
 function sessionOpen(sec: number): number {
   const [h, mi] = nyTime(sec).split(':').map(Number);
-  return sec - (sec % 60) - (h * 60 + mi - 570) * 60;
+  return sec - (sec % 60) - (h * 60 + mi - ex.open) * 60;
 }
 
 /** Yahoo's daily series can lag a day behind its live price: build today's bar from the quote. */
@@ -194,12 +218,14 @@ export async function yahooCandles(sym: string, tf: string, limit = 500, end?: n
   if (p1 >= p2) return [];
   // Yahoo leaves out the bar that is still forming unless period2 reaches past its start
   const res = await chart(sym, `interval=${t.iv}&period1=${p1}&period2=${p2 + t.sec}&includePrePost=false&events=split`);
+  // no awaits from here on, so the exchange can't change under us
+  ex = exchangeOf(sym);
   let rows = toCandles(res).filter((c) => c.time < p2);
   if (tf === '1w') rows = mergeWeekTail(rows);
   if (tf === '1M') rows = mergeMonthTail(rows);
   if (tf === '1d' || tf === '1w' || tf === '1M') rows = withToday(rows, res, tf, p2);
-  // Yahoo adds a zero-volume tick at the 16:00 close; it isn't a real intraday bar
-  else rows = rows.filter((c) => nyTime(c.time) < '16:00');
+  // Yahoo adds a zero-volume tick at the close; it isn't a real intraday bar
+  else rows = rows.filter((c) => nyTime(c.time) < ex.cutoff);
   if (tf === '4h') rows = toFourHour(rows);
   return rows.slice(-limit);
 }
@@ -212,7 +238,7 @@ export async function yahooQuotes(symbols: string[]): Promise<YQuote[]> {
       const m = res.meta;
       if (m.regularMarketPrice == null) throw new Error('no price');
       return {
-        symbol: `US:${fromYahoo(m.symbol)}`,
+        symbol: fromYahoo(m.symbol),
         price: m.regularMarketPrice,
         ref: m.chartPreviousClose ?? m.previousClose ?? m.regularMarketPrice,
         time: (m.regularMarketTime ?? Math.floor(Date.now() / 1000)) * 1000,
@@ -224,14 +250,35 @@ export async function yahooQuotes(symbols: string[]): Promise<YQuote[]> {
 
 const US_EXCH = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS', 'NAS', 'NYS', 'CXI', 'PNK', 'OQB', 'OQX', 'OEM']);
 
-/** US-listed stocks & ETFs matching the query. */
-export async function yahooSearch(query: string): Promise<{ ticker: string; name: string }[]> {
+/** USD → THB from Yahoo (for adding Thai stocks to a USD total), null when unavailable. */
+export async function yahooUsdThb(): Promise<number | null> {
+  try {
+    const res = await chart('THB=X', 'interval=1d&range=1d');
+    return res.meta.regularMarketPrice ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * US-listed and Thai (SET, `.BK`) stocks & ETFs matching the query.
+ * Thai results only with `withSet` (older app builds read `ticker` as a US ticker); `id` is the full app id.
+ */
+export async function yahooSearch(query: string, withSet = false): Promise<{ ticker: string; name: string; id: string; market: 'US' | 'SET' }[]> {
   const q = query.trim();
   if (!q) return [];
   const r = await yget<{ quotes?: { symbol: string; shortname?: string; longname?: string; quoteType?: string; exchange?: string }[] }>(
     `/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=20&newsCount=0&listsCount=0`,
   );
   return (r.quotes ?? [])
-    .filter((x) => (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') && US_EXCH.has(x.exchange ?? '') && !x.symbol.includes('.'))
-    .map((x) => ({ ticker: fromYahoo(x.symbol), name: x.longname ?? x.shortname ?? x.symbol }));
+    .filter(
+      (x) =>
+        (x.quoteType === 'EQUITY' || x.quoteType === 'ETF') &&
+        ((US_EXCH.has(x.exchange ?? '') && !x.symbol.includes('.')) || (withSet && x.exchange === 'SET' && x.symbol.endsWith('.BK'))),
+    )
+    .map((x) => {
+      const id = fromYahoo(x.symbol);
+      const market = id.startsWith('SET:') ? ('SET' as const) : ('US' as const);
+      return { ticker: id.slice(id.indexOf(':') + 1), name: x.longname ?? x.shortname ?? x.symbol, id, market };
+    });
 }

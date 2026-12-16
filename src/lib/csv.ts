@@ -125,13 +125,15 @@ export interface ImportRow {
   line: number;
 }
 
-export function mapRows(rows: string[][], map: Partial<Record<TradeField, number>>, defaultMarket: 'US' | 'BINANCE'): ImportRow[] {
+export function mapRows(rows: string[][], map: Partial<Record<TradeField, number>>, defaultMarket: 'US' | 'SET' | 'BINANCE'): ImportRow[] {
   return rows.map((r, i) => {
     const get = (f: TradeField) => (map[f] === undefined ? undefined : (r[map[f]!] ?? '').trim());
     const line = i + 2;
     const rawSym = get('symbol');
     if (!rawSym) return { line, error: 'ไม่มีชื่อหุ้น' };
-    const symbol = rawSym.includes(':') ? rawSym.toUpperCase() : `${defaultMarket}:${rawSym.toUpperCase()}`;
+    const up = rawSym.toUpperCase();
+    // PTT.BK (Yahoo style) is a Thai stock
+    const symbol = up.includes(':') ? up : up.endsWith('.BK') ? `SET:${up.slice(0, -3)}` : `${defaultMarket}:${up}`;
     const type = TYPE_ALIASES[(get('type') ?? 'buy').toLowerCase()];
     if (!type) return { line, error: `ไม่รู้จักประเภท "${get('type')}"` };
     const date = toDate(get('date') ?? '');

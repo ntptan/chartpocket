@@ -4,8 +4,8 @@ import { useUi } from '../../store/uiStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useHover, useLast } from '../chart/ChartView';
 import { fmtPct, fmtPrice, fmtVol } from '../../lib/format';
-import { isUS, shortName } from '../../lib/data/symbols';
-import { SessionBadge } from '../markets/MarketsPage';
+import { isStock, shortName } from '../../lib/data/symbols';
+import { MarketBadge } from '../markets/MarketsPage';
 import { Icon } from '../common/Icon';
 import { useReplay } from '../../store/replayStore';
 import { useSettings } from '../../store/settingsStore';
@@ -89,7 +89,7 @@ export function Header() {
               <span className="truncate">{shortName(symbol)}</span>
               <Icon name="chevron" size={18} className="shrink-0 text-muted" />
             </span>
-            <span className="block text-xs text-muted">{isUS(symbol) ? <SessionBadge /> : 'คริปโต · เปิด 24 ชม.'}</span>
+            <span className="block text-xs text-muted"><MarketBadge symbol={symbol} /></span>
           </span>
         </button>
         <button
@@ -102,7 +102,7 @@ export function Header() {
         <div className="ml-auto pr-2 text-right">
           <div className="num text-[20px] leading-tight font-bold">{fmtPrice(price)}</div>
           <div className={`num text-xs font-medium ${up ? 'text-up' : 'text-down'}`}>
-            {fmtPct(ch)} <span className="font-normal text-muted">{isUS(symbol) ? 'วันนี้' : '24 ชม.'}</span>
+            {fmtPct(ch)} <span className="font-normal text-muted">{isStock(symbol) ? 'วันนี้' : '24 ชม.'}</span>
           </div>
         </div>
       </div>

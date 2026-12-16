@@ -25,7 +25,7 @@ export interface Candle {
   volume: number;
 }
 
-export type Market = 'BINANCE' | 'US';
+export type Market = 'BINANCE' | 'US' | 'SET';
 
 export interface SymbolInfo {
   /** Full id, e.g. 'BINANCE:BTCUSDT' or 'US:AAPL' */

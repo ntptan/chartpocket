@@ -4,13 +4,17 @@ import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { computePortfolio, type PHolding } from '../portfolio';
 import { fx } from '../fx';
-import { isUS } from '../data/symbols';
+import { isUS, isSET } from '../data/symbols';
+import { tradesInUsd, usdPer } from '../portfolio/ccy';
 
-export type Category = 'us' | 'crypto';
-export const CATEGORY_LABEL: Record<Category, string> = { us: 'หุ้น US', crypto: 'คริปโต' };
+export type Category = 'us' | 'th' | 'crypto';
+export const CATEGORY_LABEL: Record<Category, string> = { us: 'หุ้น US', th: 'หุ้นไทย', crypto: 'คริปโต' };
 
 export interface HoldingView {
+  /** in the symbol's own currency (baht for SET) */
   h: PHolding;
+  /** USD per one unit of the symbol's currency: value / cost / pnl / today are in USD */
+  fx: number;
   symbol: string;
   category: Category;
   price: number | null;
@@ -26,6 +30,8 @@ export interface HoldingView {
 export const ALLOC_COLORS = ['#e5b442', '#3bb3a8', '#5b8def', '#f08a5d', '#9b7bea', '#e56b9a', '#a3b54a', '#7d8ba1'];
 
 let thbCache: number | null = null;
+/** Last loaded THB per USD, for code outside React (null until a component loaded it). */
+export const lastUsdThb = () => thbCache;
 /** Latest THB per USD (null until loaded / offline). */
 export function useUsdThb(): number | null {
   const [r, setR] = useState(thbCache);
@@ -43,9 +49,13 @@ export function usePortfolioView() {
   const trades = usePortfolio((s) => s.trades);
   const quotes = useUi((s) => s.quotes);
   const method = useSettings((s) => s.costMethod);
-  const res = useMemo(() => computePortfolio(trades, method), [trades, method]);
+  const thb = useUsdThb();
+  const native = useMemo(() => computePortfolio(trades, method), [trades, method]);
+  // totals, stats and yearly summaries add symbols up, so they run on USD amounts
+  const usdTrades = useMemo(() => tradesInUsd(trades, thb), [trades, thb]);
+  const res = useMemo(() => (usdTrades === trades ? native : computePortfolio(usdTrades, method)), [usdTrades, trades, native, method]);
 
-  const open = Object.values(res.holdings).filter((h) => h.qty > 1e-9);
+  const open = Object.values(native.holdings).filter((h) => h.qty > 1e-9);
   let value = 0;
   let cost = 0;
   let today = 0;
@@ -54,21 +64,24 @@ export function usePortfolioView() {
     const q = quotes[h.symbol];
     const price = q?.price ?? null;
     if (price == null) missing++;
-    const v = h.qty * (price ?? h.avgCost);
-    const pnl = price == null ? 0 : v - h.totalCost;
-    const t = q ? h.qty * (q.price - q.ref) : 0;
+    const fx = usdPer(h.symbol, thb);
+    const v = h.qty * (price ?? h.avgCost) * fx;
+    const c = h.totalCost * fx;
+    const pnl = price == null ? 0 : v - c;
+    const t = q ? h.qty * (q.price - q.ref) * fx : 0;
     value += v;
-    cost += h.totalCost;
+    cost += c;
     today += t;
     return {
       h,
+      fx,
       symbol: h.symbol,
-      category: isUS(h.symbol) ? 'us' : 'crypto',
+      category: isUS(h.symbol) ? 'us' : isSET(h.symbol) ? 'th' : 'crypto',
       price,
       value: v,
-      cost: h.totalCost,
+      cost: c,
       pnl,
-      pct: h.totalCost ? (pnl / h.totalCost) * 100 : 0,
+      pct: c ? (pnl / c) * 100 : 0,
       today: t,
       weight: 0,
     };
@@ -82,6 +95,7 @@ export function usePortfolioView() {
   const unreal = value - cost;
   return {
     res,
+    usdTrades,
     rows,
     totals: {
       value,
