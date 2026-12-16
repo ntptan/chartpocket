@@ -57,6 +57,15 @@ export const TOOLS: {
 
 export const toolOf = (t: DrawingType) => TOOLS.find((x) => x.type === t)!;
 
+/** Tools by category: the computer rail shows one button per category, the phone sheet one section each. */
+export const TOOL_GROUPS: { id: string; label: string; tools: DrawingType[] }[] = [
+  { id: 'lines', label: 'เส้น', tools: ['trend', 'ray', 'hline', 'vline', 'arrow', 'channel'] },
+  { id: 'fib', label: 'Fibonacci', tools: ['fib', 'fibext'] },
+  { id: 'wave', label: 'คลื่น Elliott', tools: ['elliott', 'abc', 'triangle', 'wxy'] },
+  { id: 'plan', label: 'แผนเทรด & วัดระยะ', tools: ['long', 'short', 'measure'] },
+  { id: 'note', label: 'กรอบ & ข้อความ', tools: ['rect', 'text'] },
+];
+
 export function describe(d: Drawing): string {
   const [a, b] = d.points;
   switch (d.type) {
@@ -123,40 +132,46 @@ export function DrawSheet() {
 
   return (
     <BottomSheet title="วาดเส้น" onClose={close}>
-      <div className="grid grid-cols-2 gap-2">
-        {TOOLS.map((t, i) => (
+      {TOOL_GROUPS.map((g, gi) => (
+        <section key={g.id} className={gi ? 'mt-3' : ''}>
+          <h3 className="mb-1.5 px-1 text-[11px] font-semibold tracking-wide text-muted">{g.label}</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {g.tools.map(toolOf).map((t, i) => (
+              <button
+                key={t.type}
+                className={`flex min-h-[60px] items-center gap-3 rounded-xl bg-panel2 px-3 py-2 text-left active:ring-2 active:ring-accent ${i === g.tools.length - 1 && g.tools.length % 2 ? 'col-span-2' : ''}`}
+                onClick={() => pick(t.type)}
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-panel" style={{ color }}>
+                  <Icon name={t.icon} size={20} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm leading-tight font-semibold">{t.label}</span>
+                  <span className="block text-[11px] leading-snug text-muted">{t.hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          {g.id === 'wave' && (
           <button
-            key={t.type}
-            className={`flex min-h-[60px] items-center gap-3 rounded-xl bg-panel2 px-3 py-2 text-left active:ring-2 active:ring-accent ${i === TOOLS.length - 1 && TOOLS.length % 2 ? 'col-span-2' : ''}`}
-            onClick={() => pick(t.type)}
+            className="mt-2 flex min-h-[56px] w-full items-center gap-3 rounded-xl bg-accent/12 px-3 py-2 text-left ring-1 ring-accent/40 active:bg-accent/20"
+            onClick={() => {
+              if (hidden) st.setHidden(false);
+              close();
+              st.requestSuggest();
+            }}
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-panel" style={{ color }}>
-              <Icon name={t.icon} size={20} />
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
+              <Icon name="wave" size={20} />
             </span>
-            <span className="min-w-0">
-              <span className="block text-sm leading-tight font-semibold">{t.label}</span>
-              <span className="block text-[11px] leading-snug text-muted">{t.hint}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm leading-tight font-semibold text-accent-ink">ช่วยนับคลื่น Elliott</span>
+              <span className="block text-[11px] leading-snug text-muted">หาจุดกลับตัวจากกราฟช่วงที่เห็น แล้ววางร่างให้ปรับต่อ</span>
             </span>
           </button>
-        ))}
-      </div>
-
-      <button
-        className="mt-2 flex min-h-[56px] w-full items-center gap-3 rounded-xl bg-accent/12 px-3 py-2 text-left ring-1 ring-accent/40 active:bg-accent/20"
-        onClick={() => {
-          if (hidden) st.setHidden(false);
-          close();
-          st.requestSuggest();
-        }}
-      >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
-          <Icon name="wave" size={20} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm leading-tight font-semibold text-accent-ink">ช่วยนับคลื่น Elliott</span>
-          <span className="block text-[11px] leading-snug text-muted">หาจุดกลับตัวจากกราฟช่วงที่เห็น แล้ววางร่างให้ปรับต่อ</span>
-        </span>
-      </button>
+          )}
+        </section>
+      ))}
 
       <div className="mt-3 flex items-center gap-1 rounded-xl bg-panel2/60 py-1 pr-1 pl-3">
         <span className="shrink-0 text-sm text-muted">สีเส้นใหม่</span>

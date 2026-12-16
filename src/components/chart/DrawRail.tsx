@@ -1,11 +1,84 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDrawings } from '../../store/drawingStore';
 import { useChart } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
 import { Icon } from '../common/Icon';
 import { Confirm } from '../layout/BottomSheet';
-import { TOOLS } from './drawings/DrawSheet';
+import { TOOL_GROUPS, toolOf } from './drawings/DrawSheet';
+import { TOOL_KEYS } from '../../lib/shortcuts';
+import type { DrawingType } from '../../types';
+
+const KEY_OF = Object.fromEntries(Object.entries(TOOL_KEYS).map(([k, t]) => [t, `Alt+${k.toUpperCase()}`])) as Partial<Record<DrawingType, string>>;
+const withKey = (t: DrawingType) => (KEY_OF[t] ? `${toolOf(t).label} (${KEY_OF[t]})` : toolOf(t).label);
+
+// the tool each category button shows: the one used last in that category
+const LAST_KEY = 'cp-rail-last';
+const readLast = (): Record<string, DrawingType> => {
+  try {
+    return JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+
+/** All tools of one category, beside the rail. */
+function Flyout({ group, at, onPick, onClose }: { group: (typeof TOOL_GROUPS)[number]; at: { x: number; y: number }; onPick: (t: DrawingType) => void; onClose: () => void }) {
+  const tool = useDrawings((s) => s.tool);
+  const waveTargets = useDrawings((s) => s.waveTargets);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  const st = useDrawings.getState();
+  const row = 'flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px]';
+  const extra = group.id === 'wave' ? 2 : 0;
+  // keep it on screen
+  const top = Math.max(8, Math.min(at.y, window.innerHeight - (group.tools.length + extra) * 38 - 56));
+  return createPortal(
+    <>
+      <div className="fixed inset-0 z-40" onPointerDown={onClose} />
+      <div role="menu" aria-label={group.label} className="fixed z-50 w-64 rounded-xl bg-panel p-1.5 shadow-2xl ring-1 ring-line" style={{ left: at.x, top }}>
+        <div className="px-2 pt-0.5 pb-1 text-[11px] font-semibold tracking-wide text-muted">{group.label}</div>
+        {group.tools.map((t) => {
+          const x = toolOf(t);
+          return (
+            <button key={t} role="menuitem" className={`${row} ${tool === t ? 'bg-accent/15 text-accent-ink' : 'text-fg hover:bg-panel2'}`} onClick={() => onPick(t)}>
+              <Icon name={x.icon} size={18} />
+              <span className="flex-1 truncate">{x.label}</span>
+              {KEY_OF[t] && <span className="num text-[11px] text-muted">{KEY_OF[t]}</span>}
+            </button>
+          );
+        })}
+        {group.id === 'wave' && (
+          <>
+            <div className="mx-2 my-1 h-px bg-line" />
+            <button
+              role="menuitem"
+              className={`${row} text-accent-ink hover:bg-accent/15`}
+              onClick={() => {
+                onClose();
+                st.requestSuggest();
+              }}
+            >
+              <Icon name="wave" size={18} />
+              <span className="flex-1">ช่วยนับคลื่นให้</span>
+            </button>
+            <button role="menuitemcheckbox" aria-checked={waveTargets} className={`${row} text-fg hover:bg-panel2`} onClick={() => st.setWaveTargets(!waveTargets)}>
+              <Icon name="target" size={18} />
+              <span className="flex-1">แสดงเป้าคลื่น</span>
+              <span className={`h-4 w-7 rounded-full p-0.5 transition-colors ${waveTargets ? 'bg-accent' : 'bg-line'}`}>
+                <span className={`block h-3 w-3 rounded-full bg-white transition-transform ${waveTargets ? 'translate-x-3' : ''}`} />
+              </span>
+            </button>
+          </>
+        )}
+      </div>
+    </>,
+    document.body,
+  );
+}
 
 function RailBtn({ icon, label, on, onClick, tone }: { icon: string; label: string; on?: boolean; onClick: () => void; tone?: 'accent' | 'down' }) {
   // the rail scrolls, which would clip a tooltip inside it: draw the tooltip at <body>, beside the button
@@ -40,40 +113,79 @@ function RailBtn({ icon, label, on, onClick, tone }: { icon: string; label: stri
   );
 }
 
-/** Computer layout: drawing tools in a column left of the chart, one click each. */
+/**
+ * Computer layout: drawing tools left of the chart, one button per category showing the tool used last;
+ * the small corner arrow opens the whole category.
+ */
 export function DrawRail() {
   const tool = useDrawings((s) => s.tool);
   const magnet = useDrawings((s) => s.magnet);
   const hidden = useDrawings((s) => s.hidden);
-  const waveTargets = useDrawings((s) => s.waveTargets);
   const all = useDrawings((s) => s.drawings);
   const symbol = useChart((s) => s.symbol);
   const count = useMemo(() => all.filter((d) => d.symbol === symbol && !d.deletedAt).length, [all, symbol]);
   const [ask, setAsk] = useState(false);
+  const [open, setOpen] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [last, setLast] = useState(readLast);
+  const openGroup = TOOL_GROUPS.find((g) => g.id === open?.id);
   const st = useDrawings.getState();
+  // a tool picked anywhere (shortcut, sheet) becomes its category's button
+  useEffect(() => {
+    const g = tool && TOOL_GROUPS.find((x) => x.tools.includes(tool));
+    if (!g || !tool || last[g.id] === tool) return;
+    const next = { ...last, [g.id]: tool };
+    setLast(next);
+    localStorage.setItem(LAST_KEY, JSON.stringify(next));
+  }, [tool, last]);
+  const pick = (t: DrawingType) => {
+    st.setTool(t);
+    if (hidden) st.setHidden(false);
+  };
   return (
     <div className="no-scrollbar hidden w-[52px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
-      {TOOLS.map((t) => (
-        <RailBtn
-          key={t.type}
-          icon={t.icon}
-          label={t.label}
-          on={tool === t.type}
-          onClick={() => {
-            if (tool === t.type) return st.setTool(null);
-            st.setTool(t.type);
-            if (hidden) st.setHidden(false);
+      {TOOL_GROUPS.map((g) => {
+        const cur = g.tools.includes(tool as DrawingType) ? (tool as DrawingType) : last[g.id] && g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0];
+        return (
+          <div key={g.id} className="group relative flex w-full justify-center">
+            <RailBtn
+              icon={toolOf(cur).icon}
+              label={withKey(cur)}
+              on={tool === cur}
+              onClick={() => {
+                if (tool === cur) return st.setTool(null);
+                pick(cur);
+              }}
+            />
+            {/* the category's other tools */}
+            <button
+              className={`absolute top-0 right-0 flex h-10 w-[9px] items-end justify-center rounded-sm pb-1 text-muted hover:bg-panel2 hover:text-fg ${open?.id === g.id ? 'bg-panel2 text-fg' : 'opacity-60 group-hover:opacity-100'}`}
+              aria-label={`${g.label}: เครื่องมือทั้งหมด`}
+              aria-haspopup="menu"
+              aria-expanded={open?.id === g.id}
+              onClick={(e) => {
+                const r = e.currentTarget.parentElement!.getBoundingClientRect();
+                setOpen(open?.id === g.id ? null : { id: g.id, x: r.right + 6, y: r.top - 4 });
+              }}
+            >
+              <svg width="6" height="6" viewBox="0 0 6 6" aria-hidden>
+                <path d="M6 0V6H0Z" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+        );
+      })}
+      {openGroup && open && (
+        <Flyout
+          group={openGroup}
+          at={open}
+          onClose={() => setOpen(null)}
+          onPick={(t) => {
+            setOpen(null);
+            pick(t);
           }}
         />
-      ))}
+      )}
       <div className="my-1 h-px w-7 bg-line" />
-      <RailBtn icon="wave" label="ช่วยนับคลื่น Elliott" tone="accent" onClick={() => st.requestSuggest()} />
-      <RailBtn
-        icon="target"
-        label={waveTargets ? 'เป้าคลื่น Elliott: แสดง (กดเพื่อซ่อน)' : 'เป้าคลื่น Elliott: ซ่อนอยู่ (กดเพื่อแสดง)'}
-        on={waveTargets}
-        onClick={() => st.setWaveTargets(!waveTargets)}
-      />
       <RailBtn icon="magnet" label={magnet ? 'แม่เหล็ก: เปิด' : 'แม่เหล็ก: ปิด'} on={magnet} onClick={() => st.setMagnet(!magnet)} />
       <div className="mt-auto flex flex-col items-center gap-1">
         <RailBtn icon="undo" label="ย้อนกลับ (Ctrl+Z)" onClick={() => st.undo(symbol)} />
