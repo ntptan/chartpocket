@@ -3,6 +3,7 @@ import type { IChartApi } from 'lightweight-charts';
 import { useDrawings, NEEDED_POINTS } from '../../../store/drawingStore';
 import { fmtPrice } from '../../../lib/format';
 import { Icon } from '../../common/Icon';
+import { TOOLS } from './DrawSheet';
 
 const MAG = 120; // magnifier diameter (CSS px)
 const ZOOM = 2;
@@ -86,6 +87,9 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   const price = pos ? priceAt(pos.y) : null;
   const magTop = pos ? Math.max(4, pos.y - LIFT - MAG) : 0;
   const magLeft = pos ? Math.min(Math.max(4, pos.x - MAG / 2), (box.current?.clientWidth ?? 0) - MAG - 4) : 0;
+  const label = tool ? TOOLS.find((t) => t.type === tool)?.label : null;
+  // controls must not start a point
+  const guard = { onPointerDown: (e: React.PointerEvent) => e.stopPropagation() };
 
   return (
     <div
@@ -96,31 +100,51 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
       onPointerUp={up}
       onPointerCancel={() => setPos(null)}
     >
-      <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-panel/95 py-1 pr-1 pl-4 text-sm shadow-lg ring-1 ring-line">
+      <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity ${pos ? 'opacity-0' : ''}`}>
+        <div className="flex items-center gap-2 rounded-full bg-panel/95 px-3.5 py-1.5 text-sm shadow-lg ring-1 ring-line">
+          {label && <span className="font-semibold text-accent-ink">{label}</span>}
           <span>{msg}</span>
-          <button
-            className={`tap flex items-center gap-1 rounded-full px-2 text-xs ${magnet ? 'text-accent-ink' : 'text-muted'}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              useDrawings.getState().setMagnet(!magnet);
-            }}
-            aria-label="แม่เหล็ก"
-          >
-            <Icon name="magnet" size={18} /> {magnet ? 'ดูดราคา' : 'อิสระ'}
-          </button>
-          <button
-            className="tap rounded-full px-3 text-accent"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              onCancel();
-            }}
-          >
-            ยกเลิก
-          </button>
+          {need > 1 && !hint && (
+            <span className="flex gap-1" aria-label={`จุดที่ ${pending.length + 1} จาก ${need}`}>
+              {Array.from({ length: need }, (_, i) => (
+                <span key={i} className={`h-1.5 w-1.5 rounded-full ${i <= pending.length ? 'bg-accent' : 'bg-line'}`} />
+              ))}
+            </span>
+          )}
         </div>
+      </div>
+
+      {/* tool dock: switch tools, magnet and cancel without reopening the sheet */}
+      <div className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity ${pos ? 'pointer-events-none opacity-0' : ''}`} {...guard}>
+        {tool ? (
+          <div className="flex min-w-0 flex-1">
+            {TOOLS.map((t) => (
+              <button
+                key={t.type}
+                className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl ${tool === t.type ? 'bg-accent text-on-accent' : 'text-fg'}`}
+                onClick={() => useDrawings.getState().setTool(t.type)}
+                aria-label={t.label}
+                aria-pressed={tool === t.type}
+              >
+                <Icon name={t.icon} size={20} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="min-w-0 flex-1 px-3 text-sm text-muted">ย้ายจุด</span>
+        )}
+        <span className="mx-1 h-7 w-px shrink-0 bg-line" />
+        <button
+          className={`flex h-11 w-10 shrink-0 items-center justify-center rounded-xl ${magnet ? 'text-accent-ink' : 'text-muted'}`}
+          onClick={() => useDrawings.getState().setMagnet(!magnet)}
+          aria-label={magnet ? 'แม่เหล็ก: ดูดเข้าราคา' : 'แม่เหล็ก: วางอิสระ'}
+          aria-pressed={magnet}
+        >
+          <Icon name="magnet" size={20} />
+        </button>
+        <button className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl text-muted" onClick={onCancel} aria-label="ยกเลิก">
+          <Icon name="x" size={20} />
+        </button>
       </div>
       {pos && (
         <div className="pointer-events-none absolute" style={{ top: magTop, left: magLeft }}>

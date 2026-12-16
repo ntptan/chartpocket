@@ -57,3 +57,6 @@
   - อินดิเคเตอร์ (IndicatorsSheet.tsx): `INDICATOR_DEFAULTS` มี desc/group (trend/momentum/volatility), ชุดสำเร็จรูป (ดูเทรนด์ EMA 20/50/200 · จังหวะเข้า RSI+MACD · ตั้ง stop Supertrend+ATR), ปุ่มเลือกค่าเร็ว, ค่าเริ่มต้น, เอาออกทั้งหมด · ตัวใหม่ `supertrend` (ทับกราฟ เขียว/แดง เว้นช่วงตอนกลับทิศ) และ `atr` (ช่องล่าง) — ช่องล่างดูจาก `INDICATOR_DEFAULTS[k].pane`
   - วาดเส้น (DrawSheet.tsx `TOOLS`): hline / trend / ray (ยืดถึงขอบ) / vline / rect / fib / measure (+ราคา, %, จำนวนแท่ง) · แม่เหล็ก `magnet` ดูดเข้า OHLC ภายใน 28px (`Geometry.toPoint(x, y, magnet)`) สลับได้ใน overlay · ย้อนกลับ `undo(symbol)` · drawings เก็บใน jsonb ไม่ต้อง migration
   - ปุ่มในหัวกราฟมีตัวเลขจำนวนอินดิเคเตอร์/เส้น · เปลี่ยนหุ้นแล้วล้าง series เก่าทันที (ไม่โชว์แท่งของตัวก่อน)
+- [x] v1.6 — UX อินดิเคเตอร์/วาดเส้น:
+  - IndicatorsSheet: การ์ด 2 คอลัมน์มีภาพตัวอย่าง (`indicators/Glyph.tsx`) + ชิปกรองหมวด · แตะตัวที่ใช้อยู่ = เปิดปรับค่า ไม่เพิ่มซ้ำ (ยกเว้น `MULTI` ema/sma) · ปรับค่าด้วย stepper มีผลทันที ปุ่ม ค่าเริ่มต้น/เอาออก/เสร็จ
+  - DrawOverlay: แถบเครื่องมือด้านบนตอนวาด (สลับเครื่องมือ / แม่เหล็ก / ยกเลิก) + ป้ายขั้นตอน 1/2 · อย่าวางอะไรทับมุมล่างซ้าย (โลโก้ attribution)

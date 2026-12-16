@@ -9,12 +9,12 @@ import { COLORS } from './DrawingToolbar';
 import { fmtPrice } from '../../../lib/format';
 
 export const TOOLS: { type: DrawingType; label: string; icon: string; hint: string }[] = [
-  { type: 'hline', label: 'แนวนอน', icon: 'hline', hint: 'แนวรับ/แนวต้าน ตั้งเตือนได้' },
+  { type: 'hline', label: 'แนวนอน', icon: 'hline', hint: 'แนวรับ แนวต้าน' },
   { type: 'trend', label: 'เส้นเทรนด์', icon: 'trend', hint: 'ลากจากจุดถึงจุด' },
   { type: 'ray', label: 'เส้นต่อยาว', icon: 'ray', hint: 'เทรนด์ที่ยืดไปข้างหน้า' },
   { type: 'vline', label: 'แนวตั้ง', icon: 'vline', hint: 'มาร์กวันหรือเวลา' },
   { type: 'rect', label: 'กรอบโซน', icon: 'rect', hint: 'โซนราคาสะสม' },
-  { type: 'fib', label: 'Fibonacci', icon: 'fib', hint: 'ระดับย่อตัว 0.382–0.618' },
+  { type: 'fib', label: 'Fibonacci', icon: 'fib', hint: 'หาจุดย่อตัว' },
   { type: 'measure', label: 'วัดระยะ', icon: 'measure', hint: 'ขึ้น/ลงกี่ % กี่แท่ง' },
 ];
 
@@ -57,54 +57,59 @@ export function DrawSheet() {
 
   return (
     <BottomSheet title="วาดเส้น" onClose={close}>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {TOOLS.map((t) => (
           <button
             key={t.type}
-            className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl bg-panel2 px-1 py-2 text-center active:ring-2 active:ring-accent"
+            className="flex min-h-[60px] items-center gap-3 rounded-xl bg-panel2 px-3 py-2 text-left active:ring-2 active:ring-accent"
             onClick={() => pick(t.type)}
           >
-            <Icon name={t.icon} size={24} />
-            <span className="text-xs leading-tight font-medium">{t.label}</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-panel" style={{ color }}>
+              <Icon name={t.icon} size={20} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm leading-tight font-semibold">{t.label}</span>
+              <span className="block text-[11px] leading-snug text-muted">{t.hint}</span>
+            </span>
           </button>
         ))}
-        <button
-          className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl bg-panel2 px-1 py-2 text-center text-muted disabled:opacity-40"
-          disabled={!drawings.length}
-          onClick={() => {
-            const d = st.undo(symbol);
-            if (d) toast(`ลบ${toolOf(d.type).label}ล่าสุดแล้ว`, 'info', 1500);
-          }}
-        >
-          <Icon name="undo" size={24} />
-          <span className="text-xs leading-tight font-medium">ย้อนกลับ</span>
-        </button>
       </div>
 
-      <div className="mt-4 rounded-xl bg-panel2/60 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="shrink-0 text-sm text-muted">สี</span>
-          <div className="no-scrollbar ml-auto flex overflow-x-auto">
-            {COLORS.map((c) => (
-              <button key={c} className="tap flex shrink-0 items-center justify-center" onClick={() => st.setColor(c)} aria-label={`สี ${c}`}>
-                <span className={`h-6 w-6 rounded-full ${color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel2' : ''}`} style={{ background: c }} />
-              </button>
-            ))}
-          </div>
+      <div className="mt-3 flex items-center gap-1 rounded-xl bg-panel2/60 py-1 pr-1 pl-3">
+        <span className="shrink-0 text-sm text-muted">สีเส้นใหม่</span>
+        <div className="no-scrollbar ml-auto flex overflow-x-auto">
+          {COLORS.map((c) => (
+            <button key={c} className="flex h-11 w-9 shrink-0 items-center justify-center" onClick={() => st.setColor(c)} aria-label={`สี ${c}`} aria-pressed={color === c}>
+              <span className={`h-5 w-5 rounded-full ${color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel2' : ''}`} style={{ background: c }} />
+            </button>
+          ))}
         </div>
-        <Switch label="แม่เหล็ก — ดูดเข้าราคาเปิด/สูง/ต่ำ/ปิด" hint="วางเส้นตรงยอด-ก้นแท่งได้แม่น ปิดเพื่อวางอิสระ" on={magnet} set={st.setMagnet} />
+      </div>
+      <div className="mt-2 rounded-xl bg-panel2/60 px-3">
+        <Switch label="แม่เหล็ก" hint="ดูดจุดเข้าราคาเปิด/สูง/ต่ำ/ปิดของแท่ง" on={magnet} set={st.setMagnet} />
       </div>
 
-      <div className="mt-4 flex items-center justify-between">
-        <h3 className="label mb-0">เส้นบนกราฟนี้ ({drawings.length})</h3>
+      <div className="mt-5 flex items-center gap-1">
+        <h3 className="label mb-0 flex-1">เส้นบนกราฟนี้ ({drawings.length})</h3>
         {drawings.length > 0 && (
-          <button className="flex min-h-11 items-center gap-1 px-1 text-sm text-muted" onClick={() => st.setHidden(!hidden)}>
-            <Icon name={hidden ? 'eye' : 'eyeOff'} size={18} /> {hidden ? 'แสดง' : 'ซ่อน'}ทั้งหมด
-          </button>
+          <>
+            <button
+              className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted"
+              onClick={() => {
+                const d = st.undo(symbol);
+                if (d) toast(`ลบ${toolOf(d.type).label}ล่าสุดแล้ว`, 'info', 1500);
+              }}
+            >
+              <Icon name="undo" size={18} /> ย้อนกลับ
+            </button>
+            <button className="flex min-h-11 items-center gap-1 px-2 text-sm text-muted" onClick={() => st.setHidden(!hidden)}>
+              <Icon name={hidden ? 'eye' : 'eyeOff'} size={18} /> {hidden ? 'แสดง' : 'ซ่อน'}
+            </button>
+          </>
         )}
       </div>
       {drawings.length === 0 ? (
-        <p className="rounded-xl bg-panel2/60 px-3 py-4 text-sm text-muted">ยังไม่มีเส้น — เลือกเครื่องมือด้านบน แล้วแตะบนกราฟ (แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวาง)</p>
+        <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">ยังไม่มีเส้น เลือกเครื่องมือแล้วแตะบนกราฟ แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวางจุด</p>
       ) : (
         <ul className={`rounded-xl bg-panel2/60 px-3 ${hidden ? 'opacity-50' : ''}`}>
           {[...drawings].reverse().map((d) => (
