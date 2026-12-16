@@ -46,6 +46,7 @@ const TF: Record<string, { iv: string; sec: number; maxBack: number }> = {
   '4h': { iv: '60m', sec: 14400, maxBack: 729 * 86400 },
   '1d': { iv: '1d', sec: 86400, maxBack: 40 * 365 * 86400 },
   '1w': { iv: '1wk', sec: 604800, maxBack: 40 * 365 * 86400 },
+  '1M': { iv: '1mo', sec: 2592000, maxBack: 40 * 365 * 86400 },
 };
 
 interface ChartResult {
@@ -103,10 +104,11 @@ function withToday(rows: YCandle[], res: ChartResult, tf: string, p2: number): Y
   const day = nyDate(m.regularMarketTime);
   if (last && nyDate(last.time) >= day) return rows;
   const price = m.regularMarketPrice;
-  if (tf === '1w' && last && Math.floor((Date.parse(day) - Date.parse(nyDate(last.time))) / 86400000) < 7) {
-    last.close = price;
-    last.high = Math.max(last.high, m.regularMarketDayHigh ?? price);
-    last.low = Math.min(last.low, m.regularMarketDayLow ?? price);
+  const sameMonth = tf === '1M' && last && day.slice(0, 7) === nyDate(last.time).slice(0, 7);
+  if (sameMonth || (tf === '1w' && last && Math.floor((Date.parse(day) - Date.parse(nyDate(last.time))) / 86400000) < 7)) {
+    last!.close = price;
+    last!.high = Math.max(last!.high, m.regularMarketDayHigh ?? price);
+    last!.low = Math.min(last!.low, m.regularMarketDayLow ?? price);
     return rows;
   }
   // open of today isn't in the meta; the previous close is the closest stand-in
@@ -122,6 +124,21 @@ function withToday(rows: YCandle[], res: ChartResult, tf: string, p2: number): Y
       volume: m.regularMarketVolume ?? 0,
     },
   ];
+}
+
+/** Same for months: an extra bar inside the current month is folded into it. */
+function mergeMonthTail(rows: YCandle[]): YCandle[] {
+  const out: YCandle[] = [];
+  for (const c of rows) {
+    const prev = out[out.length - 1];
+    if (prev && nyDate(c.time).slice(0, 7) === nyDate(prev.time).slice(0, 7)) {
+      prev.high = Math.max(prev.high, c.high);
+      prev.low = Math.min(prev.low, c.low);
+      prev.close = c.close;
+      prev.volume = Math.max(prev.volume, c.volume);
+    } else out.push({ ...c });
+  }
+  return out;
 }
 
 /** Yahoo sometimes adds the live price as an extra bar inside the current week: fold it in. */
@@ -170,7 +187,7 @@ export async function yahooCandles(sym: string, tf: string, limit = 500, end?: n
   const now = Math.floor(Date.now() / 1000);
   const p2 = Math.min(end ?? now, now);
   // markets trade ~1/4 of the hours → look back further for intraday
-  const factor = tf === '1d' || tf === '1w' ? 1.6 : 6;
+  const factor = tf === '1d' || tf === '1w' || tf === '1M' ? 1.6 : 6;
   const earliest = now - t.maxBack;
   // at least a few days so a short request still reaches past weekends / holidays
   const p1 = Math.max(earliest, p2 - Math.max(Math.ceil(limit * t.sec * factor), 5 * 86400));
@@ -179,7 +196,8 @@ export async function yahooCandles(sym: string, tf: string, limit = 500, end?: n
   const res = await chart(sym, `interval=${t.iv}&period1=${p1}&period2=${p2 + t.sec}&includePrePost=false&events=split`);
   let rows = toCandles(res).filter((c) => c.time < p2);
   if (tf === '1w') rows = mergeWeekTail(rows);
-  if (tf === '1d' || tf === '1w') rows = withToday(rows, res, tf, p2);
+  if (tf === '1M') rows = mergeMonthTail(rows);
+  if (tf === '1d' || tf === '1w' || tf === '1M') rows = withToday(rows, res, tf, p2);
   // Yahoo adds a zero-volume tick at the 16:00 close; it isn't a real intraday bar
   else rows = rows.filter((c) => nyTime(c.time) < '16:00');
   if (tf === '4h') rows = toFourHour(rows);

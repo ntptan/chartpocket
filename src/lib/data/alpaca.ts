@@ -21,6 +21,7 @@ const TF_MAP: Record<Timeframe, string> = {
   '4h': '4Hour',
   '1d': '1Day',
   '1w': '1Week',
+  '1M': '1Month',
 };
 
 const tickerOf = (id: string) => id.replace(/^US:/, '').toUpperCase();
@@ -144,10 +145,12 @@ export const alpacaStream = new AlpacaStream();
 
 function bucketStart(tf: Timeframe, ms: number, current?: Candle): number {
   const sec = Math.floor(ms / 1000);
-  if (tf === '1d' || tf === '1w') {
+  if (tf === '1d' || tf === '1w' || tf === '1M') {
     if (!current) return sec;
     const cur = nyParts(current.time * 1000);
     const now = nyParts(ms);
+    // monthly: same bar until the New York month changes
+    if (tf === '1M') return cur.date.slice(0, 7) === now.date.slice(0, 7) ? current.time : sec;
     if (tf === '1d') return cur.date === now.date ? current.time : current.time + daysBetween(cur.date, now.date) * 86400;
     // weekly: a new bar starts when we've moved into a later Mon–Sun week
     const days = daysBetween(cur.date, now.date);
@@ -170,7 +173,7 @@ export const alpaca: DataProvider = {
     const limit = Math.min(opts?.limit ?? 500, 1000);
     const end = opts?.endTime ? opts.endTime - 1 : Math.floor(Date.now() / 1000);
     // markets are closed most of the time → look back far enough to fill `limit` bars
-    const factor = tf === '1d' || tf === '1w' ? 1.6 : 7;
+    const factor = tf === '1d' || tf === '1w' || tf === '1M' ? 1.6 : 7;
     const start = end - Math.ceil(limit * TF_SECONDS[tf] * factor);
     const p = new URLSearchParams({
       timeframe: TF_MAP[tf],

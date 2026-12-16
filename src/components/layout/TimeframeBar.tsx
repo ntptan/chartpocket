@@ -19,9 +19,10 @@ export function TimeframeBar() {
             onClick={() => setTf(t)}
             className={`tap shrink-0 px-1 text-sm font-medium`}
             aria-pressed={tf === t}
+            aria-label={t === '1M' ? '1 เดือน' : undefined}
           >
             <span className={`inline-flex min-h-8 min-w-10 items-center justify-center rounded-lg px-2 ${tf === t ? 'bg-fg text-bg' : 'text-muted'}`}>
-              {t === '1d' ? '1D' : t === '1w' ? '1W' : t}
+              {t === '1d' ? '1D' : t === '1w' ? '1W' : t === '1M' ? '1เดือน' : t}
             </span>
           </button>
         ))}

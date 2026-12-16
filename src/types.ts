@@ -1,5 +1,6 @@
-export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w';
-export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
+/** '1M' = one month (capital M, as Binance names it); '1m' = one minute */
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w' | '1M';
+export const TIMEFRAMES: Timeframe[] = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
 
 export const TF_SECONDS: Record<Timeframe, number> = {
   '1m': 60,
@@ -10,6 +11,8 @@ export const TF_SECONDS: Record<Timeframe, number> = {
   '4h': 14400,
   '1d': 86400,
   '1w': 604800,
+  /** a month is 28–31 days; ~30 is used only to place drawings past the last bar */
+  '1M': 2592000,
 };
 
 /** time = unix seconds (open time of the bar) */
