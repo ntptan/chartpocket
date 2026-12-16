@@ -3,7 +3,7 @@ import { useUi, type Tab } from '../../store/uiStore';
 import { useAlerts } from '../../store/alertStore';
 import { Icon } from '../common/Icon';
 
-const ITEMS: [Tab, string, string][] = [
+export const NAV_ITEMS: [Tab, string, string][] = [
   ['portfolio', 'wallet', 'พอร์ต'],
   ['markets', 'market', 'ตลาด'],
   ['chart', 'candle', 'กราฟ'],
@@ -17,8 +17,8 @@ export function BottomNav() {
   const alerts = useAlerts((s) => s.alerts);
   const activeAlerts = useMemo(() => alerts.filter((a) => a.active && !a.deletedAt).length, [alerts]);
   return (
-    <nav className="hide-landscape pb-safe relative z-30 grid shrink-0 grid-cols-5 border-t border-line bg-panel">
-      {ITEMS.map(([k, icon, label]) => {
+    <nav className="hide-landscape pb-safe relative z-30 grid shrink-0 grid-cols-5 border-t border-line bg-panel lg:hidden">
+      {NAV_ITEMS.map(([k, icon, label]) => {
         const on = tab === k;
         return (
           <button

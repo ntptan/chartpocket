@@ -511,7 +511,7 @@ export function AlertsPage() {
             (tab === 'active' ? (
               <div className="mt-2">
                 <p className="mb-3 text-sm text-muted">ยังไม่มีการเตือน เริ่มจากแบบที่ใช้บ่อย:</p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                   {TEMPLATES.map(([t, d], i) => (
                     <button key={t} className="min-h-[84px] rounded-2xl bg-panel p-3 text-left" onClick={() => fromTemplate(i)}>
                       <span className="block font-semibold">{t}</span>
@@ -524,36 +524,38 @@ export function AlertsPage() {
             ) : (
               <p className="py-8 text-center text-sm text-muted">ยังไม่มีรายการ</p>
             ))}
-          {groups.map(([g, items]) => (
-            <div key={g} className="mb-3">
-              <div className="mt-3 mb-1 text-[13px] font-semibold text-muted">{g}</div>
-              <ul className="rounded-2xl bg-panel px-3">
-                {items.map((a, i) => (
-                  <li key={a.id} className={`flex items-center gap-1 ${i ? 'border-t border-line' : ''}`}>
-                    <button className="min-h-[60px] min-w-0 flex-1 py-2 text-left" onClick={() => setForm({ draft: draftFrom(a), id: a.id })}>
-                      <span className="block truncate font-semibold">{describe(a)}</span>
-                      <span className="block truncate text-xs text-muted">
-                        {TYPE_LABEL[a.type]} · {a.repeat === 'every' ? `ทุกครั้ง (เว้น ${a.cooldownMin ?? 30} นาที)` : 'ครั้งเดียว'}
-                        {a.lastTriggeredAt ? ` · เตือนเมื่อ ${fmtDateTimeTh(a.lastTriggeredAt, tz)}` : ''}
-                        {a.note ? ` · ${a.note}` : ''}
-                        {SERVER_ONLY.includes(a.type) && !supabase ? ' · ต้องเข้าสู่ระบบ' : ''}
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
+            {groups.map(([g, items]) => (
+              <div key={g} className="mb-3">
+                <div className="mt-3 mb-1 text-[13px] font-semibold text-muted">{g}</div>
+                <ul className="rounded-2xl bg-panel px-3">
+                  {items.map((a, i) => (
+                    <li key={a.id} className={`flex items-center gap-1 ${i ? 'border-t border-line' : ''}`}>
+                      <button className="min-h-[60px] min-w-0 flex-1 py-2 text-left" onClick={() => setForm({ draft: draftFrom(a), id: a.id })}>
+                        <span className="block truncate font-semibold">{describe(a)}</span>
+                        <span className="block truncate text-xs text-muted">
+                          {TYPE_LABEL[a.type]} · {a.repeat === 'every' ? `ทุกครั้ง (เว้น ${a.cooldownMin ?? 30} นาที)` : 'ครั้งเดียว'}
+                          {a.lastTriggeredAt ? ` · เตือนเมื่อ ${fmtDateTimeTh(a.lastTriggeredAt, tz)}` : ''}
+                          {a.note ? ` · ${a.note}` : ''}
+                          {SERVER_ONLY.includes(a.type) && !supabase ? ' · ต้องเข้าสู่ระบบ' : ''}
+                        </span>
+                      </button>
+                      <span className="w-14 shrink-0">
+                        <Switch
+                          label=""
+                          on={a.active}
+                          set={(v) => st.update(a.id, { active: v, ...(v ? { lastTriggeredAt: undefined, lastPrice: undefined } : {}) })}
+                        />
                       </span>
-                    </button>
-                    <span className="w-14 shrink-0">
-                      <Switch
-                        label=""
-                        on={a.active}
-                        set={(v) => st.update(a.id, { active: v, ...(v ? { lastTriggeredAt: undefined, lastPrice: undefined } : {}) })}
-                      />
-                    </span>
-                    <button className="tap flex items-center justify-center text-muted" onClick={() => setDel(a.id)} aria-label="ลบ">
-                      <Icon name="trash" size={20} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+                      <button className="tap flex items-center justify-center text-muted" onClick={() => setDel(a.id)} aria-label="ลบ">
+                        <Icon name="trash" size={20} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </>
       )}
       {tab === 'history' && (

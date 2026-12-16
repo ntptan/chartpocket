@@ -12,6 +12,8 @@ export interface SettingsState {
   alpacaSecret: string;
   alpacaFeed: 'iex' | 'sip';
   holdingsInWatchlist: boolean;
+  /** computer layout: watchlist column beside the chart */
+  deskWatch: boolean;
   showTradeMarkers: boolean;
   showAvgCostLine: boolean;
   sound: boolean;
@@ -44,6 +46,7 @@ export const useSettings = create<SettingsState>()(
       alpacaSecret: '',
       alpacaFeed: 'iex',
       holdingsInWatchlist: true,
+      deskWatch: true,
       showTradeMarkers: true,
       showAvgCostLine: true,
       sound: true,

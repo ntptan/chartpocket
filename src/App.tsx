@@ -1,5 +1,12 @@
 import { useAutoDcaDone } from './components/portfolio/Dca';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { SideNav } from './components/layout/SideNav';
+import { DrawRail } from './components/chart/DrawRail';
+import { WatchPanel } from './components/markets/WatchPanel';
+import { BottomSheet } from './components/layout/BottomSheet';
+import { shortcutFor, SHORTCUT_HELP } from './lib/shortcuts';
+import { useDrawings } from './store/drawingStore';
+import { TIMEFRAMES } from './types';
 import { Header } from './components/layout/Header';
 import { TimeframeBar } from './components/layout/TimeframeBar';
 import { BottomNav } from './components/layout/BottomNav';
@@ -13,7 +20,7 @@ import { AlertsPage } from './components/alerts/AlertsSheet';
 import { PortfolioPage } from './components/portfolio/PortfolioSheet';
 import { SettingsPage } from './components/settings/SettingsSheet';
 import { UpdateBanner } from './components/layout/UpdateBanner';
-import { useUi } from './store/uiStore';
+import { TABS, useUi } from './store/uiStore';
 import { useSettings } from './store/settingsStore';
 import { useWatchlist } from './store/watchlistStore';
 import { useAlerts } from './store/alertStore';
@@ -57,11 +64,85 @@ function useLiveQuotes() {
   }, []);
 }
 
+/** Keyboard shortcuts (mostly for the computer layout); nothing fires while typing in a field. */
+function useShortcuts(onHelp: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const editable = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+      // Alt+digit types a symbol on a Mac keyboard: read the digit from the key position
+      const key = e.altKey && /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : e.key;
+      const sc = shortcutFor({ key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, editable });
+      if (!sc) return;
+      const ui = useUi.getState();
+      const dr = useDrawings.getState();
+      const onChart = ui.tab === 'chart';
+      // an open sheet / dialog handles its own keys (Escape closes it)
+      if (ui.sheet || document.querySelector('[role="dialog"],[role="alertdialog"]')) {
+        if (sc.kind === 'search' && !editable) e.preventDefault();
+        return;
+      }
+      switch (sc.kind) {
+        case 'search':
+          ui.open('search');
+          break;
+        case 'escape':
+          if (dr.tool) dr.setTool(null);
+          else if (dr.selectedId) dr.select(null);
+          else return;
+          break;
+        case 'delete': {
+          if (!onChart || !dr.selectedId) return;
+          const linked = useAlerts.getState().alerts.find((a) => a.drawingId === dr.selectedId && !a.deletedAt);
+          if (linked) useAlerts.getState().remove(linked.id);
+          dr.remove(dr.selectedId);
+          break;
+        }
+        case 'undo':
+          if (!onChart) return;
+          dr.undo(useChart.getState().symbol);
+          break;
+        case 'tf':
+          if (!onChart || !TIMEFRAMES[sc.index]) return;
+          useChart.getState().setTf(TIMEFRAMES[sc.index]);
+          break;
+        case 'tab':
+          ui.goTab(TABS[sc.index]);
+          break;
+        case 'help':
+          onHelp();
+          break;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onHelp]);
+}
+
+function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  return (
+    <BottomSheet title="คีย์ลัด" onClose={onClose}>
+      <ul className="divide-y divide-line">
+        {SHORTCUT_HELP.map(([k, what]) => (
+          <li key={k} className="flex items-center gap-4 py-2.5 text-sm">
+            <kbd className="num min-w-[110px] shrink-0 font-mono text-[12px] font-semibold text-accent-ink">{k}</kbd>
+            <span>{what}</span>
+          </li>
+        ))}
+      </ul>
+    </BottomSheet>
+  );
+}
+
 export default function App() {
   const sheet = useUi((s) => s.sheet);
   const tab = useUi((s) => s.tab);
   const theme = useSettings((s) => s.theme);
+  const [help, setHelp] = useState(false);
+  const showHelp = useMemo(() => () => setHelp(true), []);
   useLiveQuotes();
+  useShortcuts(showHelp);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -96,10 +177,17 @@ export default function App() {
 
   return (
     <div className="app">
-      <main className="relative flex min-h-0 flex-1 flex-col">
+      <SideNav onHelp={showHelp} />
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* the chart stays mounted so switching sections is instant */}
         <Header />
-        <ChartView />
+        <div className="flex min-h-0 flex-1">
+          <DrawRail />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <ChartView />
+          </div>
+          <WatchPanel />
+        </div>
         <TimeframeBar />
         {tab === 'markets' && <MarketsPage />}
         {tab === 'portfolio' && <PortfolioPage />}
@@ -111,6 +199,7 @@ export default function App() {
       {sheet === 'chartType' && <ChartTypeSheet />}
       {sheet === 'indicators' && <IndicatorsSheet />}
       {sheet === 'draw' && <DrawSheet />}
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <UpdateBanner />
       <Toasts />
     </div>

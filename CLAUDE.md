@@ -86,3 +86,10 @@
   - A–B–C: B/A <0.9 zigzag, ≤1.05 flat, >1.05 expanded, >1.382 ผิด · เป้า C ตาม pattern · abc 2–3 จุดก็มี invalid (B เกิน 138% / ย้อนเลย B)
   - `waveChannel(kind, pts, diagonal)` เส้นประจางยาวถึงขอบขวา · `Drawing.show` {targets, ratios, channel} ชิปใน WaveInfo · ฟิลด์ใหม่ sync ใน jsonb (`drawingToRow`)
   - "นับต่อ" (`continueFrom`) เริ่ม A–B–C จากจุด 5 / 1–5 จาก C · ช่วยนับ: RANGE ยอม flat, คะแนน `waveFit` + `waveConfirm` (วอลุ่มคลื่น 3 สูงสุด, RSI divergence ที่ 5/C) → `reasons` ขึ้นในแถบ "ร่างจากแอป"
+- [x] v1.10 — หน้าจอคอม (≥1024px = Tailwind `lg`, `useDesktop()` ใน lib/hooks): มือถือ (<1024) ต้องเหมือนเดิม — style ใหม่ใส่หลัง `lg:` เท่านั้น
+  - `SideNav` (layout/SideNav.tsx, ใช้ `NAV_ITEMS` จาก BottomNav) ซ้าย: 220px มีชื่อ (xl) / 76px ไอคอน · BottomNav `lg:hidden` · `.app` เป็น row ด้วย CSS media (class `.app` ไม่อยู่ใน layer — `lg:flex-row` ชนะไม่ได้)
+  - หน้ากราฟ: `DrawRail` (chart/DrawRail.tsx เครื่องมือ `TOOLS` แนวตั้ง + tooltip) | กราฟ | `WatchPanel` (markets/WatchPanel.tsx, ยุบได้ `settings.deskWatch`)
+  - BottomSheet / Confirm = dialog กลางจอบน lg (`dialog-in`) · `Page` เนื้อหา max-w 1120 กลางจอ · พอร์ต/ตลาด/แจ้งเตือน/ตั้งค่า จัดคอลัมน์ด้วย `lg:grid` / `lg:columns-2`
+  - คีย์ลัด `lib/shortcuts.ts` (`shortcutFor` pure + test, `SHORTCUT_HELP`) ต่อ store ใน `useShortcuts` (App.tsx): `/` Ctrl+K ค้นหา · 1–9 timeframe · Alt+1–5 หมวด (อ่าน `e.code` เพราะ Mac) · Delete ลบเส้นที่เลือก · Ctrl+Z · Esc · ? · ไม่ทำงานตอนพิมพ์ในช่อง / ตอนมี dialog
+  - เมาส์: `cursor: pointer`, hover, scrollbar บาง (`@media (hover: hover)`) · บนคอมเลือกข้อความได้
+  - อย่ารัน `prettier --write` ทั้งไฟล์ (ไม่มี config — จัดรูปแบบใหม่ทั้งไฟล์)

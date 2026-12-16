@@ -65,19 +65,19 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
   // portal: pages are their own stacking layer, and the bottom menu would cover the sheet's last rows
   return createPortal(
     <div
-      className="fixed inset-x-0 z-40 flex flex-col justify-end"
+      className="fixed inset-x-0 z-40 flex flex-col justify-end lg:items-center lg:justify-center lg:p-8"
       style={area ? { top: area.top, height: area.height, paddingTop: area.top > 0 ? 8 : 'calc(env(safe-area-inset-top) + 8px)' } : { top: 0, bottom: 0 }}
       role="dialog"
       aria-modal
     >
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50 lg:bg-black/60 lg:backdrop-blur-[2px]" onClick={onClose} />
       <div
         ref={panel}
-        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${area ? (tall ? 'h-full' : 'max-h-full') : tall ? 'h-[min(88dvh,calc(100dvh-env(safe-area-inset-top)-12px))]' : 'max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-12px))]'}`}
+        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform lg:max-w-[580px] lg:rounded-[20px] lg:ring-1 lg:ring-line ${tall ? 'lg:h-[min(820px,88dvh)]!' : 'lg:max-h-[min(820px,88dvh)]!'} ${area ? (tall ? 'h-full' : 'max-h-full') : tall ? 'h-[min(88dvh,calc(100dvh-env(safe-area-inset-top)-12px))]' : 'max-h-[min(85dvh,calc(100dvh-env(safe-area-inset-top)-12px))]'}`}
       >
         <div className="shrink-0 touch-none" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
-          <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line" />
-          <div className="flex items-center gap-2 px-4 pt-1 pb-2">
+          <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line lg:hidden" />
+          <div className="flex items-center gap-2 px-4 pt-1 pb-2 lg:px-5 lg:pt-4">
             <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
             {right}
             <button className="tap -mr-2 flex items-center justify-center rounded-full text-muted" onClick={onClose} aria-label="ปิด">
@@ -85,7 +85,7 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
             </button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 lg:px-5">{children}</div>
         {footer && <div className="pb-safe shrink-0 border-t border-line px-4 pt-3 pb-3">{footer}</div>}
         {!footer && <div className="pb-safe shrink-0" />}
       </div>
@@ -143,7 +143,7 @@ export function Switch({ label, hint, on, set }: { label: string; hint?: string;
 /** Rendered at <body> so the bottom menu and the chart's layers never cover its buttons. */
 export function Confirm({ text, onYes, onNo, yes = 'ลบ' }: { text: string; onYes: () => void; onNo: () => void; yes?: string }) {
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)]" role="alertdialog" aria-modal onClick={onNo}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 px-4 pt-4 pb-[calc(env(safe-area-inset-bottom)+16px)] lg:items-center" role="alertdialog" aria-modal onClick={onNo}>
       <div className="sheet-anim w-full max-w-sm rounded-2xl bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <p className="mb-4">{text}</p>
         <div className="grid grid-cols-2 gap-2">

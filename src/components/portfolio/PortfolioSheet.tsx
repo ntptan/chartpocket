@@ -158,26 +158,31 @@ function Holdings({ onOpen }: { onOpen: (s: string) => void }) {
           ))}
         </div>
       </div>
-      {groups.map(({ c, list }) => {
-        const v = list.reduce((a, r) => a + r.value, 0);
-        const pnl = list.reduce((a, r) => a + r.pnl, 0);
-        return (
-          <div key={c}>
-            <SectionHead
-              right={
-                <span className="num text-[13px] text-muted">
-                  {money(v)} · <span className={pnlClass(pnl)}>{money(pnl, { signed: true })}</span> · {totals.value ? ((v / totals.value) * 100).toFixed(0) : 0}%
-                </span>
-              }
-            >
-              {CATEGORY_LABEL[c]}
-            </SectionHead>
-            {list.map((r) => (
-              <HoldingRow key={r.symbol} r={r} color={colorOf[r.symbol]} onOpen={() => onOpen(r.symbol)} />
-            ))}
-          </div>
-        );
-      })}
+      <div className={groups.length > 1 ? 'lg:grid lg:grid-cols-2 lg:gap-x-8' : ''}>
+        {groups.map(({ c, list }) => {
+          const v = list.reduce((a, r) => a + r.value, 0);
+          const pnl = list.reduce((a, r) => a + r.pnl, 0);
+          return (
+            <div key={c}>
+              <SectionHead
+                right={
+                  <span className="num text-[13px] text-muted">
+                    {money(v)} · <span className={pnlClass(pnl)}>{money(pnl, { signed: true })}</span> · {totals.value ? ((v / totals.value) * 100).toFixed(0) : 0}%
+                  </span>
+                }
+              >
+                {CATEGORY_LABEL[c]}
+              </SectionHead>
+              {/* one group on a wide screen: its rows in two columns */}
+              <div className={groups.length === 1 ? 'lg:grid lg:grid-cols-2 lg:gap-x-8' : ''}>
+                {list.map((r) => (
+                  <HoldingRow key={r.symbol} r={r} color={colorOf[r.symbol]} onOpen={() => onOpen(r.symbol)} />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }
@@ -852,15 +857,20 @@ export function PortfolioPage() {
         </>
       }
     >
-      <Hero />
-      <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
-      <DcaDueCards onBuy={buyDca} />
-      {rows.length > 0 && (
-        <section className="mt-3 rounded-[22px] bg-panel p-4 pt-3">
-          <h2 className="font-semibold">การเติบโตของพอร์ต</h2>
-          <PortfolioGrowth />
-        </section>
-      )}
+      {/* computer: summary + actions on the left, growth chart beside them */}
+      <div className={rows.length ? 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-5' : ''}>
+        <div>
+          <Hero />
+          <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
+          <DcaDueCards onBuy={buyDca} />
+        </div>
+        {rows.length > 0 && (
+          <section className="mt-3 rounded-[22px] bg-panel p-4 pt-3 lg:mt-0">
+            <h2 className="font-semibold">การเติบโตของพอร์ต</h2>
+            <PortfolioGrowth />
+          </section>
+        )}
+      </div>
       <div className="mt-5">
         <Tabs
           value={tab}
@@ -883,10 +893,16 @@ export function PortfolioPage() {
       {tab === 'history' && <History onForm={setForm} />}
       {tab === 'summary' && (
         <>
-          <SectionHead>สัดส่วนพอร์ต</SectionHead>
-          <Allocation />
-          <SectionHead>สถิติการขาย</SectionHead>
-          <TradeStatsCard />
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+            <div>
+              <SectionHead>สัดส่วนพอร์ต</SectionHead>
+              <Allocation />
+            </div>
+            <div>
+              <SectionHead>สถิติการขาย</SectionHead>
+              <TradeStatsCard />
+            </div>
+          </div>
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
           <Years />
           <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>

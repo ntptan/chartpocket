@@ -137,7 +137,7 @@ export function MarketsPage() {
 
   const section = (title: string, list: string[], editable: boolean) =>
     list.length > 0 && (
-      <>
+      <div>
         <SectionHead
           right={
             editable &&
@@ -151,7 +151,7 @@ export function MarketsPage() {
           {editable ? `ติดตาม · ${title}` : title} <span className="font-normal text-muted">{list.length || ''}</span>
         </SectionHead>
         {editing && editable ? <EditList symbols={list} /> : list.map((id) => <QuoteRow key={id} id={id} sub={heldSub(id)} />)}
-      </>
+      </div>
     );
 
   return (
@@ -179,9 +179,12 @@ export function MarketsPage() {
           ]}
         />
       </div>
-      {(filter === 'all' || filter === 'held') && showHeld && section('ที่ถืออยู่', held, false)}
-      {(filter === 'all' || filter === 'us') && section('หุ้น US', us, true)}
-      {(filter === 'all' || filter === 'crypto') && section('คริปโต', crypto, true)}
+      {/* computer: sections side by side */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 xl:grid-cols-3">
+        {(filter === 'all' || filter === 'held') && showHeld && section('ที่ถืออยู่', held, false)}
+        {(filter === 'all' || filter === 'us') && section('หุ้น US', us, true)}
+        {(filter === 'all' || filter === 'crypto') && section('คริปโต', crypto, true)}
+      </div>
       {filter === 'all' && !editing && symbols.length > 0 && !us.length && !crypto.length && (
         <button className="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted" onClick={() => setEditing(true)}>
           แก้ไขรายการติดตาม ({symbols.length})

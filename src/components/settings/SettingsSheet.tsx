@@ -18,7 +18,7 @@ const TIMEZONES = ['Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Hong_Ko
 /** A labelled group of rows on one panel (iOS-settings style). */
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mb-5">
+    <section className="mb-5 break-inside-avoid">
       <h2 className="mb-1.5 px-1 text-[13px] font-semibold text-muted">{title}</h2>
       <div className="divide-y divide-line rounded-[18px] bg-panel px-4">{children}</div>
       {note && <p className="mt-1.5 px-1 text-xs text-muted">{note}</p>}
@@ -311,130 +311,133 @@ export function SettingsPage() {
     <Page title="ตั้งค่า">
       <AccountCard onOpen={() => setSheet('account')} />
 
-      <Group title="การแจ้งเตือน">
-        <Row icon="bell" label="แจ้งเตือนมือถือ" value={push ? PUSH_LABEL[push] : '…'} tone={push === 'on' ? 'ok' : push === 'off' || push === 'signed-out' ? 'warn' : undefined} onClick={() => setSheet('push')} />
-        <div className="py-1">
-          <Toggle
-            label="ช่วงห้ามรบกวน"
-            hint={quietOn ? `${s.quietStart}–${s.quietEnd} น. ไม่เด้ง แต่ยังเก็บในประวัติ` : 'เช่น ตอนนอน'}
-            on={quietOn}
-            set={(v) => s.set(v ? { quietStart: '22:00', quietEnd: '07:00' } : { quietStart: '', quietEnd: '' })}
-          />
-          {quietOn && (
-            <div className="grid grid-cols-2 gap-2 pb-3">
-              <label className="min-w-0">
-                <span className="label">ตั้งแต่</span>
-                <input type="time" className="field" value={s.quietStart} onChange={(e) => e.target.value && s.set({ quietStart: e.target.value })} />
-              </label>
-              <label className="min-w-0">
-                <span className="label">ถึง</span>
-                <input type="time" className="field" value={s.quietEnd} onChange={(e) => e.target.value && s.set({ quietEnd: e.target.value })} />
-              </label>
-            </div>
-          )}
-        </div>
-        <div className="py-1">
-          <Toggle label="เสียงตอนเปิดแอปอยู่" on={s.sound} set={(v) => s.set({ sound: v })} />
-        </div>
-      </Group>
-
-      <Group title="พอร์ต">
-        <Field label="แสดงเงินเป็น">
-          <div className="w-32">
-            <Segmented
-              small
-              value={s.displayCcy}
-              onChange={(v) => s.set({ displayCcy: v })}
-              items={[
-                ['USD', '$'],
-                ['THB', '฿ บาท'],
-              ]}
+      {/* computer: groups flow into two columns */}
+      <div className="lg:columns-2 lg:gap-8">
+        <Group title="การแจ้งเตือน">
+          <Row icon="bell" label="แจ้งเตือนมือถือ" value={push ? PUSH_LABEL[push] : '…'} tone={push === 'on' ? 'ok' : push === 'off' || push === 'signed-out' ? 'warn' : undefined} onClick={() => setSheet('push')} />
+          <div className="py-1">
+            <Toggle
+              label="ช่วงห้ามรบกวน"
+              hint={quietOn ? `${s.quietStart}–${s.quietEnd} น. ไม่เด้ง แต่ยังเก็บในประวัติ` : 'เช่น ตอนนอน'}
+              on={quietOn}
+              set={(v) => s.set(v ? { quietStart: '22:00', quietEnd: '07:00' } : { quietStart: '', quietEnd: '' })}
             />
-          </div>
-        </Field>
-        <Field label="คิดทุนตอนขาย">
-          <div className="w-40">
-            <Segmented
-              small
-              value={s.costMethod}
-              onChange={(v) => s.set({ costMethod: v })}
-              items={[
-                ['avg', 'เฉลี่ย'],
-                ['fifo', 'FIFO'],
-              ]}
-            />
-          </div>
-        </Field>
-        <p className="-mt-1 pb-2 text-xs text-muted">
-          {s.costMethod === 'fifo'
-            ? 'FIFO: ขายหุ้นที่ซื้อก่อนออกก่อน กำไรแต่ละครั้งและทุนที่เหลือคิดจากล็อตจริง (ใช้บ่อยตอนคิดภาษี)'
-            : 'เฉลี่ย: ทุนต่อหุ้นเท่ากันทุกหุ้น เหมือนแอปโบรกส่วนใหญ่'}{' '}
-          · แจ้งเตือนจากทุนใช้ทุนเฉลี่ยเสมอ
-        </p>
-        <div className="py-1">
-          <Toggle label="ซ่อนตัวเลขเงิน" hint="เช่น ตอนเปิดแอปต่อหน้าคนอื่น" on={s.hideAmounts} set={(v) => s.set({ hideAmounts: v })} />
-        </div>
-        <div className="py-1">
-          <Toggle label="หุ้นที่ถือในหน้าตลาด" on={s.holdingsInWatchlist} set={(v) => s.set({ holdingsInWatchlist: v })} />
-        </div>
-      </Group>
-
-      <Group title="กราฟและหน้าตา">
-        <Field label="ธีม">
-          <div className="w-36">
-            <Segmented
-              small
-              value={s.theme}
-              onChange={(t) => s.set({ theme: t })}
-              items={[
-                ['dark', 'มืด'],
-                ['light', 'สว่าง'],
-              ]}
-            />
-          </div>
-        </Field>
-        <div className="py-1">
-          <Toggle label="จุดซื้อ/ขายบนกราฟ" on={s.showTradeMarkers} set={(v) => s.set({ showTradeMarkers: v })} />
-        </div>
-        <div className="py-1">
-          <Toggle label="เส้นราคาทุนบนกราฟ" on={s.showAvgCostLine} set={(v) => s.set({ showAvgCostLine: v })} />
-        </div>
-        <div className="py-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span>สีแท่งเทียน</span>
-            {!defaultColors && (
-              <button className="min-h-8 text-sm font-medium text-accent-ink" onClick={() => s.set({ upColor: '#2fbf87', downColor: '#f2626f' })}>
-                ใช้สีเริ่มต้น
-              </button>
+            {quietOn && (
+              <div className="grid grid-cols-2 gap-2 pb-3">
+                <label className="min-w-0">
+                  <span className="label">ตั้งแต่</span>
+                  <input type="time" className="field" value={s.quietStart} onChange={(e) => e.target.value && s.set({ quietStart: e.target.value })} />
+                </label>
+                <label className="min-w-0">
+                  <span className="label">ถึง</span>
+                  <input type="time" className="field" value={s.quietEnd} onChange={(e) => e.target.value && s.set({ quietEnd: e.target.value })} />
+                </label>
+              </div>
             )}
           </div>
-          <div className="flex gap-2">
-            <ColorDot label="ขึ้น" value={s.upColor} onChange={(v) => s.set({ upColor: v })} />
-            <ColorDot label="ลง" value={s.downColor} onChange={(v) => s.set({ downColor: v })} />
+          <div className="py-1">
+            <Toggle label="เสียงตอนเปิดแอปอยู่" on={s.sound} set={(v) => s.set({ sound: v })} />
           </div>
-        </div>
-        <Field label="เขตเวลา">
-          <select className="field w-auto max-w-[55%] py-1.5 text-sm" value={s.timezone} onChange={(e) => s.set({ timezone: e.target.value })}>
-            {TIMEZONES.map((z) => (
-              <option key={z}>{z}</option>
-            ))}
-          </select>
-        </Field>
-      </Group>
+        </Group>
 
-      <Group title="ข้อมูลราคา" note="ใช้ได้ทันทีทั้งคริปโตและหุ้น US · ใส่ key Alpaca (ฟรี) ถ้าอยากได้ราคาหุ้น US แบบเรียลไทม์">
-        <Row icon="market" label="หุ้น US เรียลไทม์ (Alpaca)" value={s.alpacaKey ? 'เรียลไทม์' : 'ไม่ใส่ก็ได้'} tone={s.alpacaKey ? 'ok' : undefined} onClick={() => setSheet('us')} />
-        <Row icon="database" label="แหล่งข้อมูลคริปโต" value={s.binanceRest === DEFAULT_BINANCE_REST ? 'ค่าเริ่มต้น' : 'กำหนดเอง'} onClick={() => setSheet('crypto')} />
-      </Group>
+        <Group title="พอร์ต">
+          <Field label="แสดงเงินเป็น">
+            <div className="w-32">
+              <Segmented
+                small
+                value={s.displayCcy}
+                onChange={(v) => s.set({ displayCcy: v })}
+                items={[
+                  ['USD', '$'],
+                  ['THB', '฿ บาท'],
+                ]}
+              />
+            </div>
+          </Field>
+          <Field label="คิดทุนตอนขาย">
+            <div className="w-40">
+              <Segmented
+                small
+                value={s.costMethod}
+                onChange={(v) => s.set({ costMethod: v })}
+                items={[
+                  ['avg', 'เฉลี่ย'],
+                  ['fifo', 'FIFO'],
+                ]}
+              />
+            </div>
+          </Field>
+          <p className="-mt-1 pb-2 text-xs text-muted">
+            {s.costMethod === 'fifo'
+              ? 'FIFO: ขายหุ้นที่ซื้อก่อนออกก่อน กำไรแต่ละครั้งและทุนที่เหลือคิดจากล็อตจริง (ใช้บ่อยตอนคิดภาษี)'
+              : 'เฉลี่ย: ทุนต่อหุ้นเท่ากันทุกหุ้น เหมือนแอปโบรกส่วนใหญ่'}{' '}
+            · แจ้งเตือนจากทุนใช้ทุนเฉลี่ยเสมอ
+          </p>
+          <div className="py-1">
+            <Toggle label="ซ่อนตัวเลขเงิน" hint="เช่น ตอนเปิดแอปต่อหน้าคนอื่น" on={s.hideAmounts} set={(v) => s.set({ hideAmounts: v })} />
+          </div>
+          <div className="py-1">
+            <Toggle label="หุ้นที่ถือในหน้าตลาด" on={s.holdingsInWatchlist} set={(v) => s.set({ holdingsInWatchlist: v })} />
+          </div>
+        </Group>
 
-      <Group title="ข้อมูลของฉัน" note="สำรองรายการซื้อขายเป็นไฟล์ หรือนำเข้าจากแอปโบรกเกอร์">
-        <Row icon="download" label="นำเข้า / ส่งออก CSV" onClick={() => setSheet('csv')} />
-      </Group>
+        <Group title="กราฟและหน้าตา">
+          <Field label="ธีม">
+            <div className="w-36">
+              <Segmented
+                small
+                value={s.theme}
+                onChange={(t) => s.set({ theme: t })}
+                items={[
+                  ['dark', 'มืด'],
+                  ['light', 'สว่าง'],
+                ]}
+              />
+            </div>
+          </Field>
+          <div className="py-1">
+            <Toggle label="จุดซื้อ/ขายบนกราฟ" on={s.showTradeMarkers} set={(v) => s.set({ showTradeMarkers: v })} />
+          </div>
+          <div className="py-1">
+            <Toggle label="เส้นราคาทุนบนกราฟ" on={s.showAvgCostLine} set={(v) => s.set({ showAvgCostLine: v })} />
+          </div>
+          <div className="py-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span>สีแท่งเทียน</span>
+              {!defaultColors && (
+                <button className="min-h-8 text-sm font-medium text-accent-ink" onClick={() => s.set({ upColor: '#2fbf87', downColor: '#f2626f' })}>
+                  ใช้สีเริ่มต้น
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <ColorDot label="ขึ้น" value={s.upColor} onChange={(v) => s.set({ upColor: v })} />
+              <ColorDot label="ลง" value={s.downColor} onChange={(v) => s.set({ downColor: v })} />
+            </div>
+          </div>
+          <Field label="เขตเวลา">
+            <select className="field w-auto max-w-[55%] py-1.5 text-sm" value={s.timezone} onChange={(e) => s.set({ timezone: e.target.value })}>
+              {TIMEZONES.map((z) => (
+                <option key={z}>{z}</option>
+              ))}
+            </select>
+          </Field>
+        </Group>
 
-      <Group title="แอป">
-        <Row icon="refresh" label="ตรวจหาเวอร์ชันใหม่" value={`อัปเดตล่าสุด ${BUILT}`} onClick={() => void checkForUpdate(true)} />
-        <Row icon="info" label="เกี่ยวกับแอป" value={`เวอร์ชัน ${__APP_VERSION__}`} onClick={() => setSheet('about')} />
-      </Group>
+        <Group title="ข้อมูลราคา" note="ใช้ได้ทันทีทั้งคริปโตและหุ้น US · ใส่ key Alpaca (ฟรี) ถ้าอยากได้ราคาหุ้น US แบบเรียลไทม์">
+          <Row icon="market" label="หุ้น US เรียลไทม์ (Alpaca)" value={s.alpacaKey ? 'เรียลไทม์' : 'ไม่ใส่ก็ได้'} tone={s.alpacaKey ? 'ok' : undefined} onClick={() => setSheet('us')} />
+          <Row icon="database" label="แหล่งข้อมูลคริปโต" value={s.binanceRest === DEFAULT_BINANCE_REST ? 'ค่าเริ่มต้น' : 'กำหนดเอง'} onClick={() => setSheet('crypto')} />
+        </Group>
+
+        <Group title="ข้อมูลของฉัน" note="สำรองรายการซื้อขายเป็นไฟล์ หรือนำเข้าจากแอปโบรกเกอร์">
+          <Row icon="download" label="นำเข้า / ส่งออก CSV" onClick={() => setSheet('csv')} />
+        </Group>
+
+        <Group title="แอป">
+          <Row icon="refresh" label="ตรวจหาเวอร์ชันใหม่" value={`อัปเดตล่าสุด ${BUILT}`} onClick={() => void checkForUpdate(true)} />
+          <Row icon="info" label="เกี่ยวกับแอป" value={`เวอร์ชัน ${__APP_VERSION__}`} onClick={() => setSheet('about')} />
+        </Group>
+      </div>
 
       {sheet && (
         <BottomSheet title={SHEET_TITLE[sheet]} onClose={() => setSheet(null)}>
