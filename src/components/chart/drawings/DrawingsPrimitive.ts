@@ -671,11 +671,17 @@ function drawWaves(
   if (xy.length >= 3) {
     ctx.font = '600 11px system-ui, sans-serif';
     const name = waveName(kind, w, opts);
-    const top = Math.min(...xy.map((p) => p.y)) - (corrective ? 58 : 36);
-    const x0 = Math.min(Math.max(4, xy[0].x - 8), right - ctx.measureText(name).width - 8);
+    // at the front end of the count: beside the last point's label (above a peak, below a trough)
+    const end = xy[xy.length - 1];
+    const i = xy.length - 1;
+    const up = (i % 2 === 1) === w.dir > 0;
+    const cy = end.y + (up ? -1 : 1) * (corrective ? 36 : 15);
+    const tw = ctx.measureText(name).width;
+    // right of the label, or left of it when the right edge is too close
+    const x0 = end.x + 16 + tw + 8 <= right ? end.x + 16 : end.x - 16 - tw;
     ctx.save();
     ctx.globalAlpha = focus || selected ? 1 : 0.65;
-    pillText(ctx, name, x0, Math.max(14, top), broken || bad.size ? BAD : d.color);
+    pillText(ctx, name, Math.max(4, x0), Math.max(14, cy + 4), broken || bad.size ? BAD : d.color);
     ctx.restore();
   }
 
