@@ -10,6 +10,7 @@ import { fmtDateTimeTh } from '../../lib/format';
 import { BottomSheet, Segmented, Switch } from '../layout/BottomSheet';
 import { Page } from '../layout/Page';
 import { Icon } from '../common/Icon';
+import { checkForUpdate } from '../layout/UpdateBanner';
 import { CsvTools } from '../portfolio/PortfolioSheet';
 
 const TIMEZONES = ['Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Hong_Kong', 'Europe/London', 'America/New_York', 'UTC'];
@@ -26,6 +27,8 @@ function Group({ title, note, children }: { title: string; note?: string; childr
 }
 
 /** A tappable row: icon, label, current value, chevron. */
+const BUILT = new Date(__BUILD_TIME__).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 function Row({ icon, label, value, onClick, tone }: { icon: string; label: string; value?: ReactNode; onClick: () => void; tone?: 'warn' | 'ok' }) {
   return (
     <button className="flex min-h-[54px] w-full items-center gap-3 text-left" onClick={onClick}>
@@ -410,6 +413,7 @@ export function SettingsPage() {
       </Group>
 
       <Group title="แอป">
+        <Row icon="refresh" label="ตรวจหาเวอร์ชันใหม่" value={`อัปเดตล่าสุด ${BUILT}`} onClick={() => void checkForUpdate(true)} />
         <Row icon="info" label="เกี่ยวกับแอป" value={`เวอร์ชัน ${__APP_VERSION__}`} onClick={() => setSheet('about')} />
       </Group>
 

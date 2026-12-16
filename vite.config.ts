@@ -8,7 +8,7 @@ import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
   base: '/chartpocket/',
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
