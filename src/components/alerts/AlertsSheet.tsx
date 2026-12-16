@@ -1,3 +1,4 @@
+import { DcaReminderList } from '../portfolio/Dca';
 import { useEffect, useMemo, useState } from 'react';
 import type { Alert, AlertParams, AlertType, Timeframe } from '../../types';
 import { useAlerts } from '../../store/alertStore';
@@ -503,6 +504,7 @@ export function AlertsPage() {
           ['history', 'ประวัติ'],
         ]}
       />
+      {tab === 'active' && <DcaReminderList />}
       {tab !== 'history' && (
         <>
           {!list.length &&

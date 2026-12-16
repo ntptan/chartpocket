@@ -10,7 +10,7 @@ import { fmtDateTh, fmtMoney, fmtMonthTh, fmtPct, fmtPrice, fmtQty, pnlClass } f
 import { shortName } from '../../lib/data/symbols';
 import { guessMapping, mapRows, parseCsv, tradeKey, tradesToCsv, TRADE_FIELDS, type TradeField } from '../../lib/csv';
 import { ALLOC_COLORS, CATEGORY_LABEL, useMoney, usePortfolioView, useUsdThb, type Category, type HoldingView } from '../../lib/hooks/usePortfolioView';
-import { BottomSheet, Confirm, Segmented, Switch, Tabs } from '../layout/BottomSheet';
+import { BottomSheet, Confirm, Segmented, Tabs } from '../layout/BottomSheet';
 import { HeadBtn, Page, SectionHead } from '../layout/Page';
 import { Icon } from '../common/Icon';
 import { TradeForm, type TradeMode } from './TradeForm';
@@ -18,7 +18,7 @@ import { BUY_TAG, DcaDueCards, DcaTab } from './Dca';
 import { PortfolioGrowth, SymbolGrowth } from './Growth';
 import { useDca } from '../../store/dcaStore';
 
-type Tab = 'holdings' | 'dca' | 'history' | 'year' | 'alloc' | 'data';
+type Tab = 'holdings' | 'dca' | 'history' | 'summary';
 type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
 
 export const TYPE_TH: Record<TradeType, string> = { buy: 'ซื้อ', sell: 'ขาย', dividend: 'ปันผล', split: 'แตกหุ้น', fee: 'ค่าธรรมเนียม' };
@@ -51,7 +51,6 @@ function Hero() {
         <Stat label="กำไรที่ยังไม่ขาย" value={money(totals.unreal, { signed: true })} sub={fmtPct(totals.unrealPct)} cls={pnlClass(totals.unreal)} />
         <Stat label="กำไรรวมทั้งหมด" value={money(totals.total, { signed: true })} sub="รวมขายแล้ว+ปันผล" cls={pnlClass(totals.total)} />
       </div>
-      <PortfolioGrowth />
     </section>
   );
 }
@@ -128,8 +127,6 @@ function Holdings({ onOpen }: { onOpen: (s: string) => void }) {
   const { rows, totals } = usePortfolioView();
   const money = useMoney();
   const sort = useSettings((s) => s.holdingSort);
-  const showAvg = useSettings((s) => s.showAvgCostLine);
-  const showMarkers = useSettings((s) => s.showTradeMarkers);
   const colorOf = useMemo(() => Object.fromEntries(rows.map((r, i) => [r.symbol, ALLOC_COLORS[i % ALLOC_COLORS.length]])), [rows]);
 
   if (!rows.length)
@@ -181,10 +178,6 @@ function Holdings({ onOpen }: { onOpen: (s: string) => void }) {
           </div>
         );
       })}
-      <div className="mt-5 rounded-2xl bg-panel px-3">
-        <Switch label="จุดซื้อ/ขายบนกราฟ" on={showMarkers} set={(v) => useSettings.getState().set({ showTradeMarkers: v })} />
-        <Switch label="เส้นราคาทุนบนกราฟ" on={showAvg} set={(v) => useSettings.getState().set({ showAvgCostLine: v })} />
-      </div>
     </>
   );
 }
@@ -607,7 +600,7 @@ const FIELD_TH: Record<TradeField, string> = {
   tags: 'แท็ก',
 };
 
-function CsvTools() {
+export function CsvTools() {
   const trades = usePortfolio((s) => s.trades);
   const savedMap = usePortfolio((s) => s.csvMapping);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -776,8 +769,14 @@ export function PortfolioPage() {
       }
     >
       <Hero />
-      <DcaDueCards onBuy={buyDca} />
       <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
+      <DcaDueCards onBuy={buyDca} />
+      {rows.length > 0 && (
+        <section className="mt-3 rounded-[22px] bg-panel p-4 pt-3">
+          <h2 className="font-semibold">การเติบโตของพอร์ต</h2>
+          <PortfolioGrowth />
+        </section>
+      )}
       <div className="mt-5">
         <Tabs
           value={tab}
@@ -786,9 +785,7 @@ export function PortfolioPage() {
             ['holdings', 'หุ้นที่ถือ'],
             ['dca', 'DCA'],
             ['history', 'ประวัติ'],
-            ['year', 'สรุปรายปี'],
-            ['alloc', 'สัดส่วน'],
-            ['data', 'ไฟล์ CSV'],
+            ['summary', 'สัดส่วน & รายปี'],
           ]}
         />
       </div>
@@ -800,9 +797,15 @@ export function PortfolioPage() {
       {tab === 'holdings' && <Holdings onOpen={setDetail} />}
       {tab === 'dca' && <DcaTab onBuy={buyDca} openId={dcaOpen} onOpened={() => setDcaOpen(null)} />}
       {tab === 'history' && <History onForm={setForm} />}
-      {tab === 'year' && <Years />}
-      {tab === 'alloc' && <Allocation />}
-      {tab === 'data' && <CsvTools />}
+      {tab === 'summary' && (
+        <>
+          <SectionHead>สัดส่วนพอร์ต</SectionHead>
+          <Allocation />
+          <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
+          <Years />
+          <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>
+        </>
+      )}
 
       {detail && !form && <HoldingSheet symbol={detail} onClose={() => setDetail(null)} onForm={setForm} />}
       {form && (

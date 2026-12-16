@@ -435,7 +435,7 @@ export function DcaDueCards({ onBuy }: { onBuy: (plan: DcaPlan, round: string) =
             </div>
             <div className="num truncate text-xs text-muted">
               {ccy(p.amount, p.currency, true)} ·{' '}
-              {daysLate(round!, today) > 0 ? <span className="text-accent-ink">เลยมา {daysLate(round!, today)} วัน (รอบ {fmtDateTh(round!)})</span> : `ถึงรอบวันนี้`}
+              {daysLate(round!, today) > 0 ? <span className="text-accent-ink">เลยมา {daysLate(round!, today)} วัน</span> : 'ถึงรอบวันนี้'}
             </div>
           </div>
           <button
@@ -559,6 +559,45 @@ export function DcaTab({ onBuy, openId, onOpened }: { onBuy: (plan: DcaPlan, rou
           <DcaForm initial={form.plan} onDone={() => setForm(null)} />
         </BottomSheet>
       )}
+    </div>
+  );
+}
+
+/** DCA reminders, listed on the Alerts page next to price alerts. Tap → the plan in พอร์ต. */
+export function DcaReminderList() {
+  const plans = useDca((s) => s.plans);
+  const tz = useSettings((s) => s.timezone);
+  const ccy = useCcy();
+  const today = todayIso(tz);
+  const live = plans.filter((p) => !p.deletedAt && p.active);
+  if (!live.length) return null;
+  return (
+    <div className="mb-4">
+      <SectionHead>เตือนรอบ DCA</SectionHead>
+      <div className="divide-y divide-line rounded-2xl bg-panel px-3">
+        {live.map((p) => {
+          const round = pendingRound(p, today);
+          const late = round ? daysLate(round, today) : 0;
+          return (
+            <button key={p.id} className="flex min-h-[58px] w-full items-center gap-3 text-left" onClick={() => useUi.getState().open('portfolio', { dca: p.id })}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel2">
+                <Icon name="calc" size={16} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">
+                  {shortName(p.symbol)} <span className="num font-normal text-muted">{ccy(p.amount, p.currency, true)}</span>
+                </span>
+                <span className="block truncate text-xs text-muted">
+                  {scheduleText(p)} · {p.remindTime} น.
+                </span>
+              </span>
+              <span className={`shrink-0 text-xs font-medium ${round ? 'text-accent-ink' : 'text-muted'}`}>
+                {round ? (late ? `ค้าง ${late} วัน` : 'วันนี้') : `ถัดไป ${fmtDateTh(nextDue(p, today))}`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
