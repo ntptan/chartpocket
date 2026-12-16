@@ -580,7 +580,13 @@ function drawWaves(
     ctx.restore();
   }
 
-  // legs
+  // legs ('none' = labels only; a faint guide while picked so the count can still be edited)
+  const noLegs = d.dash === 'none';
+  ctx.save();
+  if (noLegs) {
+    ctx.globalAlpha = selected ? 0.3 : 0;
+    ctx.setLineDash([4, 4]);
+  }
   for (let i = 1; i < xy.length; i++) {
     ctx.strokeStyle = bad.has(i) ? BAD : d.color;
     ctx.beginPath();
@@ -588,6 +594,7 @@ function drawWaves(
     ctx.lineTo(xy[i].x, xy[i].y);
     ctx.stroke();
   }
+  ctx.restore();
 
   // ratio of each leg beside its middle, on a dark pill so candles don't hide it
   ctx.font = `${selected ? 600 : 500} 10px system-ui, sans-serif`;

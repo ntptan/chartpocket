@@ -453,9 +453,9 @@ export const COLORS = ['#38bdf8', '#22c55e', '#ef4444', '#eab308', '#a855f7', '#
 /** Small picture of a line style, for the style buttons */
 function LineSample({ dash, width, color }: { dash?: Drawing['dash']; width?: Drawing['width']; color: string }) {
   const sw = width === 1 ? 1.2 : width === 3 ? 3.4 : 2;
-  const da = dash === 'dashed' ? '6 4' : dash === 'dotted' ? '0.1 4.5' : undefined;
+  const da = dash === 'dashed' || dash === 'none' ? '6 4' : dash === 'dotted' ? '0.1 4.5' : undefined;
   return (
-    <svg width="26" height="10" viewBox="0 0 34 10" aria-hidden>
+    <svg width="26" height="10" viewBox="0 0 34 10" aria-hidden opacity={dash === 'none' ? 0.3 : undefined}>
       <line x1="3" y1="5" x2="31" y2="5" stroke={color} strokeWidth={sw} strokeDasharray={da} strokeLinecap={dash === 'dotted' ? 'round' : 'butt'} />
     </svg>
   );
@@ -528,6 +528,7 @@ function StylePanel({ d }: { d: Drawing }) {
               { v: undefined, aria: 'เส้นทึบ', label: <LineSample color="currentColor" /> },
               { v: 'dashed', aria: 'เส้นประ', label: <LineSample dash="dashed" color="currentColor" /> },
               { v: 'dotted', aria: 'เส้นจุด', label: <LineSample dash="dotted" color="currentColor" /> },
+              ...(wave ? [{ v: 'none' as const, aria: 'ไม่มีเส้น (เหลือแต่ป้ายคลื่น)', label: 'ไม่มีเส้น' }] : []),
             ]}
           />
         </>

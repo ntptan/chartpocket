@@ -57,8 +57,8 @@ export interface Drawing {
   variant?: 'diagonal';
   /** Elliott: what to draw besides the legs (all on when missing) */
   show?: { targets?: boolean; ratios?: boolean; channel?: boolean };
-  /** line look (solid / thin-normal when missing) */
-  dash?: 'dashed' | 'dotted';
+  /** line look (solid / thin-normal when missing; 'none' = wave counts: labels only, no legs) */
+  dash?: 'dashed' | 'dotted' | 'none';
   width?: 1 | 3;
   /** hidden from the chart (still listed in the draw sheet) */
   off?: boolean;
