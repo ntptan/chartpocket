@@ -1,3 +1,4 @@
+import { useChart } from '../../store/chartStore';
 import { useEffect, useRef, useState } from 'react';
 import type { SymbolInfo } from '../../types';
 import { searchAll } from '../../lib/data/providers';
@@ -83,6 +84,20 @@ export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: Symbol
 
 export function SearchSheet() {
   const close = useUi((s) => s.close);
+  // opened from "compare": the pick goes on the chart as a % line instead of opening it
+  const compare = !!useUi((s) => s.sheetArg?.compare);
+  if (compare)
+    return (
+      <BottomSheet title="เปรียบเทียบกับ" onClose={close} tall>
+        <p className="-mt-1 mb-2 text-xs text-muted">เลือกหุ้นหรือเหรียญมาวาดทับเป็นเส้น % เทียบกับตัวที่ดูอยู่ (ได้สูงสุด 3 ตัว)</p>
+        <SymbolPicker
+          onPick={(s) => {
+            useChart.getState().addCompare(s.id);
+            close();
+          }}
+        />
+      </BottomSheet>
+    );
   return (
     <BottomSheet title="ค้นหา" onClose={close} tall>
       <p className="-mt-1 mb-2 text-xs text-muted">แตะชื่อเพื่อดูกราฟ · แตะ ☆ เพื่อเพิ่มในรายการติดตาม</p>

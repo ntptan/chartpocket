@@ -1,3 +1,5 @@
+import { COMPARE_COLORS, MAX_COMPARE } from '../../lib/compare';
+import { shortName } from '../../lib/data/symbols';
 import { useEffect, useRef, useState } from 'react';
 import type { ChartType, IndicatorConfig } from '../../types';
 import { INDICATOR_DEFAULTS, useChart, type IndicatorDef } from '../../store/chartStore';
@@ -192,6 +194,9 @@ export function IndicatorsSheet() {
   const [group, setGroup] = useState<Group | 'all'>('all');
   const top = useRef<HTMLElement>(null);
   const st = useChart.getState();
+  const compare = useChart((s) => s.compare);
+  const templates = useChart((s) => s.templates);
+  const [tplName, setTplName] = useState('');
   const panes = list.filter((c) => c.visible && INDICATOR_DEFAULTS[c.kind].pane).length;
 
   // newly added or re-opened indicators show their settings, so bring them into view
@@ -236,6 +241,24 @@ export function IndicatorsSheet() {
         )}
       </section>
 
+      <h3 className="label mt-5">เปรียบเทียบกับหุ้นอื่น (เส้น %)</h3>
+      <div className="flex flex-wrap gap-2">
+        {compare.map((c, i) => (
+          <span key={c} className="chip chip-on flex items-center gap-1.5 pr-1">
+            <span className="h-2 w-2 rounded-full" style={{ background: COMPARE_COLORS[i % COMPARE_COLORS.length] }} />
+            {shortName(c)}
+            <button className="flex h-7 w-7 items-center justify-center rounded-full" aria-label={`เลิกเทียบ ${shortName(c)}`} onClick={() => st.removeCompare(c)}>
+              <Icon name="x" size={14} />
+            </button>
+          </span>
+        ))}
+        {compare.length < MAX_COMPARE && (
+          <button className="chip flex items-center gap-1" onClick={() => useUi.getState().open('search', { compare: true })}>
+            <Icon name="plus" size={14} /> เพิ่มตัวเทียบ
+          </button>
+        )}
+      </div>
+
       <h3 className="label mt-5">ชุดสำเร็จรูป</h3>
       <div className="grid grid-cols-3 gap-2">
         {PRESETS.map((pr) => {
@@ -264,6 +287,45 @@ export function IndicatorsSheet() {
           );
         })}
       </div>
+
+      <h3 className="label mt-5">ชุดของฉัน</h3>
+      {templates.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {templates.map((t) => (
+            <span key={t.id} className="chip flex items-center gap-1 pr-1">
+              <button
+                className="min-h-9"
+                onClick={() => {
+                  st.applyTemplate(t.id);
+                  toast(`ใช้ชุด "${t.name}" แล้ว`, 'success', 1500);
+                }}
+                title={t.items.map((i) => nameOf(i)).join(' · ')}
+              >
+                {t.name} <span className="text-muted">· {t.items.length}</span>
+              </button>
+              <button className="flex h-7 w-7 items-center justify-center rounded-full text-muted" aria-label={`ลบชุด ${t.name}`} onClick={() => st.removeTemplate(t.id)}>
+                <Icon name="x" size={14} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const name = tplName.trim() || `ชุดที่ ${templates.length + 1}`;
+          st.saveTemplate(name);
+          setTplName('');
+          toast(`บันทึกชุด "${name}" แล้ว`, 'success', 1500);
+        }}
+      >
+        <input className="field min-w-0 flex-1" placeholder="ตั้งชื่อชุด เช่น เทรดสั้น" value={tplName} onChange={(e) => setTplName(e.target.value)} aria-label="ชื่อชุดอินดิเคเตอร์" />
+        <button className="btn-primary shrink-0 px-4 disabled:opacity-40" disabled={!list.length}>
+          บันทึกชุดที่ใช้อยู่
+        </button>
+      </form>
+      {!list.length && <p className="mt-1 text-xs text-muted">เพิ่มอินดิเคเตอร์บนกราฟก่อน แล้วบันทึกเป็นชุดไว้ใช้ทีหลัง</p>}
 
       <div className="no-scrollbar -mx-4 mt-5 mb-2 flex gap-1.5 overflow-x-auto px-4">
         {GROUPS.map(([g, label]) => (

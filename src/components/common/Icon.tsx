@@ -15,6 +15,7 @@ const P: Record<string, string> = {
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 118 0v4',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
   hline: 'M3 12h18',
+  compare: 'M3 17l5-6 4 3 4-6 5 4M3 20h18M16 4h5v5',
   text: 'M5 7V5h14v2M12 5v14M9 19h6',
   arrow: 'M5 19L19 5M19 5h-7M19 5v7',
   channel: 'M3 14L17 4M7 20L21 10',

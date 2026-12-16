@@ -48,6 +48,7 @@ import { chartCtl, useLegend } from './chartCtl';
 import { ChartLegend } from './ChartLegend';
 import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
+import { alignCompare, COMPARE_COLORS } from '../../lib/compare';
 
 /**
  * Top margin of the price scale while a drawing is selected: room for its toolbar on a phone.
@@ -574,10 +575,55 @@ export function ChartView() {
 
   // ---------- price axis mode (desktop bottom bar: % / log) ----------
   const scaleMode = useChart((s) => s.scaleMode);
+  const compare = useChart((s) => s.compare);
+
+  // ---------- compare: other symbols as % lines on the same axis ----------
+  const cmpRows = useRef(new Map<string, Candle[]>());
+  const cmpSeries = useRef(new Map<string, ISeriesApi<'Line'>>());
+  const [cmpTick, setCmpTick] = useState(0);
   useEffect(() => {
-    const mode = scaleMode === 'log' ? PriceScaleMode.Logarithmic : scaleMode === 'pct' ? PriceScaleMode.Percentage : PriceScaleMode.Normal;
-    chartRef.current?.priceScale('right').applyOptions({ mode });
-  }, [scaleMode]);
+    let cancelled = false;
+    for (const sym of compare) {
+      const k = `${sym}|${tf}`;
+      if (cmpRows.current.has(k)) continue;
+      providerFor(sym)
+        .getCandles(sym, tf, { limit: 1000 })
+        .then((rows) => {
+          if (cancelled) return;
+          cmpRows.current.set(k, rows);
+          setCmpTick((n) => n + 1);
+        })
+        .catch(() => toast(`โหลดกราฟ ${shortName(sym)} มาเทียบไม่ได้`, 'error', 2500));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [compare, tf]);
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const map = cmpSeries.current;
+    for (const [sym, ser] of map)
+      if (!compare.includes(sym)) {
+        chart.removeSeries(ser);
+        map.delete(sym);
+      }
+    const times = candlesRef.current.map((c) => c.time);
+    compare.forEach((sym, i) => {
+      const color = COMPARE_COLORS[i % COMPARE_COLORS.length];
+      let ser = map.get(sym);
+      if (!ser) {
+        ser = chart.addSeries(LineSeries, { color, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: shortName(sym), crosshairMarkerVisible: false });
+        map.set(sym, ser);
+      }
+      ser.applyOptions({ color });
+      const rows = cmpRows.current.get(`${sym}|${tf}`);
+      ser.setData(rows ? alignCompare(times, rows).map((p) => ({ time: p.time as UTCTimestamp, value: p.value })) : []);
+    });
+    // comparing only makes sense in % from the first bar on screen
+    const mode = compare.length || scaleMode === 'pct' ? PriceScaleMode.Percentage : scaleMode === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
+    chart.priceScale('right').applyOptions({ mode });
+  }, [compare, cmpTick, dataVersion, tf, scaleMode]);
 
   // ---------- controls outside the chart: date ranges, fit, snapshot ----------
   const [rangeReq, setRangeReq] = useState<{ span: number | 'all' | 'ytd'; n: number } | null>(null);

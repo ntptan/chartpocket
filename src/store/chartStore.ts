@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { ChartType, IndicatorConfig, Timeframe } from '../types';
 import { uid } from '../lib/format';
+import { MAX_COMPARE } from '../lib/compare';
 
 export interface IndicatorDef {
   params: Record<string, number>;
@@ -43,6 +44,21 @@ interface ChartState {
   clearIndicators: () => void;
   updateIndicator: (id: string, p: Partial<IndicatorConfig>) => void;
   removeIndicator: (id: string) => void;
+  /** other symbols drawn over this one as % lines */
+  compare: string[];
+  addCompare: (s: string) => void;
+  removeCompare: (s: string) => void;
+  /** the user's own indicator sets */
+  templates: IndicatorTemplate[];
+  saveTemplate: (name: string) => void;
+  applyTemplate: (id: string) => void;
+  removeTemplate: (id: string) => void;
+}
+
+export interface IndicatorTemplate {
+  id: string;
+  name: string;
+  items: Omit<IndicatorConfig, 'id'>[];
 }
 
 export const useChart = create<ChartState>()(
@@ -67,6 +83,20 @@ export const useChart = create<ChartState>()(
       clearIndicators: () => set({ indicators: [] }),
       updateIndicator: (id, p) => set((s) => ({ indicators: s.indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) })),
       removeIndicator: (id) => set((s) => ({ indicators: s.indicators.filter((i) => i.id !== id) })),
+      compare: [],
+      addCompare: (c) => set((s) => (s.compare.includes(c) || c === s.symbol || s.compare.length >= MAX_COMPARE ? {} : { compare: [...s.compare, c] })),
+      removeCompare: (c) => set((s) => ({ compare: s.compare.filter((x) => x !== c) })),
+      templates: [],
+      saveTemplate: (name) =>
+        set((s) => ({
+          templates: [...s.templates.filter((t) => t.name !== name), { id: uid(), name, items: s.indicators.map(({ id: _id, ...rest }) => rest) }],
+        })),
+      applyTemplate: (id) =>
+        set((s) => {
+          const t = s.templates.find((x) => x.id === id);
+          return t ? { indicators: t.items.map((i) => ({ ...i, id: uid() })) } : {};
+        }),
+      removeTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })),
     }),
     { name: 'cp-chart', version: 1 },
   ),

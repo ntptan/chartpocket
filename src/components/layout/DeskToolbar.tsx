@@ -90,6 +90,7 @@ export function DeskToolbar() {
   const tf = useChart((s) => s.tf);
   const chartType = useChart((s) => s.chartType);
   const nInd = useChart((s) => s.indicators.length);
+  const nCmp = useChart((s) => s.compare.length);
   const price = useLast((s) => s.price);
   const ref = useLast((s) => s.ref);
   const hoverPrice = useHover((s) => s.price);
@@ -157,6 +158,7 @@ export function DeskToolbar() {
             }
           </Dropdown>
           <TBtn icon="fx" label="อินดิเคเตอร์" title="อินดิเคเตอร์" count={nInd} onClick={() => open('indicators')} />
+          <TBtn icon="compare" title="เปรียบเทียบกับหุ้นอื่น (%)" count={nCmp} onClick={() => open('search', { compare: true })} />
           <Div />
           <TBtn icon="bell" label="ตั้งเตือน" title="ตั้งเตือน (Alt+A)" onClick={() => open('alerts', { createPrice: hoverPrice ?? price ?? undefined })} />
           <TBtn icon="replay" label="ย้อนดู" title="ย้อนดู (Replay)" onClick={() => useReplay.getState().pick()} />

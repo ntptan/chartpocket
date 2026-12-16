@@ -1,3 +1,4 @@
+import { COMPARE_COLORS } from '../../lib/compare';
 import { useChart, INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
 import { fmtPrice, fmtVol } from '../../lib/format';
@@ -42,6 +43,7 @@ export function ChartLegend() {
   const ch = bar && bar.open ? ((bar.close - bar.open) / bar.open) * 100 : null;
   const up = (ch ?? 0) >= 0;
   const st = useChart.getState();
+  const compare = useChart((s) => s.compare);
 
   return (
     <div className="pointer-events-none absolute top-2 left-3 z-[5] hidden max-w-[calc(100%-120px)] text-[12px] lg:block">
@@ -73,6 +75,21 @@ export function ChartLegend() {
           </>
         )}
       </div>
+      {compare.length > 0 && (
+        <ul className="mt-1 space-y-0.5">
+          {compare.map((c, i) => (
+            <li key={c} className="group pointer-events-auto flex w-fit items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 hover:bg-panel/90">
+              <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: COMPARE_COLORS[i % COMPARE_COLORS.length] }} />
+              <span className="text-fg">
+                เทียบ <b>{shortName(c)}</b> <span className="text-muted">(%)</span>
+              </span>
+              <span className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                <Btn icon="x" label="เลิกเทียบ" onClick={() => st.removeCompare(c)} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {indicators.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {indicators.map((c) => (
