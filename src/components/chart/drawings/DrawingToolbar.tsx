@@ -373,7 +373,28 @@ function StylePanel({ d }: { d: Drawing }) {
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-2">
+      {d.type === 'text' && (
+        <textarea
+          className="field min-h-[64px] w-full resize-y text-sm"
+          aria-label="ข้อความบนกราฟ"
+          value={d.text ?? ''}
+          // computer: type straight away; a phone waits for a tap (no keyboard popping up by itself)
+          autoFocus={window.matchMedia('(pointer: fine)').matches}
+          onFocus={(e) => {
+            st.checkpoint([d.id]);
+            e.currentTarget.select();
+          }}
+          onChange={(e) => st.update(d.id, { text: e.target.value }, { silent: true })}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+              e.stopPropagation();
+              st.setStyling(false);
+            }
+          }}
+          placeholder="พิมพ์ข้อความ (Enter = ขึ้นบรรทัดใหม่)"
+        />
+      )}
+      <div className={`flex items-center gap-2 ${d.type === 'text' ? 'hidden' : ''}`}>
         <span className="w-12 shrink-0 text-xs text-muted">เส้น</span>
         <Seg<Drawing['dash']>
           value={d.dash}
@@ -386,15 +407,23 @@ function StylePanel({ d }: { d: Drawing }) {
         />
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-12 shrink-0 text-xs text-muted">ความหนา</span>
+        <span className="w-12 shrink-0 text-xs text-muted">{d.type === 'text' ? 'ขนาด' : 'ความหนา'}</span>
         <Seg<Drawing['width']>
           value={d.width}
           onPick={(v) => set({ width: v })}
-          items={[
-            { v: 1, aria: 'บาง', label: 'บาง' },
-            { v: undefined, aria: 'ปกติ', label: 'ปกติ' },
-            { v: 3, aria: 'หนา', label: 'หนา' },
-          ]}
+          items={
+            d.type === 'text'
+              ? [
+                  { v: 1, aria: 'ตัวเล็ก', label: 'เล็ก' },
+                  { v: undefined, aria: 'ตัวปกติ', label: 'ปกติ' },
+                  { v: 3, aria: 'ตัวใหญ่', label: 'ใหญ่' },
+                ]
+              : [
+                  { v: 1, aria: 'บาง', label: 'บาง' },
+                  { v: undefined, aria: 'ปกติ', label: 'ปกติ' },
+                  { v: 3, aria: 'หนา', label: 'หนา' },
+                ]
+          }
         />
       </div>
       {wave && (

@@ -45,6 +45,10 @@ export const TOOLS: {
     icon: 'measure',
     hint: 'ขึ้น/ลงกี่ % กี่แท่ง',
   },
+  { type: 'arrow', label: 'ลูกศร', icon: 'arrow', hint: 'ชี้จุดสำคัญ' },
+  { type: 'text', label: 'ข้อความ', icon: 'text', hint: 'จดโน้ตบนกราฟ' },
+  { type: 'channel', label: 'ช่องขนาน', icon: 'channel', hint: 'กรอบเทรนด์ 3 จุด' },
+  { type: 'fibext', label: 'Fib ต่อขยาย', icon: 'fibext', hint: 'เป้าจาก 3 จุด A B C' },
   { type: 'long', label: 'แผนซื้อ (Long)', icon: 'long', hint: 'จุดเข้า stop เป้า R:R' },
   { type: 'short', label: 'แผนขาย (Short)', icon: 'short', hint: 'เล่นขาลง stop เป้า' },
 ];
@@ -65,6 +69,8 @@ export function describe(d: Drawing): string {
       });
     case 'rect':
       return `${fmtPrice(Math.min(a.price, b.price))} – ${fmtPrice(Math.max(a.price, b.price))}`;
+    case 'text':
+      return d.text || 'ข้อความ';
     case 'long':
     case 'short': {
       const s = positionStats(d.type, a.price, b.price, d.points[2].price);

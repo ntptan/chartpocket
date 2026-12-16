@@ -13,6 +13,10 @@ export const TOOL_KEYS: Record<string, DrawingType> = {
   c: 'abc',
   m: 'measure',
   l: 'long',
+  n: 'text',
+  w: 'arrow',
+  p: 'channel',
+  g: 'fibext',
   s: 'short',
 };
 
@@ -51,6 +55,7 @@ export const SHORTCUT_HELP: [string, string][] = [
   ['Alt+R / F / M', 'วาด กรอบโซน / Fibonacci / วัดระยะ'],
   ['Alt+E / C', 'วาดคลื่น 1–5 / A–B–C'],
   ['Alt+L / S', 'แผนซื้อ (Long) / แผนขาย (Short)'],
+  ['Alt+N / W / P / G', 'ข้อความ / ลูกศร / ช่องขนาน / Fib ต่อขยาย'],
   ['Alt+A', 'ตั้งเตือนที่ราคาปัจจุบัน'],
   ['.', 'พอดีจอ (ราคา + เวลา)'],
   ['Shift+F', 'เต็มจอ'],

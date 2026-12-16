@@ -76,7 +76,7 @@ useDrawings.subscribe((s, prev) => {
 });
 
 /** two-point tools whose angle Shift can lock */
-const SNAP_TOOLS = new Set<DrawingType>(['trend', 'ray', 'measure']);
+const SNAP_TOOLS = new Set<DrawingType>(['trend', 'ray', 'measure', 'arrow']);
 
 // show the "drag to move" tip only the first few times a drawing is selected
 const TIP_KEY = 'cp-drag-tip';

@@ -89,7 +89,7 @@ export function lineOf(d: Drawing): { t1: number; p1: number; t2: number; p2: nu
 
 export type AssistScope = 'screen' | 'more' | 'all';
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1, text: 1, arrow: 2, channel: 3, fibext: 3 };
 
 export const useDrawings = create<DrawingState>()(
   persist(
@@ -201,8 +201,10 @@ export const useDrawings = create<DrawingState>()(
         }
         if (full) pts = full;
         const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), updatedAt: Date.now() };
+        if (tool === 'text') d.text = 'ข้อความ';
         hist([d.id], symbol);
-        set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
+        // a new text opens its editor straight away
+        set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id, styling: tool === 'text' }));
         return d;
       },
       finish: (symbol) => {

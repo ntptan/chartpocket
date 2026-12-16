@@ -135,6 +135,12 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
       ? pending.length === 0
         ? `${tap}จุดเริ่ม 0`
         : `${tap}ปลายคลื่น ${WAVE_LABELS[wave][pending.length]}`
+      : tool === 'fibext'
+        ? `${tap}จุด ${'ABC'[pending.length]}${pending.length === 0 ? ' (ต้นคลื่น)' : pending.length === 1 ? ' (ปลายคลื่น)' : ' (จุดย่อตัว)'}`
+        : tool === 'channel' && pending.length === 2
+          ? `${tap}ความกว้างของช่อง`
+          : tool === 'text' && pending.length === 0
+            ? `${tap}ตรงที่จะเขียน`
       : pending.length === 0
         ? tool === 'long' || tool === 'short'
           ? `${tap}ที่ราคาจุดเข้า แล้วลากปรับ stop / เป้า`

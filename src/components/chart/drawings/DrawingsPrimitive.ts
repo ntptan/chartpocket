@@ -14,6 +14,7 @@ import type {
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
 import { analyzeWaves, waveBreak, waveChannel, waveLabel } from '../../../lib/elliott';
+import { channelOffset, fibExtLevels } from '../../../lib/drawGeom';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 
 /** canvas dash pattern for a drawing's line style */
@@ -210,13 +211,103 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.moveTo(0, y);
       ctx.lineTo(W, y);
       ctx.stroke();
+    } else if (d.type === 'text' && xy[0].x != null) {
+      const box = textBox(d, xy[0].x, xy[0].y as number);
+      ctx.font = box.font;
+      ctx.textBaseline = 'top';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash([]);
+      box.lines.forEach((ln, i) => {
+        const ty = box.y + 4 + i * box.lh;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(15,23,42,0.85)';
+        ctx.strokeText(ln, box.x + 6, ty);
+        ctx.fillStyle = d.color;
+        ctx.fillText(ln, box.x + 6, ty);
+      });
+      ctx.textBaseline = 'alphabetic';
+      if (selected || hovered) {
+        ctx.strokeStyle = d.color;
+        ctx.globalAlpha = selected ? 0.8 : 0.4;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
     } else if ((d.type === 'long' || d.type === 'short') && xy.length === 3 && xy.every((p) => p.x != null)) {
       drawPosition(g, ctx, W, d, xy as { x: number; y: number }[], d.id !== '_' ? this.src.bars() : []);
     } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
       drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : [], d.id === '_' || d.id === this.waveFocus);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
       const [a, b] = xy as { x: number; y: number }[];
-      if (d.type === 'trend') {
+      if (d.type === 'arrow') {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const len = 10 + ctx.lineWidth * 2;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x - len * Math.cos(ang - 0.45), b.y - len * Math.sin(ang - 0.45));
+        ctx.lineTo(b.x - len * Math.cos(ang + 0.45), b.y - len * Math.sin(ang + 0.45));
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.type === 'channel') {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        const q = channelPts(g, d);
+        if (q) {
+          ctx.beginPath();
+          ctx.moveTo(q.a2.x, q.a2.y);
+          ctx.lineTo(q.b2.x, q.b2.y);
+          ctx.stroke();
+          ctx.globalAlpha = 0.1;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(q.b2.x, q.b2.y);
+          ctx.lineTo(q.a2.x, q.a2.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 0.6;
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo((a.x + q.a2.x) / 2, (a.y + q.a2.y) / 2);
+          ctx.lineTo((b.x + q.b2.x) / 2, (b.y + q.b2.y) / 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      } else if (d.type === 'fibext') {
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        xy.forEach((p, i) => (i ? ctx.lineTo(p.x as number, p.y as number) : ctx.moveTo(p.x as number, p.y as number)));
+        ctx.stroke();
+        ctx.restore();
+        if (d.points.length >= 3) {
+          const c = xy[2] as { x: number; y: number };
+          const right = Math.max(c.x + 40, W - 60);
+          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2])) {
+            const y = g.y(lv.price);
+            if (y == null) continue;
+            ctx.globalAlpha = lv.level === 1 || lv.level === 1.618 ? 1 : 0.7;
+            ctx.beginPath();
+            ctx.moveTo(c.x, y);
+            ctx.lineTo(right, y);
+            ctx.stroke();
+            ctx.fillText(`${lv.level} (${fmt(lv.price)})`, c.x + 4, y - 3);
+          }
+          ctx.globalAlpha = 1;
+        }
+      } else if (d.type === 'trend') {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -384,6 +475,35 @@ function drawPosition(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: 
   const state =
     !s.valid ? 'stop / เป้าผิดฝั่ง' : out?.result === 'target' ? 'ถึงเป้าแล้ว ✓' : out?.result === 'stop' ? 'โดน stop แล้ว' : out?.result === 'open' ? 'อยู่ในไม้' : '';
   label(`${kind === 'long' ? 'Long' : 'Short'} · R:R ${s.rr.toFixed(2)}${state ? ` · ${state}` : ''}`, ye, !s.valid ? POS_DOWN : 'rgba(15,23,42,0.88)', true);
+}
+
+/** the parallel line of a channel (needs the third point) */
+function channelPts(g: Geometry, d: Drawing) {
+  if (d.points.length < 3) return null;
+  const [a, b, c] = d.points;
+  const off = channelOffset(a, b, c);
+  const xa = g.x(a.time);
+  const xb = g.x(b.time);
+  const ya = g.y(a.price + off);
+  const yb = g.y(b.price + off);
+  if (xa == null || xb == null || ya == null || yb == null) return null;
+  return { a2: { x: xa, y: ya }, b2: { x: xb, y: yb } };
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+/** where a text drawing's words sit (its point is the top-left corner) */
+function textBox(d: Drawing, x: number, y: number) {
+  const size = d.width === 1 ? 12 : d.width === 3 ? 19 : 14;
+  const font = `600 ${size}px system-ui, sans-serif`;
+  const lines = (d.text || 'ข้อความ').split('\n');
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  let w = 0;
+  if (measureCtx) {
+    measureCtx.font = font;
+    for (const l of lines) w = Math.max(w, measureCtx.measureText(l).width);
+  } else w = Math.max(...lines.map((l) => l.length)) * size * 0.6;
+  const lh = Math.round(size * 1.35);
+  return { x, y, w: w + 12, h: lines.length * lh + 8, lh, font, lines };
 }
 
 /** Text on a dark pill, so candles underneath don't hide it. */
@@ -723,6 +843,36 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         continue;
       }
       if (xy.some((p) => p.x == null)) continue;
+      if (d.type === 'text') {
+        const bx = textBox(d, xy[0].x as number, xy[0].y as number);
+        if (x >= bx.x - 4 && x <= bx.x + bx.w + 4 && y >= bx.y - 4 && y <= bx.y + bx.h + 4) return { id: d.id, handle: null };
+        continue;
+      }
+      if (d.type === 'channel' || d.type === 'fibext') {
+        const q = xy as { x: number; y: number }[];
+        for (let i = 1; i < q.length; i++) if (segDist(x, y, q[i - 1].x, q[i - 1].y, q[i].x, q[i].y) < TOL) return { id: d.id, handle: null };
+        if (d.type === 'channel') {
+          const c2 = channelPts(g, d);
+          if (c2) {
+            if (segDist(x, y, c2.a2.x, c2.a2.y, c2.b2.x, c2.b2.y) < TOL) return { id: d.id, handle: null };
+            // inside the band
+            const lo = Math.min(q[0].x, q[1].x);
+            const hi = Math.max(q[0].x, q[1].x);
+            if (x >= lo && x <= hi) {
+              const t = q[1].x === q[0].x ? 0 : (x - q[0].x) / (q[1].x - q[0].x);
+              const y1 = q[0].y + (q[1].y - q[0].y) * t;
+              const y2 = c2.a2.y + (c2.b2.y - c2.a2.y) * t;
+              if (y >= Math.min(y1, y2) && y <= Math.max(y1, y2)) return { id: d.id, handle: null };
+            }
+          }
+        } else if (q.length >= 3) {
+          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2])) {
+            const ly = g.y(lv.price);
+            if (ly != null && x >= q[2].x && x <= Math.max(q[2].x + 40, width - 60) && Math.abs(ly - y) < TOL / 2) return { id: d.id, handle: null };
+          }
+        }
+        continue;
+      }
       if (d.type === 'long' || d.type === 'short') {
         const q = xy as { x: number; y: number }[];
         if (q.length < 3) continue;
@@ -739,7 +889,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         continue;
       }
       const [a, b] = xy as { x: number; y: number }[];
-      if (d.type === 'trend' && segDist(x, y, a.x, a.y, b.x, b.y) < TOL) return { id: d.id, handle: null };
+      if ((d.type === 'trend' || d.type === 'arrow') && segDist(x, y, a.x, a.y, b.x, b.y) < TOL) return { id: d.id, handle: null };
       if (d.type === 'ray') {
         const e = rayEnd(a, b, width, H || 2000);
         if (segDist(x, y, a.x, a.y, e.x, e.y) < TOL) return { id: d.id, handle: null };

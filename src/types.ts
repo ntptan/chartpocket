@@ -39,7 +39,7 @@ export interface SymbolInfo {
 
 export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
 
-export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short';
+export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short' | 'text' | 'arrow' | 'channel' | 'fibext';
 
 export interface DrawingPoint {
   time: number;
@@ -65,6 +65,8 @@ export interface Drawing {
   /** Elliott: 1 2 3 / i ii iii / (1) (2) (3) labels, with or without the ring */
   labels?: 'minor' | 'paren';
   noRing?: boolean;
+  /** text tool: what it says */
+  text?: string;
   updatedAt: number;
   deletedAt?: number;
 }
