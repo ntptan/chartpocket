@@ -13,8 +13,8 @@
 - Binance base URL ต้องตั้งค่าได้ — ใช้ `data-api.binance.vision` เป็นค่าเริ่มต้น / สำรอง
   (`api.binance.com` บล็อก IP สหรัฐฯ ซึ่งรวมถึงเครื่อง cloud และ Supabase Edge Function บางภูมิภาค)
 - ห้าม commit `.env`, service_role key, VAPID private key — ใช้ Supabase Secrets
-- Supabase ของโปรเจกต์นี้แยกจาก ET Works — project `chartpocket` ref `pehbhgfgqscpthyquide` (eu-west-1). ตั้งค่าแล้ว 2026-12-15: init + cron migration, Auth URL, secrets VAPID_*/CRON_SECRET, Vault project_url/cron_secret, deploy check-alerts (verify_jwt=false). ยังไม่ตั้ง ALPACA_* (server ตรวจหุ้น US ไม่ได้จนกว่าจะใส่) · URL/anon/VAPID public เป็นค่า default ใน deploy.yml
-- ราคาหุ้น US มาจาก Alpaca · แอปไม่เชื่อมกับโบรก — พอร์ตคำนวณจากรายการซื้อขายที่ผู้ใช้บันทึกเอง (spec 4.7)
+- Supabase ของโปรเจกต์นี้แยกจาก ET Works — project `chartpocket` ref `pehbhgfgqscpthyquide` (eu-west-1). ตั้งค่าแล้ว 2026-12-15: init + cron migration, Auth URL, secrets VAPID_*/CRON_SECRET, Vault project_url/cron_secret, deploy check-alerts + us-data (verify_jwt=false ทั้งคู่). ไม่ได้ตั้ง ALPACA_* — check-alerts ใช้ราคา Yahoo แทนเมื่อไม่มี · URL/anon/VAPID public เป็นค่า default ใน deploy.yml
+- ราคาหุ้น US: ไม่มี key → Edge Function `us-data` (Yahoo, `_shared/yahoo.ts` เขียนเอง ไม่ใช่ไฟล์ sync) ผ่าน `src/lib/data/usFree.ts` (poll 15 วิตอนตลาดเปิด) · มี Alpaca key → Alpaca เรียลไทม์ (`providerFor`/`usProvider()` ใน providers.ts เลือกให้) · แอปไม่เชื่อมกับโบรก — พอร์ตคำนวณจากรายการซื้อขายที่ผู้ใช้บันทึกเอง (spec 4.7)
 - logic คำนวณพอร์ต (`src/lib/portfolio/`) และตรวจ alert (`src/lib/alerts/`) เป็น pure function + เขียน test ก่อน implement
 - ทุกตาราง Supabase เปิด RLS `user_id = auth.uid()`, เปลี่ยน schema ผ่านไฟล์ migration ใหม่เท่านั้น
 - Alpaca key ผู้ใช้กรอกใน Settings เก็บ localStorage เท่านั้น ห้ามอยู่ใน repo หรือ bundle
@@ -24,7 +24,10 @@
 - logic ที่ใช้ทั้งแอปและ Edge Function: `src/lib/{alerts,portfolio,indicators}` + `src/lib/data/marketClock.ts` → `npm run sync-shared` คัดลอกไป `supabase/functions/_shared` (อย่าแก้ไฟล์ใน _shared ตรงๆ)
 - Zustand v5: selector ห้ามคืน array/object ใหม่ทุกครั้ง (เช่น `.filter()` ใน selector) → loop ไม่รู้จบ ให้เลือก state ดิบแล้วใช้ `useMemo`
 - Tailwind v4: class ที่ใช้กับ `@apply` ต้องประกาศด้วย `@utility`
-- ทดสอบ UI: Playwright ที่ 390×844 โดย mock Binance REST + WebSocket (เครื่อง cloud ต่อ Binance/Alpaca ตรงไม่ได้)
+- ทดสอบ UI: Playwright ที่ 390×844 โดย mock Binance REST + WebSocket และ route `functions/v1/us-data` (เครื่อง cloud ต่อ Binance/Alpaca/Yahoo/supabase.co ตรงไม่ได้ — build ด้วย `VITE_SUPABASE_URL=...` ไม่งั้น usFree ไม่เรียก) · ทดสอบ Edge Function จริงผ่าน Management API: `select net.http_get(url)` แล้วอ่าน `net._http_response`
+- deploy Edge Function: Management API `functions/deploy?slug=…` แนบไฟล์ index.ts + ไฟล์ใน _shared ที่ import (us-data ใช้ yahoo.ts; check-alerts ใช้ alerts/portfolio/indicators/marketClock/dca/yahoo)
+- iPhone (แอปบนหน้าจอโฮม): `#root` ต้องสูงกว่าจอ (`min-height: calc(100lvh + safe-area + 1px)`) ไม่งั้น WebKit วาง fixed nav ลอยเหลือแถบว่างด้านล่าง · ห้ามคำนวณจากขนาดจอเครื่องใดเครื่องหนึ่ง
+- sheet ไม่ autofocus ช่องพิมพ์ (`SymbolPicker` autoFocus=false) — ผู้ใช้ไม่อยากให้คีย์บอร์ดเด้งตอนเปิดหน้า
 - Supabase migration ใหม่ต้องเป็นไฟล์ใหม่ใน `supabase/migrations/` และรันซ้ำได้
 
 ## Phase
@@ -44,7 +47,13 @@
   - พอร์ต (portfolio/PortfolioSheet.tsx → `PortfolioPage`): สลับ $/฿ + ซ่อนตัวเลข (`displayCcy`, `hideAmounts` ใน settings, `useMoney()`), ปุ่มลัด ซื้อ/ขาย/ปันผล/หุ้นที่มีอยู่, จัดกลุ่มตามหมวด + เรียงได้, รายละเอียดหุ้น: ขายทั้งหมด, เตือนจุดขาย 1 แตะ (+10/20/30%, −5/10/15% จากทุน), คำนวณถัวเฉลี่ย (`lib/portfolio/calc.ts`), ประวัติแยกเดือน · ฟอร์มขาย: ปุ่ม 25/50/75/ทั้งหมด + ประมาณกำไรขาดทุน
   - แจ้งเตือน: แม่แบบเริ่มต้น 4 แบบ, จัดกลุ่มตามหุ้น · ข้อความแจ้งเตือน (shared alerts lib → push) เป็นภาษาไทย ต้อง deploy check-alerts ใหม่เมื่อแก้
 - [x] v1.2 — พอร์ตเป็นหน้าแรก + กราฟการเติบโต + DCA: เมนูล่าง พอร์ต / ตลาด / กราฟ / แจ้งเตือน / ตั้งค่า (default tab `portfolio`, ตลาดไม่มีการ์ดพอร์ตแล้ว)
-  - กราฟพอร์ต (portfolio/Growth.tsx): `PortfolioGrowth` ภาพรวม (มูลค่า vs เงินที่ลง) / รายตัว (% ต่อหุ้น), ช่วง 1ด–ทั้งหมด, สวิตช์คาดการณ์ DCA 12 เดือน · `SymbolGrowth` ในรายละเอียดหุ้น · ข้อมูลจาก `usePortfolioHistory()` (lib/hooks) → `buildHistory()` (lib/portfolio/history.ts, ราคาปิดรายวัน cache 30 นาที; หุ้น US ต้องมี Alpaca key) · กราฟ SVG เอง `common/GrowthChart.tsx`
+  - กราฟพอร์ต (portfolio/Growth.tsx): `PortfolioGrowth` ภาพรวม (มูลค่า vs เงินที่ลง) / รายตัว (% ต่อหุ้น), ช่วง 1ด–ทั้งหมด, สวิตช์คาดการณ์ DCA 12 เดือน · `SymbolGrowth` ในรายละเอียดหุ้น · ข้อมูลจาก `usePortfolioHistory()` (lib/hooks) → `buildHistory()` (lib/portfolio/history.ts, ราคาปิดรายวัน cache 30 นาที) · กราฟ SVG เอง `common/GrowthChart.tsx`
   - DCA (portfolio/Dca.tsx, store/dcaStore.ts `cp-dca`, lib/dca → sync เข้า _shared/dca.ts): แผน = หุ้น, ครั้งละ ฿/$, ทุกเดือน (วันที่ 1–28/สิ้นเดือน) หรือทุกสัปดาห์, เวลาเตือน, % คาดการณ์ (มีปุ่ม "ตามอดีต" จาก CAGR) · แถว "ถึงรอบ" บนหน้าพอร์ต → TradeForm (`budget` คำนวณจำนวนจากเงิน, แท็ก `DCA` + `dca:<id>`, `onSaved` → markDone) · คาดการณ์ 1/3/5/10 ปี แบบระวัง/คาด/ดี (±4%/ปี)
   - ตาราง `dca_plans` (migration 20261216100000 รันแล้ว) · check-alerts `remindDca()` ส่ง push ตาม timezone ของผู้ใช้ กันซ้ำด้วย `last_reminded_on` · ถึงวันแล้วยังไม่ซื้อ = เตือนซ้ำวันละครั้งจนกว่าจะซื้อ/ข้าม (`shouldRemind` ใช้ `pendingRound`) · ซื้อหุ้นตัวนั้นเอง (trade buy วันที่ ≥ รอบ) นับว่าทำรอบแล้ว ทั้งในแอป (`useAutoDcaDone`) และเซิร์ฟเวอร์ · แตะแจ้งเตือน → `#dca=<id>` / `OPEN_DCA`
   - BottomSheet render ผ่าน portal ที่ body (ไม่ให้เมนูล่างบังปุ่มท้าย sheet)
+- [x] v1.3 — ตั้งค่าแบ่งกลุ่ม (การแจ้งเตือน / พอร์ต / กราฟและหน้าตา / ข้อมูลราคา / ข้อมูลของฉัน (CSV) / แอป) · พอร์ตแท็บ ถืออยู่/DCA/ประวัติ/สรุป · หน้าแจ้งเตือนมี `DcaReminderList`
+- [x] v1.4 — หุ้น US ไม่ต้องใช้ key: `US_POPULAR` (lib/data/usPopular.ts) + ค้นจาก Yahoo, ราคา/กราฟ/พอร์ต/แจ้งเตือนผ่าน `us-data` · Alpaca เป็นตัวเลือก "เรียลไทม์" ในตั้งค่า
+- [x] v1.5 — เครื่องมือกราฟ:
+  - อินดิเคเตอร์ (IndicatorsSheet.tsx): `INDICATOR_DEFAULTS` มี desc/group (trend/momentum/volatility), ชุดสำเร็จรูป (ดูเทรนด์ EMA 20/50/200 · จังหวะเข้า RSI+MACD · ตั้ง stop Supertrend+ATR), ปุ่มเลือกค่าเร็ว, ค่าเริ่มต้น, เอาออกทั้งหมด · ตัวใหม่ `supertrend` (ทับกราฟ เขียว/แดง เว้นช่วงตอนกลับทิศ) และ `atr` (ช่องล่าง) — ช่องล่างดูจาก `INDICATOR_DEFAULTS[k].pane`
+  - วาดเส้น (DrawSheet.tsx `TOOLS`): hline / trend / ray (ยืดถึงขอบ) / vline / rect / fib / measure (+ราคา, %, จำนวนแท่ง) · แม่เหล็ก `magnet` ดูดเข้า OHLC ภายใน 28px (`Geometry.toPoint(x, y, magnet)`) สลับได้ใน overlay · ย้อนกลับ `undo(symbol)` · drawings เก็บใน jsonb ไม่ต้อง migration
+  - ปุ่มในหัวกราฟมีตัวเลขจำนวนอินดิเคเตอร์/เส้น · เปลี่ยนหุ้นแล้วล้าง series เก่าทันที (ไม่โชว์แท่งของตัวก่อน)
