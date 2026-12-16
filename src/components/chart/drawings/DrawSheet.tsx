@@ -179,7 +179,7 @@ export function DrawSheet() {
       </div>
       {drawings.length === 0 ? (
         <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">
-          ยังไม่มีเส้น เลือกเครื่องมือแล้วแตะบนกราฟ แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวางจุด
+          ยังไม่มีเส้น เลือกเครื่องมือแล้วแตะหรือคลิกบนกราฟ · บนมือถือแตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวางจุด
         </p>
       ) : (
         <ul className={`rounded-xl bg-panel2/60 px-3 ${hidden ? 'opacity-50' : ''}`}>

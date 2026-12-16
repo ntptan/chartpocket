@@ -26,9 +26,9 @@ import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
 import { useReplay } from '../../store/replayStore';
-import { useDrawings } from '../../store/drawingStore';
+import { useDrawings, waveColor } from '../../store/drawingStore';
+import { WaveAssist } from './drawings/WaveAssist';
 import { suggestWaves } from '../../lib/elliott/suggest';
-import { WAVE_LABELS } from '../../lib/elliott';
 import { useAlerts } from '../../store/alertStore';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -634,16 +634,32 @@ export function ChartView() {
   // lines hidden one by one on this chart: a chip brings them back (the menu may be out of reach)
   const offCount = useMemo(() => drawings.filter((d) => d.symbol === symbol && !d.deletedAt && d.off).length, [drawings, symbol]);
 
+  // the option "help me count" is showing: a dashed draft, drawn last so its targets are the ones on screen
+  const assistNow = useDrawings((s) => s.assist);
+  const preview = useMemo(() => {
+    if (!assistNow || typeof assistNow !== 'object') return null;
+    const n = assistNow.list[assistNow.i];
+    return {
+      id: '_assist',
+      symbol,
+      type: n.kind,
+      points: n.points.map((p) => ({ time: p.time, price: p.price })),
+      color: waveColor(n.kind, useDrawings.getState().color),
+      dash: 'dashed' as const,
+      updatedAt: Number.MAX_SAFE_INTEGER,
+    };
+  }, [assistNow, symbol]);
   useEffect(() => {
+    const own = drawings.filter((d) => d.symbol === symbol && !d.deletedAt);
     primRef.current?.setState({
-      drawings: drawings.filter((d) => d.symbol === symbol && !d.deletedAt),
+      drawings: preview ? [...own, preview] : own,
       pending,
       pendingType: tool,
       selectedId,
       hidden,
       waveTargets,
     });
-  }, [drawings, pending, tool, selectedId, hidden, waveTargets, symbol, dataVersion]);
+  }, [drawings, preview, pending, tool, selectedId, hidden, waveTargets, symbol, dataVersion]);
 
   // tap to select a drawing / handle (when no tool is active)
   useEffect(() => {
@@ -653,7 +669,8 @@ export function ChartView() {
         if (p.time != null) replayRef.current.enter(p.time as number);
         return;
       }
-      if (!p.point || useDrawings.getState().tool) return;
+      // while picking from "help me count" the draft isn't a drawing yet: taps don't select anything
+      if (!p.point || useDrawings.getState().tool || useDrawings.getState().assist) return;
       const w = host.current?.clientWidth ?? 0;
       const hit = primRef.current?.hit(p.point.x, p.point.y, w);
       if (!hit) return useDrawings.getState().select(null);
@@ -677,44 +694,85 @@ export function ChartView() {
     chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
   }, [selType]);
 
-  // "help me count": propose the best Elliott count in the bars on screen
+  // "help me count": find the best Elliott counts and show them as a dashed draft to pick from (WaveAssist)
   const suggestNonce = useDrawings((s) => s.suggestNonce);
+  const handledSuggest = useRef(0);
   useEffect(() => {
-    if (!suggestNonce) return;
-    const all = candlesRef.current;
-    const vr = chartRef.current?.timeScale().getVisibleLogicalRange();
-    // from the left edge of the screen up to the latest bar: a count has to hold up to now
-    let start = vr ? Math.max(0, Math.floor(vr.from)) : 0;
-    // recounting a broken count: look at least as far back as where it began
-    const from = useDrawings.getState().suggestFrom;
-    if (from != null) {
-      const i = all.findIndex((c) => c.time >= from);
-      if (i >= 0) start = Math.min(start, Math.max(0, i - 5));
-    }
-    if (all.length - start < 40) start = Math.max(0, all.length - 200);
-    const list = suggestWaves(all.slice(start));
+    if (!suggestNonce || handledSuggest.current === suggestNonce) return;
+    // after "try a bigger timeframe" the new bars may still be on their way: wait for them
+    if (status !== 'ok' || !candlesRef.current.length || fullRef.current) return;
+    handledSuggest.current = suggestNonce;
+    const nonce = suggestNonce;
+    void (async () => {
+      const st = useDrawings.getState();
+      const scope = st.assistScope;
+      const vr = chartRef.current?.timeScale().getVisibleLogicalRange();
+      const onScreen = vr ? Math.max(40, Math.ceil(vr.to - Math.max(0, vr.from))) : 200;
+      // looking further back than what is loaded: fetch older bars first
+      const want = scope === 'all' ? 1500 : scope === 'more' ? Math.max(onScreen * 3, 300) : 0;
+      for (let k = 0; k < 6 && candlesRef.current.length < want; k++) {
+        const n = await loadOlder();
+        if (n === 0) break;
+        if (n < 0) await new Promise((r) => setTimeout(r, 250));
+      }
+      if (useDrawings.getState().suggestNonce !== nonce) return;
+      const all = candlesRef.current;
+      const vr2 = chartRef.current?.timeScale().getVisibleLogicalRange();
+      // from the left edge of the screen (or further back) up to the latest bar: a count has to hold up to now
+      let start = scope === 'all' ? 0 : scope === 'more' ? Math.max(0, all.length - want) : vr2 ? Math.max(0, Math.floor(vr2.from)) : 0;
+      // recounting a broken count: look at least as far back as where it began
+      const from = useDrawings.getState().suggestFrom;
+      if (from != null) {
+        const i = all.findIndex((c) => c.time >= from);
+        if (i >= 0) start = Math.min(start, Math.max(0, i - 5));
+      }
+      if (all.length - start < 40) start = Math.max(0, all.length - 200);
+      const list = suggestWaves(all.slice(start), 6);
+      useDrawings.getState().setAssist(list.length ? { list, i: 0 } : 'empty');
+      if (list.length) vibrate(15);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestNonce, status, dataVersion]);
+
+  // the option on screen: bring all of it into view, with room for its targets
+  const assist = useDrawings((s) => s.assist);
+  const assistPick = assist && typeof assist === 'object' ? assist.list[assist.i] : null;
+  useEffect(() => {
+    const chart = chartRef.current;
+    const c = candlesRef.current;
+    if (!assistPick || !chart || !c.length) return;
+    const idx = (t: number) => {
+      let lo = 0;
+      let hi = c.length - 1;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (c[m].time < t) lo = m + 1;
+        else hi = m;
+      }
+      return lo;
+    };
+    const a = idx(assistPick.points[0].time);
+    const b = Math.max(idx(assistPick.points[assistPick.points.length - 1].time), c.length - 1);
+    const span = Math.max(b - a, 10);
+    const desk = window.innerWidth >= 1024;
+    // the option card covers the top of the chart on a phone (leave room above), the top-left on a computer (start the count right of it)
+    chart.timeScale().setVisibleLogicalRange({ from: a - span * (desk ? 1.1 : 0.08), to: b + span * (desk ? 0.35 : 0.25) });
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: desk ? 0.08 : 0.38, bottom: 0.22 } });
+    fitPrice();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistPick]);
+  useEffect(() => {
+    if (assist) return;
+    const top = selType === 'elliott' || selType === 'abc' ? 0.3 : selType ? 0.14 : 0.08;
+    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assist]);
+  // another symbol or timeframe: the draft no longer belongs here
+  useEffect(() => {
     const st = useDrawings.getState();
-    if (!list.length) {
-      toast('ยังไม่เจอรูปคลื่นที่ผ่านกฎและยังใช้ได้ถึงราคาล่าสุด ลองซูมออกหรือเปลี่ยน timeframe', 'info', 3200);
-      return;
-    }
-    const best = list[0];
-    const symbol = useChart.getState().symbol;
-    st.setTool(best.kind);
-    let made = null;
-    for (const p of best.points) made = useDrawings.getState().addPoint(symbol, { time: p.time, price: p.price });
-    // a count shorter than 1-5 / A-B-C ends where the market is now
-    made ??= useDrawings.getState().finish(symbol);
-    if (!made) return;
-    st.setSuggestions({ id: made.id, list, i: 0 });
-    // bring the whole count into view
-    const ts = chartRef.current?.timeScale();
-    const first = start + Math.min(...list.map((x) => x.points[0].index));
-    const last = start + best.points[best.points.length - 1].index;
-    if (ts) ts.setVisibleLogicalRange({ from: first - 3, to: Math.max(vr?.to ?? last, last + 3) });
-    vibrate(15);
-    toast(`ร่างการนับถึงคลื่น ${WAVE_LABELS[best.kind][best.points.length - 1]} — ลากจุดเพื่อปรับ`, 'success', 2600);
-  }, [suggestNonce]);
+    // ...unless a search is waiting for this timeframe's bars ("ลองกราฟ 4h")
+    if (handledSuggest.current === st.suggestNonce) st.setAssist(null);
+  }, [symbol, tf]);
 
   // ---------- replay: hide the bars after a point, then bring them back one by one ----------
   const showBars = useCallback(() => {
@@ -986,11 +1044,12 @@ export function ChartView() {
         />
       )}
       {!placing && selectedId && <DrawingToolbar bars={() => candlesRef.current} tick={dataVersion} />}
-      {!placing && !selectedId && <ChartLegend />}
+      {!placing && !selectedId && !assistNow && <ChartLegend />}
+      {assistNow && !placing && <WaveAssist />}
       {menu && <ChartMenu at={menu} onClose={closeMenu} />}
       {/* on a computer the legend is top-left: these chips sit together at the top centre instead */}
       <div className="max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-3 lg:z-[6] lg:flex lg:justify-center lg:gap-2">
-      {offWave && !placing && !selectedId && (
+      {offWave && !placing && !selectedId && !assistNow && (
         <button
           className={`absolute top-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent shadow-lg ${offWave.side === 'left' ? 'left-3' : 'right-[72px]'}`}
           onClick={() => void jumpToWave(offWave.id)}
@@ -1000,7 +1059,7 @@ export function ChartView() {
           {offWave.side === 'right' && <Icon name="next" size={16} />}
         </button>
       )}
-      {offCount > 0 && !hidden && !placing && !selectedId && (
+      {offCount > 0 && !hidden && !placing && !selectedId && !assistNow && (
         <button
           className={`absolute left-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line ${offWave?.side === 'left' ? 'top-[60px]' : 'top-3'}`}
           onClick={() => {

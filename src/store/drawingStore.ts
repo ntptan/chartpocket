@@ -46,13 +46,23 @@ interface DrawingState {
   suggestNonce: number;
   /** start the search no later than this time (recounting a count that broke) */
   suggestFrom: number | null;
-  requestSuggest: (from?: number) => void;
+  requestSuggest: (from?: number, scope?: AssistScope) => void;
+  /** "help me count" in progress: the options found (a dashed draft on the chart until one is kept) */
+  assist: { list: WaveSuggestion[]; i: number } | 'empty' | 'loading' | null;
+  /** how far back the search looks */
+  assistScope: AssistScope;
+  setAssist: (a: DrawingState['assist']) => void;
+  pickAssist: (i: number) => void;
+  /** keep the option on screen as a real drawing (selected, with the others still a tap away) */
+  acceptAssist: (symbol: string) => Drawing | null;
   /** other counts for a suggested drawing, to flip through */
   suggestions: { id: string; list: WaveSuggestion[]; i: number } | null;
   setSuggestions: (s: DrawingState['suggestions']) => void;
   /** used by sync */
   replaceAll: (d: Drawing[]) => void;
 }
+
+export type AssistScope = 'screen' | 'more' | 'all';
 
 const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4 };
 
@@ -68,7 +78,36 @@ export const useDrawings = create<DrawingState>()(
       magnet: true,
       suggestNonce: 0,
       suggestFrom: null,
-      requestSuggest: (from) => set((s) => ({ suggestNonce: s.suggestNonce + 1, suggestFrom: from ?? null, tool: null, pending: [] })),
+      requestSuggest: (from, scope) =>
+        set((s) => ({
+          suggestNonce: s.suggestNonce + 1,
+          suggestFrom: from ?? (scope ? s.suggestFrom : null),
+          assistScope: scope ?? 'screen',
+          tool: null,
+          pending: [],
+          selectedId: null,
+          assist: 'loading',
+          hidden: false,
+        })),
+      assist: null,
+      assistScope: 'screen',
+      setAssist: (assist) => set({ assist }),
+      pickAssist: (i) => set((s) => (s.assist && typeof s.assist === 'object' ? { assist: { ...s.assist, i } } : {})),
+      acceptAssist: (symbol) => {
+        const a = get().assist;
+        if (!a || typeof a !== 'object') return null;
+        const n = a.list[a.i];
+        const d: Drawing = {
+          id: uid(),
+          symbol,
+          type: n.kind,
+          points: n.points.map((p) => ({ time: p.time, price: p.price })),
+          color: waveColor(n.kind, get().color),
+          updatedAt: Date.now(),
+        };
+        set((s) => ({ drawings: [...s.drawings, d], selectedId: d.id, assist: null, suggestions: { id: d.id, list: a.list, i: a.i } }));
+        return d;
+      },
       suggestions: null,
       setSuggestions: (suggestions) => set({ suggestions }),
       setMagnet: (magnet) => set({ magnet }),

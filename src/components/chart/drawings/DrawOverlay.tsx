@@ -29,7 +29,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   const box = useRef<HTMLDivElement>(null);
   const mag = useRef<HTMLCanvasElement>(null);
   const shot = useRef<HTMLCanvasElement | null>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; mouse: boolean } | null>(null);
   const tool = useDrawings((s) => s.tool);
   const pending = useDrawings((s) => s.pending);
 
@@ -39,17 +39,24 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   };
 
   const down = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
-    shot.current = chart()?.takeScreenshot() ?? null;
+    // a mouse is precise already: no magnifier, the point goes where it is clicked
+    const mouse = e.pointerType === 'mouse';
+    shot.current = mouse ? null : (chart()?.takeScreenshot() ?? null);
     const p = local(e);
-    setPos(p);
+    setPos({ ...p, mouse });
     onHover(p.x, p.y);
   };
   const move = (e: React.PointerEvent) => {
-    if (!pos) return;
     const p = local(e);
-    setPos(p);
+    // mouse: the line follows the pointer even before a click
+    if (!pos) {
+      if (e.pointerType === 'mouse') onHover(p.x, p.y);
+      return;
+    }
+    setPos({ ...p, mouse: pos.mouse });
     onHover(p.x, p.y);
   };
   const up = (e: React.PointerEvent) => {
@@ -114,7 +121,15 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   }, [tool]);
 
   return (
-    <div ref={box} className="absolute inset-0 z-10 touch-none" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setPos(null)}>
+    <div
+      ref={box}
+      className="absolute inset-0 z-10 touch-none [@media(pointer:fine)]:cursor-crosshair"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={() => setPos(null)}
+      onPointerLeave={(e) => !pos && e.pointerType === 'mouse' && onHover(null, null)}
+    >
       <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity ${pos ? 'opacity-0' : ''}`}>
         <div className={`flex items-center gap-2 rounded-full bg-panel/95 py-1.5 pl-3.5 text-sm shadow-lg ring-1 ring-line ${canFinish ? 'pointer-events-auto pr-1.5' : 'pr-3.5'}`}>
           {label && <span className="font-semibold text-accent-ink">{label}</span>}
@@ -176,7 +191,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
           <Icon name="x" size={20} />
         </button>
       </div>
-      {pos && (
+      {pos && !pos.mouse && (
         <div className="pointer-events-none absolute" style={{ top: magTop, left: magLeft }}>
           <canvas ref={mag} style={{ width: MAG, height: MAG }} className="rounded-full shadow-xl ring-2 ring-accent" />
           {price != null && <div className="num mt-1 text-center text-xs font-semibold">{fmtPrice(price)}</div>}

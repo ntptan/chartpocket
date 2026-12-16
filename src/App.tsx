@@ -91,7 +91,8 @@ function useShortcuts(onHelp: () => void) {
           ui.open('search');
           break;
         case 'escape':
-          if (dr.tool) dr.setTool(null);
+          if (dr.assist) dr.setAssist(null);
+          else if (dr.tool) dr.setTool(null);
           else if (dr.selectedId) dr.select(null);
           else return;
           break;

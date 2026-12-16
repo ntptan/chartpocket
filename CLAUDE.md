@@ -111,3 +111,8 @@
   - `RightDock` (chart/) แทน WatchPanel: แถบไอคอนขวาสุด + แผง 300px ตาม `settings.deskPanel` (watch / info = ราคา ช่วงแท่ง ปุ่มซื้อขาย พอร์ตของฉัน / alerts ของหุ้นนี้ เปิดปิด แก้ (`open('alerts', {edit})`) / objects = เส้น + อินดิเคเตอร์ ซ่อน ล็อก ลบ) · `open('portfolio', {detail})` เปิดรายละเอียดหุ้น
   - SideNav หน้ากราฟเป็นไอคอนอย่างเดียวเสมอ: variant `wide:` (index.css, ≥1280px + `.nav-wide`) แทน `xl:`
   - คีย์ลัดเพิ่ม: Alt+H/T/Y/V/R/F/M/E/C เครื่องมือวาด (`TOOL_KEYS`, App อ่านตัวอักษรจาก `e.code` ตอนกด Alt) · Alt+A ตั้งเตือน · `.` พอดีจอ · Shift+F เต็มจอ · Ctrl+Alt+S บันทึกภาพ
+- [x] v1.13 — ช่วยนับคลื่นแบบร่างก่อน + วาดด้วยเมาส์:
+  - `requestSuggest(from?, scope?)` → `assist` ('loading' | 'empty' | {list, i}) ใน drawingStore (ไม่ persist) · ChartView คำนวณ `suggestWaves(slice, 6)` ตาม `assistScope` (screen = ขอบซ้ายจอ / more = ~3 เท่าของจอ + loadOlder / all = โหลดได้ถึง ~1500 แท่ง) · รอข้อมูล tf ใหม่ได้ (`handledSuggest` ref) — ปุ่ม "ลองกราฟ 4h" ตอนไม่เจอ
+  - ตัวเลือกวาดเป็นเส้นประ id `_assist` (ไม่อยู่ใน store, ต่อท้าย drawings ของ primitive) · คลิกกราฟไม่เลือกอะไรระหว่าง assist · เลื่อนกราฟให้เห็นทั้งชุด (มือถือเว้นบน 0.38 ใต้การ์ด / คอมเลื่อนให้คลื่นเริ่มขวาของการ์ด)
+  - `WaveAssist` (drawings/WaveAssist.tsx): การ์ดบน (มือถือเต็มกว้าง / คอมมุมซ้ายบน 380px): ชิปช่วงค้น, คำอธิบาย `whereNow()` (กำลังอยู่คลื่นไหน), pattern + ความน่าจะเป็น + เป้า + จุดผิด + เหตุผล, ‹ › + จุดเลือกแบบ, ยกเลิก / ใช้แบบนี้ (`acceptAssist` → drawing จริง + `suggestions` ให้ "แบบอื่น" ใน WaveInfo ต่อ) · Esc ปิด
+  - DrawOverlay: เมาส์ (`pointerType === 'mouse'`) ไม่มีแว่นขยาย คลิกวางจุดตรงนั้น เส้นตามเมาส์ก่อนคลิก cursor crosshair · คลิกขวาไม่วาง · มือถือยังแตะค้าง+แว่นขยายเหมือนเดิม
