@@ -5,6 +5,7 @@
 - ทำทีละ Phase ตามหัวข้อ 8 ของ spec ห้ามข้าม Phase
 - จบแต่ละ Phase: `npm run build` ผ่าน, ไม่มี TypeScript error, ทดสอบที่ viewport 390×844
 - จบแล้วติ๊ก Phase ในรายการด้านล่าง และสรุปสิ่งที่ต้องทดสอบบนมือถือจริง
+- ผู้ใช้อนุญาตถาวร: งานเสร็จ (build + test ผ่าน) แล้ว push เข้า `main` ได้เลย (fast-forward) เพื่อให้ GitHub Pages deploy และแอปบนมือถืออัปเดต — ไม่ต้องถามทุกครั้ง แล้วเช็กว่า workflow Deploy ผ่าน
 
 ## กฎสำคัญ
 - Tech stack ตาม spec หัวข้อ 2 (Vite + React 18 + TS + Tailwind + lightweight-charts v5 + Zustand) — ห้ามเปลี่ยนโดยไม่ถาม
