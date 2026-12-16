@@ -144,3 +144,7 @@
   - check-alerts v9: ราคาหุ้นไทยจาก Yahoo เสมอ, ข้ามตอนตลาดไทยปิด, อินดิเคเตอร์ตาม `setBarEnd`, alert พอร์ตแปลงบาทด้วย THB=X
 - [x] v1.20.1 — ปุ่มในแผงบนกราฟขนาดเท่ากัน: utility `act` (index.css: สูง 36px, text-xs semibold, px-3, กลาง) + `act-side` (กว้างเท่ากันสำหรับปุ่มคอลัมน์ขวา) ใช้ใน WaveInfo / PositionInfo / BrokenInfo / WaveAssist / Header replay / DrawOverlay — ปุ่มใหม่แบบนี้ให้ใช้ `act` · ชิป เป้า/อัตราส่วน/Channel: เปิด = ✓ พื้นจาง, ปิด = กรอบ (ไม่ขีดฆ่า)
 - [x] v1.20.2 — แก้ TradeForm จอว่างหลังเลือกหุ้น (ปุ่ม ซื้อ/ขาย/หุ้นที่มีอยู่): `useSettings(costMethod)` อยู่หลัง `if (picking) return` → React #310 · ย้ายขึ้นก่อน return แล้ว · ตรวจทั้งแอปด้วย `react-hooks/rules-of-hooks` (ติดตั้งชั่วคราวนอก repo) ไม่มีจุดอื่น — hook ทุกตัวต้องอยู่ก่อน early return
+- [x] v1.21 — ปุ่มบนช่องอินดิเคเตอร์ + แก้กราฟโผล่ทะลุหน้าอื่น:
+  - `PaneControls` (chart/PaneControls.tsx) มุมขวาบนของแต่ละช่องล่าง (RSI/MACD…): ชื่อ · ย้ายขึ้น/ลง (`chartStore.movePane` สลับกับอินดิเคเตอร์ช่องล่างตัวถัดไป) · ซ่อน · ปรับค่า · เอาออก — ตำแหน่งจาก `pane.getHTMLElement()` วัดใหม่ทุก rebuild (`paneVer` ใน ChartView) + ResizeObserver · มือถือปุ่ม 40px / คอม 32px โปร่งจางจน hover
+  - ซ่อนแล้วมือถือมีชิป "แสดงอินดิเคเตอร์ที่ซ่อน (N)" (`indOff`, lg:hidden — คอมใช้รายชื่อใน ChartLegend)
+  - ที่จับลากระหว่างช่องของ lightweight-charts มี z-index 50 → ลอยทับหน้า พอร์ต/ตลาด/… และแย่งเมาส์ · แถวกราฟใน App ใส่ `isolate` + `invisible` เมื่อไม่ใช่แท็บกราฟ (ยัง mount และมีขนาดเดิม)

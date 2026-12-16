@@ -226,7 +226,9 @@ export default function App() {
         {/* the chart stays mounted so switching sections is instant */}
         <Header />
         <DeskToolbar />
-        <div className="flex min-h-0 flex-1">
+        {/* isolate: the chart library's pane-resize handle has z-index 50 and would float above the pages;
+            invisible on other sections: still mounted and sized, but not painted or hoverable behind the page */}
+        <div className={`isolate flex min-h-0 flex-1 ${tab === 'chart' ? '' : 'invisible'}`}>
           <DrawRail />
           <div className={multi ? `grid min-h-0 min-w-0 flex-1 gap-px bg-line ${layout === 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}` : 'flex min-h-0 min-w-0 flex-1'}>
             <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">

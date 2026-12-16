@@ -44,6 +44,8 @@ interface ChartState {
   clearIndicators: () => void;
   updateIndicator: (id: string, p: Partial<IndicatorConfig>) => void;
   removeIndicator: (id: string) => void;
+  /** move an indicator pane (RSI, MACD…) one pane up (-1) or down (+1) */
+  movePane: (id: string, dir: -1 | 1) => void;
   /** other symbols drawn over this one as % lines */
   compare: string[];
   addCompare: (s: string) => void;
@@ -83,6 +85,17 @@ export const useChart = create<ChartState>()(
       clearIndicators: () => set({ indicators: [] }),
       updateIndicator: (id, p) => set((s) => ({ indicators: s.indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) })),
       removeIndicator: (id) => set((s) => ({ indicators: s.indicators.filter((i) => i.id !== id) })),
+      movePane: (id, dir) =>
+        set((s) => {
+          const list = [...s.indicators];
+          const onPane = (i: IndicatorConfig) => i.visible && INDICATOR_DEFAULTS[i.kind].pane;
+          const at = list.findIndex((i) => i.id === id);
+          let to = at + dir;
+          while (to >= 0 && to < list.length && !onPane(list[to])) to += dir;
+          if (at < 0 || to < 0 || to >= list.length) return s;
+          [list[at], list[to]] = [list[to], list[at]];
+          return { indicators: list };
+        }),
       compare: [],
       addCompare: (c) => set((s) => (s.compare.includes(c) || c === s.symbol || s.compare.length >= MAX_COMPARE ? {} : { compare: [...s.compare, c] })),
       removeCompare: (c) => set((s) => ({ compare: s.compare.filter((x) => x !== c) })),

@@ -41,6 +41,7 @@ import { computePortfolio, splitFactorAfter } from '../../lib/portfolio';
 import { crosshairLabel, tickLabel, zonedToUtc } from '../../lib/time';
 import { fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { IndicatorLayer } from './indicatorSeries';
+import { PaneControls } from './PaneControls';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
 import { Icon } from '../common/Icon';
 import { DrawOverlay, type DrawMods } from './drawings/DrawOverlay';
@@ -564,11 +565,15 @@ export function ChartView() {
   };
 
   // ---------- indicators ----------
+  // bumped after each rebuild so the pane buttons re-measure the new panes
+  const [paneVer, setPaneVer] = useState(0);
   useEffect(() => {
     if (status !== 'ok') return;
     indRef.current?.rebuild(indicators, candlesRef.current, isUS(symbol));
     useLegend.getState().set(indRef.current?.values() ?? {});
+    setPaneVer((v) => v + 1);
   }, [indicators, status, symbol, tf]);
+  const indOff = useMemo(() => indicators.filter((c) => !c.visible).length, [indicators]);
   useEffect(() => {
     if (indRef.current && !useHover.getState().bar) useLegend.getState().set(indRef.current.values());
   }, [dataVersion]);
@@ -1245,7 +1250,21 @@ export function ChartView() {
           <Icon name="eye" size={16} /> แสดงเส้นที่ซ่อน ({offCount})
         </button>
       )}
+      {/* phone: the only way back for a pane hidden from its own buttons (the computer legend lists hidden ones) */}
+      {indOff > 0 && !placing && !selectedId && !assistNow && (
+        <button
+          className={`absolute right-[72px] z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line lg:hidden ${offWave?.side === 'right' ? 'top-[60px]' : 'top-3'}`}
+          onClick={() => {
+            const st = useChart.getState();
+            for (const c of st.indicators) if (!c.visible) st.updateIndicator(c.id, { visible: true });
+            toast(`แสดงอินดิเคเตอร์ ${indOff} ตัวแล้ว`, 'info', 1800);
+          }}
+        >
+          <Icon name="eye" size={16} /> แสดงอินดิเคเตอร์ที่ซ่อน ({indOff})
+        </button>
+      )}
       </div>
+      {!placing && <PaneControls chart={chartRef.current} host={host.current} version={paneVer} />}
       {!autoFit && !placing && (
         <button
           // bottom of the price pane, above any indicator panes (RSI, MACD…)
