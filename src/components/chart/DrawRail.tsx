@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useDrawings } from '../../store/drawingStore';
 import { useChart } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
@@ -7,20 +8,34 @@ import { Confirm } from '../layout/BottomSheet';
 import { TOOLS } from './drawings/DrawSheet';
 
 function RailBtn({ icon, label, on, onClick, tone }: { icon: string; label: string; on?: boolean; onClick: () => void; tone?: 'accent' | 'down' }) {
+  // the rail scrolls, which would clip a tooltip inside it: draw the tooltip at <body>, beside the button
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   return (
     <button
-      className={`group relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors ${
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
         on ? 'bg-accent text-on-accent' : tone === 'accent' ? 'text-accent-ink hover:bg-accent/15' : tone === 'down' ? 'text-muted hover:bg-down/10 hover:text-down' : 'text-muted hover:bg-panel2 hover:text-fg'
       }`}
       onClick={onClick}
+      onMouseEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTip({ x: r.right + 8, y: r.top + r.height / 2 });
+      }}
+      onMouseLeave={() => setTip(null)}
       aria-label={label}
       aria-pressed={on}
     >
       <Icon name={icon} size={19} />
-      {/* tooltip to the right */}
-      <span className="pointer-events-none absolute left-full z-30 ml-2 hidden rounded-md bg-fg px-2 py-1 text-xs font-medium whitespace-nowrap text-bg shadow-lg group-hover:block">
-        {label}
-      </span>
+      {tip &&
+        createPortal(
+          <span
+            className="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-fg px-2 py-1 text-xs font-medium whitespace-nowrap text-bg shadow-lg"
+            style={{ left: tip.x, top: tip.y }}
+            role="tooltip"
+          >
+            {label}
+          </span>,
+          document.body,
+        )}
     </button>
   );
 }
@@ -36,7 +51,7 @@ export function DrawRail() {
   const [ask, setAsk] = useState(false);
   const st = useDrawings.getState();
   return (
-    <div className="hidden w-[52px] shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
+    <div className="no-scrollbar hidden w-[52px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
       {TOOLS.map((t) => (
         <RailBtn
           key={t.type}
