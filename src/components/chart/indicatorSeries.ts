@@ -110,7 +110,7 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
 }
 
 export class IndicatorLayer {
-  private built: Built[] = [];
+  private built: (Built & { id: string })[] = [];
   private lastLen = 0;
 
   constructor(private chart: IChartApi) {}
@@ -121,7 +121,7 @@ export class IndicatorLayer {
     for (const cfg of configs) {
       if (!cfg.visible) continue;
       const isPane = INDICATOR_DEFAULTS[cfg.kind].pane;
-      this.built.push(buildOne(this.chart, cfg, isPane ? pane : 0, isUs));
+      this.built.push({ ...buildOne(this.chart, cfg, isPane ? pane : 0, isUs), id: cfg.id });
       if (isPane) pane++;
     }
     // main pane gets most of the space; each indicator pane a fixed share
@@ -150,6 +150,24 @@ export class IndicatorLayer {
         if (last) s.update(last);
       });
     }
+  }
+
+  /** Each indicator's values at the hovered bar (crosshair data), else at its latest point. */
+  values(hovered?: Map<ISeriesApi<SeriesType>, unknown>): Record<string, (number | null)[]> {
+    const out: Record<string, (number | null)[]> = {};
+    for (const b of this.built) {
+      out[b.id] = b.series.map((s) => {
+        let p: unknown;
+        if (hovered) p = hovered.get(s);
+        else {
+          const d = s.data();
+          p = d[d.length - 1];
+        }
+        const v = (p as { value?: number } | undefined)?.value;
+        return typeof v === 'number' && Number.isFinite(v) ? v : null;
+      });
+    }
+    return out;
   }
 
   clear(): void {

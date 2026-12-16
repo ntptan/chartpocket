@@ -23,7 +23,7 @@ function Tool({ icon, label, onClick, count = 0 }: { icon: string; label: string
 const ctl = 'flex h-9 w-10 shrink-0 items-center justify-center rounded-full bg-panel2 text-fg active:bg-line';
 
 /** Replay controls, in place of the tool row: back · play/pause · next bar · speed · exit. */
-function ReplayControls() {
+export function ReplayControls() {
   const r = useReplay();
   const tz = useSettings((s) => s.timezone);
   const tf = useChart((s) => s.tf);
@@ -81,7 +81,7 @@ export function Header() {
   const up = (ch ?? 0) >= 0;
 
   return (
-    <header className="hide-landscape shrink-0 bg-panel px-2 pt-1">
+    <header className="hide-landscape shrink-0 bg-panel px-2 pt-1 lg:hidden">
       <div className="flex items-center gap-1">
         <button className="tap flex min-w-0 items-center gap-1 rounded-lg px-2 text-left" onClick={() => open('search')} aria-label="เปลี่ยนหุ้น">
           <span className="min-w-0">

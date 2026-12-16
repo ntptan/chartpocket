@@ -7,6 +7,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  PriceScaleMode,
   createChart,
   createSeriesMarkers,
   type IChartApi,
@@ -42,6 +43,10 @@ import { IndicatorLayer } from './indicatorSeries';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
 import { Icon } from '../common/Icon';
 import { DrawOverlay } from './drawings/DrawOverlay';
+import { chartCtl, useLegend } from './chartCtl';
+import { ChartLegend } from './ChartLegend';
+import { ChartMenu, type MenuAt } from './ChartMenu';
+import { shortName } from '../../lib/data/symbols';
 
 // show the "drag to move" tip only the first few times a drawing is selected
 const TIP_KEY = 'cp-drag-tip';
@@ -59,11 +64,21 @@ export const useHover = create<{ bar: Candle | null; price: number | null; set: 
   set: (bar, price) => set({ bar, price }),
 }));
 
-/** Last price / change for the header. */
-export const useLast = create<{ price: number | null; ref: number | null; set: (p: number | null, r: number | null) => void }>((set) => ({
+/** Last price / change for the header; the latest bar for the desktop legend. */
+export const useLast = create<{
+  price: number | null;
+  ref: number | null;
+  bar: Candle | null;
+  prev: Candle | null;
+  set: (p: number | null, r: number | null) => void;
+  setBars: (c: Candle[]) => void;
+}>((set) => ({
   price: null,
   ref: null,
+  bar: null,
+  prev: null,
   set: (price, ref) => set({ price, ref }),
+  setBars: (c) => set({ bar: c[c.length - 1] ? { ...c[c.length - 1] } : null, prev: c[c.length - 2] ?? null }),
 }));
 
 function themeOptions(dark: boolean) {
@@ -332,6 +347,8 @@ export function ChartView() {
     volRef.current?.update({ time: T(last.time), value: last.volume, color: (last.close >= last.open ? up : down) + '66' });
     indRef.current?.update(c);
     useLast.getState().set(last.close, useLast.getState().ref);
+    useLast.getState().setBars(c);
+    if (!useHover.getState().bar && indRef.current) useLegend.getState().set(indRef.current.values());
   }, []);
 
   useEffect(() => {
@@ -347,6 +364,7 @@ export function ChartView() {
     setStatus('loading');
     setError('');
     useLast.getState().set(null, null);
+    useLast.getState().setBars([]);
     useHover.getState().set(null, null);
     // drop the previous symbol's bars right away so they never show under a new name
     mainRef.current?.setData([]);
@@ -368,6 +386,7 @@ export function ChartView() {
         setDataVersion((v) => v + 1);
         const last = rows[rows.length - 1];
         if (last) useLast.getState().set(last.close, null);
+        useLast.getState().setBars(rows);
         unsub = provider.subscribeCandles(symbol, tf, (c) => {
           // replaying: new bars join the hidden part, the chart stays where the replay is
           const replaying = fullRef.current;
@@ -515,17 +534,91 @@ export function ChartView() {
   useEffect(() => {
     if (status !== 'ok') return;
     indRef.current?.rebuild(indicators, candlesRef.current, isUS(symbol));
+    useLegend.getState().set(indRef.current?.values() ?? {});
   }, [indicators, status, symbol, tf]);
+  useEffect(() => {
+    if (indRef.current && !useHover.getState().bar) useLegend.getState().set(indRef.current.values());
+  }, [dataVersion]);
+
+  // ---------- price axis mode (desktop bottom bar: % / log) ----------
+  const scaleMode = useChart((s) => s.scaleMode);
+  useEffect(() => {
+    const mode = scaleMode === 'log' ? PriceScaleMode.Logarithmic : scaleMode === 'pct' ? PriceScaleMode.Percentage : PriceScaleMode.Normal;
+    chartRef.current?.priceScale('right').applyOptions({ mode });
+  }, [scaleMode]);
+
+  // ---------- controls outside the chart: date ranges, fit, snapshot ----------
+  const [rangeReq, setRangeReq] = useState<{ span: number | 'all' | 'ytd'; n: number } | null>(null);
+  useEffect(() => {
+    chartCtl.showRange = (span) => setRangeReq({ span, n: Date.now() });
+    chartCtl.fitAll = () => {
+      chartRef.current?.timeScale().resetTimeScale();
+      fitPrice();
+    };
+    chartCtl.snapshot = () => {
+      const chart = chartRef.current;
+      if (!chart) return;
+      const canvas = chart.takeScreenshot();
+      const { symbol: sym, tf: t } = useChart.getState();
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${shortName(sym)}-${t}-${stamp}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        toast('บันทึกภาพกราฟแล้ว', 'success', 1800);
+      }, 'image/png');
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // a range asked for: once this timeframe's bars are in, load back far enough and show it
+  useEffect(() => {
+    const c = candlesRef.current;
+    const chart = chartRef.current;
+    if (!rangeReq || status !== 'ok' || !c.length || !chart || fullRef.current) return;
+    const req = rangeReq;
+    setRangeReq(null);
+    void (async () => {
+      const lastT = c[c.length - 1].time;
+      const from =
+        req.span === 'all'
+          ? -Infinity
+          : req.span === 'ytd'
+            ? Date.UTC(new Date(lastT * 1000).getUTCFullYear(), 0, 1) / 1000
+            : lastT - req.span;
+      for (let k = 0; k < 30 && candlesRef.current.length && candlesRef.current[0].time > from; k++) {
+        const n = await loadOlder();
+        if (n === 0) break;
+        if (n < 0) await new Promise((r) => setTimeout(r, 250));
+      }
+      const all = candlesRef.current;
+      if (!all.length) return;
+      const first = all.findIndex((x) => x.time >= from);
+      const i0 = first < 0 ? 0 : first;
+      chart.timeScale().setVisibleLogicalRange({ from: i0 - 0.5, to: all.length - 1 + 4 });
+      fitPrice();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rangeReq, status, dataVersion]);
 
   // ---------- crosshair legend ----------
   useEffect(() => {
     const chart = chartRef.current!;
     const onMove = (p: MouseEventParams<Time>) => {
-      if (!p.time || !p.point) return useHover.getState().set(null, null);
+      const ind = indRef.current;
+      if (!p.time || !p.point) {
+        useHover.getState().set(null, null);
+        if (ind) useLegend.getState().set(ind.values());
+        return;
+      }
       const t = p.time as number;
       const bar = candlesRef.current.find((c) => c.time === t) ?? null;
       const price = mainRef.current?.coordinateToPrice(p.point.y) ?? null;
       useHover.getState().set(bar, price as number | null);
+      if (ind) useLegend.getState().set(ind.values(p.seriesData as Map<ISeriesApi<SeriesType>, unknown>));
     };
     chart.subscribeCrosshairMove(onMove);
     return () => chart.unsubscribeCrosshairMove(onMove);
@@ -632,6 +725,7 @@ export function ChartView() {
     indRef.current?.setAll(c);
     const last = c[c.length - 1];
     if (last) useLast.getState().set(last.close, useLast.getState().ref);
+    useLast.getState().setBars(c);
     setDataVersion((v) => v + 1);
   }, [volData]);
 
@@ -836,6 +930,30 @@ export function ChartView() {
     m.setMarkers(out);
   }, [trades, symbol, tf, tz, showMarkers, dataVersion]);
 
+  // ---------- right-click menu (mouse only: a long press on a phone stays the crosshair) ----------
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useEffect(() => {
+    const el = host.current!;
+    const fine = window.matchMedia?.('(hover: hover) and (pointer: fine)');
+    const onCtx = (e: MouseEvent) => {
+      if (!fine?.matches || useDrawings.getState().tool) return;
+      e.preventDefault();
+      const chart = chartRef.current;
+      const r = el.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      const inMain = !!chart && y < (chart.panes()[0]?.getHeight() ?? 0) && x < r.width - chart.priceScale('right').width();
+      const price = inMain ? ((mainRef.current?.coordinateToPrice(y) as number | null) ?? null) : null;
+      const time = inMain ? ((chart!.timeScale().coordinateToTime(x) as number | null) ?? null) : null;
+      const hit = inMain ? primRef.current?.hit(x, y, el.clientWidth) : null;
+      if (hit) useDrawings.getState().select(hit.id);
+      setMenu({ x: e.clientX, y: e.clientY, price, time, drawingId: hit?.id ?? null });
+    };
+    el.addEventListener('contextmenu', onCtx);
+    return () => el.removeEventListener('contextmenu', onCtx);
+  }, []);
+
   // ---------- placing points ----------
   const onPlace = useCallback(
     (x: number, y: number) => {
@@ -868,9 +986,13 @@ export function ChartView() {
         />
       )}
       {!placing && selectedId && <DrawingToolbar bars={() => candlesRef.current} tick={dataVersion} />}
+      {!placing && !selectedId && <ChartLegend />}
+      {menu && <ChartMenu at={menu} onClose={closeMenu} />}
+      {/* on a computer the legend is top-left: these chips sit together at the top centre instead */}
+      <div className="max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-3 lg:z-[6] lg:flex lg:justify-center lg:gap-2">
       {offWave && !placing && !selectedId && (
         <button
-          className={`absolute top-3 z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent shadow-lg ${offWave.side === 'left' ? 'left-3' : 'right-[72px]'}`}
+          className={`absolute top-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent shadow-lg ${offWave.side === 'left' ? 'left-3' : 'right-[72px]'}`}
           onClick={() => void jumpToWave(offWave.id)}
         >
           {offWave.side === 'left' && <Icon name="back" size={16} />}
@@ -880,7 +1002,7 @@ export function ChartView() {
       )}
       {offCount > 0 && !hidden && !placing && !selectedId && (
         <button
-          className={`absolute left-3 z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line ${offWave?.side === 'left' ? 'top-[60px]' : 'top-3'}`}
+          className={`absolute left-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line ${offWave?.side === 'left' ? 'top-[60px]' : 'top-3'}`}
           onClick={() => {
             const st = useDrawings.getState();
             for (const d of st.drawings) if (d.symbol === symbol && !d.deletedAt && d.off) st.update(d.id, { off: undefined });
@@ -890,6 +1012,7 @@ export function ChartView() {
           <Icon name="eye" size={16} /> แสดงเส้นที่ซ่อน ({offCount})
         </button>
       )}
+      </div>
       {!autoFit && !placing && (
         <button
           // bottom of the price pane, above any indicator panes (RSI, MACD…)

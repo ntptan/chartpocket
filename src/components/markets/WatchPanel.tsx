@@ -2,13 +2,11 @@ import { useMemo } from 'react';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useChart } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
-import { useSettings } from '../../store/settingsStore';
 import { usePortfolioView } from '../../lib/hooks/usePortfolioView';
 import { useSparkline } from '../../lib/hooks/useSparkline';
 import { fmtPct, fmtPrice } from '../../lib/format';
 import { isUS, shortName } from '../../lib/data/symbols';
 import { Sparkline } from '../common/Sparkline';
-import { Icon } from '../common/Icon';
 
 function Row({ id, active }: { id: string; active: boolean }) {
   const q = useUi((s) => s.quotes[id]);
@@ -35,75 +33,31 @@ function Row({ id, active }: { id: string; active: boolean }) {
   );
 }
 
-/** Computer layout: the watchlist in a column right of the chart; click a row to chart it. */
-export function WatchPanel() {
+/** Computer layout: the watchlist (right panel of the chart page); click a row to chart it. */
+export function WatchList() {
   const symbols = useWatchlist((s) => s.symbols);
   const current = useChart((s) => s.symbol);
-  const open = useSettings((s) => s.deskWatch);
   const { rows } = usePortfolioView();
   const held = useMemo(() => rows.map((r) => r.symbol).filter((s) => !symbols.includes(s)), [rows, symbols]);
-  const set = useSettings.getState().set;
-
-  if (!open)
-    return (
-      <div className="hidden w-11 shrink-0 flex-col items-center border-l border-line bg-panel pt-2 lg:flex">
-        <button
-          className="flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-panel2 hover:text-fg"
-          onClick={() => set({ deskWatch: true })}
-          aria-label="แสดงรายการติดตาม"
-          title="แสดงรายการติดตาม"
-        >
-          <Icon name="market" size={19} />
-        </button>
-      </div>
-    );
-
-  return (
-    <aside className="hidden w-[300px] shrink-0 flex-col border-l border-line bg-panel lg:flex">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line pr-1.5 pl-4">
-        <h2 className="flex-1 text-[14px] font-semibold">
-          รายการติดตาม <span className="font-normal text-muted">{symbols.length || ''}</span>
-        </h2>
-        <button
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-panel2 hover:text-fg"
-          onClick={() => useUi.getState().open('search')}
-          aria-label="เพิ่มหุ้น"
-          title="ค้นหา / เพิ่มหุ้น ( / )"
-        >
-          <Icon name="plus" size={18} />
-        </button>
-        <button
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-panel2 hover:text-fg"
-          onClick={() => set({ deskWatch: false })}
-          aria-label="ยุบรายการติดตาม"
-          title="ยุบ"
-        >
-          <Icon name="next" size={18} />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {symbols.length === 0 && held.length === 0 ? (
-          <p className="px-3 py-8 text-center text-sm text-muted">
-            ยังไม่มีรายการติดตาม
-            <br />
-            กด ☆ ข้างชื่อหุ้นบนกราฟเพื่อเพิ่ม
-          </p>
-        ) : (
-          <>
-            {symbols.map((id) => (
-              <Row key={id} id={id} active={id === current} />
-            ))}
-            {held.length > 0 && (
-              <>
-                <p className="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted">ในพอร์ต</p>
-                {held.map((id) => (
-                  <Row key={id} id={id} active={id === current} />
-                ))}
-              </>
-            )}
-          </>
-        )}
-      </div>
-    </aside>
+  return symbols.length === 0 && held.length === 0 ? (
+    <p className="px-3 py-8 text-center text-sm text-muted">
+      ยังไม่มีรายการติดตาม
+      <br />
+      กด ☆ ข้างชื่อหุ้นบนกราฟเพื่อเพิ่ม
+    </p>
+  ) : (
+    <>
+      {symbols.map((id) => (
+        <Row key={id} id={id} active={id === current} />
+      ))}
+      {held.length > 0 && (
+        <>
+          <p className="px-2.5 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-muted">ในพอร์ต</p>
+          {held.map((id) => (
+            <Row key={id} id={id} active={id === current} />
+          ))}
+        </>
+      )}
+    </>
   );
 }

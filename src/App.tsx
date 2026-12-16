@@ -2,7 +2,11 @@ import { useAutoDcaDone } from './components/portfolio/Dca';
 import { useEffect, useMemo, useState } from 'react';
 import { SideNav } from './components/layout/SideNav';
 import { DrawRail } from './components/chart/DrawRail';
-import { WatchPanel } from './components/markets/WatchPanel';
+import { RightDock } from './components/chart/RightDock';
+import { DeskToolbar, toggleFullscreen } from './components/layout/DeskToolbar';
+import { DeskBottomBar } from './components/layout/DeskBottomBar';
+import { chartCtl } from './components/chart/chartCtl';
+import { useLast } from './components/chart/ChartView';
 import { BottomSheet } from './components/layout/BottomSheet';
 import { shortcutFor, SHORTCUT_HELP } from './lib/shortcuts';
 import { useDrawings } from './store/drawingStore';
@@ -70,8 +74,8 @@ function useShortcuts(onHelp: () => void) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       const editable = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
-      // Alt+digit types a symbol on a Mac keyboard: read the digit from the key position
-      const key = e.altKey && /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : e.key;
+      // Alt+digit / Alt+letter types a symbol on a Mac keyboard: read the key from its position
+      const key = e.altKey && /^Digit[1-9]$/.test(e.code) ? e.code.slice(5) : e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key;
       const sc = shortcutFor({ key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey, editable });
       if (!sc) return;
       const ui = useUi.getState();
@@ -111,6 +115,26 @@ function useShortcuts(onHelp: () => void) {
           break;
         case 'help':
           onHelp();
+          break;
+        case 'tool':
+          if (!onChart) return;
+          if (dr.hidden) dr.setHidden(false);
+          dr.setTool(dr.tool === sc.tool ? null : sc.tool);
+          break;
+        case 'alert':
+          if (!onChart) return;
+          ui.open('alerts', { createPrice: useLast.getState().price ?? undefined });
+          break;
+        case 'fit':
+          if (!onChart) return;
+          chartCtl.fitAll();
+          break;
+        case 'fullscreen':
+          toggleFullscreen();
+          break;
+        case 'snapshot':
+          if (!onChart) return;
+          chartCtl.snapshot();
           break;
       }
       e.preventDefault();
@@ -181,12 +205,14 @@ export default function App() {
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* the chart stays mounted so switching sections is instant */}
         <Header />
+        <DeskToolbar />
         <div className="flex min-h-0 flex-1">
           <DrawRail />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <ChartView />
+            <DeskBottomBar />
           </div>
-          <WatchPanel />
+          <RightDock />
         </div>
         <TimeframeBar />
         {tab === 'markets' && <MarketsPage />}

@@ -12,8 +12,10 @@ export interface SettingsState {
   alpacaSecret: string;
   alpacaFeed: 'iex' | 'sip';
   holdingsInWatchlist: boolean;
-  /** computer layout: watchlist column beside the chart */
+  /** computer layout: watchlist column beside the chart (old; deskPanel replaced it) */
   deskWatch: boolean;
+  /** computer layout: which panel is open right of the chart (null = only the icon strip) */
+  deskPanel: 'watch' | 'info' | 'alerts' | 'objects' | null;
   showTradeMarkers: boolean;
   showAvgCostLine: boolean;
   sound: boolean;
@@ -47,6 +49,7 @@ export const useSettings = create<SettingsState>()(
       alpacaFeed: 'iex',
       holdingsInWatchlist: true,
       deskWatch: true,
+      deskPanel: 'watch',
       showTradeMarkers: true,
       showAvgCostLine: true,
       sound: true,

@@ -11,7 +11,7 @@ export function TimeframeBar() {
   const chartType = useChart((s) => s.chartType);
   const open = useUi((s) => s.open);
   return (
-    <div className="hide-landscape flex shrink-0 items-center border-t border-line bg-panel">
+    <div className="hide-landscape flex shrink-0 items-center border-t border-line bg-panel lg:hidden">
       <div className="no-scrollbar flex flex-1 overflow-x-auto px-1">
         {TIMEFRAMES.map((t) => (
           <button

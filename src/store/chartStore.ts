@@ -33,6 +33,9 @@ interface ChartState {
   tf: Timeframe;
   chartType: ChartType;
   indicators: IndicatorConfig[];
+  /** price axis: normal / logarithmic / percent from the first visible bar */
+  scaleMode: 'normal' | 'log' | 'pct';
+  setScaleMode: (m: ChartState['scaleMode']) => void;
   setSymbol: (s: string) => void;
   setTf: (tf: Timeframe) => void;
   setChartType: (t: ChartType) => void;
@@ -49,6 +52,8 @@ export const useChart = create<ChartState>()(
       tf: '1h',
       chartType: 'candle',
       indicators: [],
+      scaleMode: 'normal',
+      setScaleMode: (scaleMode) => set({ scaleMode }),
       setSymbol: (symbol) => set({ symbol }),
       setTf: (tf) => set({ tf }),
       setChartType: (chartType) => set({ chartType }),

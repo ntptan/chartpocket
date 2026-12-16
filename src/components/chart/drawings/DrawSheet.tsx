@@ -46,9 +46,9 @@ export const TOOLS: {
   },
 ];
 
-const toolOf = (t: DrawingType) => TOOLS.find((x) => x.type === t)!;
+export const toolOf = (t: DrawingType) => TOOLS.find((x) => x.type === t)!;
 
-function describe(d: Drawing): string {
+export function describe(d: Drawing): string {
   const [a, b] = d.points;
   switch (d.type) {
     case 'hline':

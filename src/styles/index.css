@@ -1,6 +1,14 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* side menu with names: from 1280px, except on the chart page (it keeps the room for the chart) */
+@custom-variant wide {
+  @media (width >= 80rem) {
+    &:where(.nav-wide, .nav-wide *) {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --color-bg: var(--bg);

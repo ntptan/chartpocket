@@ -1,4 +1,18 @@
 // Keyboard shortcuts for the desktop layout. Pure: the caller maps the result onto the stores.
+import type { DrawingType } from '../types';
+
+/** Alt+letter → drawing tool (the caller reads the letter from e.code, since Alt types symbols on a Mac) */
+export const TOOL_KEYS: Record<string, DrawingType> = {
+  h: 'hline',
+  t: 'trend',
+  y: 'ray',
+  v: 'vline',
+  r: 'rect',
+  f: 'fib',
+  e: 'elliott',
+  c: 'abc',
+  m: 'measure',
+};
 
 export type Shortcut =
   | { kind: 'search' }
@@ -7,7 +21,12 @@ export type Shortcut =
   | { kind: 'undo' }
   | { kind: 'help' }
   | { kind: 'tf'; index: number }
-  | { kind: 'tab'; index: number };
+  | { kind: 'tab'; index: number }
+  | { kind: 'tool'; tool: DrawingType }
+  | { kind: 'alert' }
+  | { kind: 'fit' }
+  | { kind: 'fullscreen' }
+  | { kind: 'snapshot' };
 
 export interface KeyInput {
   key: string;
@@ -23,6 +42,13 @@ export const SHORTCUT_HELP: [string, string][] = [
   ['/ หรือ Ctrl+K', 'ค้นหาหุ้น'],
   ['1 – 9', 'เปลี่ยน timeframe'],
   ['Alt+1 – 5', 'สลับหมวด พอร์ต / ตลาด / กราฟ / แจ้งเตือน / ตั้งค่า'],
+  ['Alt+H / T / Y / V', 'วาด แนวนอน / เทรนด์ / ต่อยาว / แนวตั้ง'],
+  ['Alt+R / F / M', 'วาด กรอบโซน / Fibonacci / วัดระยะ'],
+  ['Alt+E / C', 'วาดคลื่น 1–5 / A–B–C'],
+  ['Alt+A', 'ตั้งเตือนที่ราคาปัจจุบัน'],
+  ['.', 'พอดีจอ (ราคา + เวลา)'],
+  ['Shift+F', 'เต็มจอ'],
+  ['Ctrl+Alt+S', 'บันทึกภาพกราฟ'],
   ['Delete', 'ลบเส้นที่เลือก'],
   ['Ctrl+Z', 'ย้อนกลับเส้นล่าสุด'],
   ['Esc', 'ปิดหน้าต่าง / เลิกวาด / เลิกเลือก'],
@@ -34,13 +60,20 @@ export function shortcutFor(e: KeyInput): Shortcut | null {
   if (e.editable) return null;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (mod && e.altKey && key === 's') return { kind: 'snapshot' };
   if (mod && !e.altKey) {
     if (key === 'k') return { kind: 'search' };
     if (key === 'z' && !e.shiftKey) return { kind: 'undo' };
     return null;
   }
   const digit = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
-  if (e.altKey) return digit != null && digit < 5 ? { kind: 'tab', index: digit } : null;
+  if (e.altKey) {
+    if (digit != null) return digit < 5 ? { kind: 'tab', index: digit } : null;
+    if (key === 'a') return { kind: 'alert' };
+    return TOOL_KEYS[key] ? { kind: 'tool', tool: TOOL_KEYS[key] } : null;
+  }
+  if (e.shiftKey && key === 'f') return { kind: 'fullscreen' };
+  if (key === '.') return { kind: 'fit' };
   if (digit != null) return { kind: 'tf', index: digit };
   if (key === '/') return { kind: 'search' };
   if (key === '?') return { kind: 'help' };

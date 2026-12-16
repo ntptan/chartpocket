@@ -23,6 +23,21 @@ describe('shortcutFor', () => {
     expect(k('2', { altKey: true })).toEqual({ kind: 'tab', index: 1 });
     expect(k('0')).toBeNull();
   });
+  it('Alt+letter picks a drawing tool, Alt+A sets an alert', () => {
+    expect(k('h', { altKey: true })).toEqual({ kind: 'tool', tool: 'hline' });
+    expect(k('T', { altKey: true })).toEqual({ kind: 'tool', tool: 'trend' });
+    expect(k('f', { altKey: true })).toEqual({ kind: 'tool', tool: 'fib' });
+    expect(k('e', { altKey: true })).toEqual({ kind: 'tool', tool: 'elliott' });
+    expect(k('a', { altKey: true })).toEqual({ kind: 'alert' });
+    expect(k('h')).toBeNull();
+    expect(k('q', { altKey: true })).toBeNull();
+  });
+  it('chart view: fit, full screen, snapshot', () => {
+    expect(k('r', { altKey: true, shiftKey: false })).toEqual({ kind: 'tool', tool: 'rect' });
+    expect(k('.', {})).toEqual({ kind: 'fit' });
+    expect(k('F', { shiftKey: true })).toEqual({ kind: 'fullscreen' });
+    expect(k('s', { ctrlKey: true, altKey: true })).toEqual({ kind: 'snapshot' });
+  });
   it('nothing while typing in a field, except Escape', () => {
     expect(k('/', { editable: true })).toBeNull();
     expect(k('Backspace', { editable: true })).toBeNull();

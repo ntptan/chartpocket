@@ -187,7 +187,8 @@ function ActiveRow({ c, open, onToggle }: { c: IndicatorConfig; open: boolean; o
 export function IndicatorsSheet() {
   const close = useUi((s) => s.close);
   const list = useChart((s) => s.indicators);
-  const [edit, setEdit] = useState<string | null>(null);
+  // opened from the chart legend's ⚙: start with that indicator's settings open
+  const [edit, setEdit] = useState<string | null>(() => (useUi.getState().sheetArg?.edit as string | undefined) ?? null);
   const [group, setGroup] = useState<Group | 'all'>('all');
   const top = useRef<HTMLElement>(null);
   const st = useChart.getState();
@@ -308,7 +309,7 @@ export function IndicatorsSheet() {
   );
 }
 
-const TYPES: [ChartType, string, string][] = [
+export const CHART_TYPES: [ChartType, string, string][] = [
   ['candle', 'แท่งเทียน', 'candle'],
   ['heikin', 'Heikin-Ashi', 'candle'],
   ['line', 'เส้น', 'line'],
@@ -321,7 +322,7 @@ export function ChartTypeSheet() {
   return (
     <BottomSheet title="รูปแบบกราฟ" onClose={close}>
       <div className="grid grid-cols-2 gap-2">
-        {TYPES.map(([k, label, icon]) => (
+        {CHART_TYPES.map(([k, label, icon]) => (
           <button
             key={k}
             className={`btn-ghost justify-start ${type === k ? 'ring-2 ring-fg' : ''}`}

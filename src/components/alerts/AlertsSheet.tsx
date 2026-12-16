@@ -456,6 +456,9 @@ export function AlertsPage() {
         const price = dr.points[0].price;
         setForm({ draft: newDraft({ type: 'hline', symbol: dr.symbol, drawingId: dr.id, params: { price, direction: price >= last ? 'up' : 'down' } }) });
       }
+    } else if (typeof arg.edit === 'string') {
+      const a = useAlerts.getState().alerts.find((x) => x.id === arg.edit && !x.deletedAt);
+      if (a) setForm({ draft: draftFrom(a), id: a.id });
     } else if (typeof arg.createAvgCost === 'string') {
       setForm({ draft: newDraft({ type: 'avg_cost', symbol: arg.createAvgCost as string, params: { pct: -10 } }) });
     }

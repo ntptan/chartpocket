@@ -102,3 +102,12 @@
   - เส้น `off` ไม่วาด ไม่ hit-test ไม่นับเป็น waveFocus / "ไปที่คลื่น"
   - มีเส้นที่ซ่อน → ชิป "แสดงเส้นที่ซ่อน (N)" มุมซ้ายบนกราฟ (ChartView `offCount`) — บนมือถือ crosshair ที่ค้างหลังแตะจะแทนแถวปุ่มหัวกราฟด้วย OHLC ทำให้เข้าเมนูวาดเส้นไม่ได้
 
+- [x] v1.12 — หน้ากราฟบนคอมแบบแอปกราฟมืออาชีพ (เฉพาะ lg — มือถือเหมือนเดิม; Header/TimeframeBar เป็น `lg:hidden`):
+  - `DeskToolbar` (layout/) แถวบนแถวเดียว: ค้นหุ้น ☆ ราคา | timeframe | รูปแบบกราฟ (dropdown, `CHART_TYPES`) | อินดิเคเตอร์ | ตั้งเตือน ย้อนดู บันทึกซื้อขาย (ชื่อโชว์ตั้งแต่ xl) | undo · บันทึกภาพ · เต็มจอ (`toggleFullscreen`) · ตอน replay ใช้ `ReplayControls` จาก Header
+  - `ChartLegend` (chart/) มุมซ้ายบนในกราฟ: OHLC + เปลี่ยนแปลงของแท่งที่ชี้ (ไม่ชี้ = `useLast.bar`) + แถวอินดิเคเตอร์พร้อมค่า (`useLegend` ← `IndicatorLayer.values(seriesData)`) ปุ่ม ซ่อน/ปรับค่า (`open('indicators', {edit})`)/เอาออก · ชิป "ไปที่คลื่น"/"แสดงเส้นที่ซ่อน" ย้ายไปกลางบนบน lg (`max-lg:contents`)
+  - `DeskBottomBar` ช่วง 1D–ทั้งหมด (`RANGES` ใน chartCtl.ts เปลี่ยน tf ให้ด้วย → `chartCtl.showRange` → ChartView `rangeReq` รอข้อมูล tf ใหม่ แล้ว `loadOlder` จนครอบ) · นาฬิกาตาม timezone · % / log (`chartStore.scaleMode` → `PriceScaleMode`) · auto (`chartCtl.fitAll`)
+  - `chartCtl` (chart/chartCtl.ts) = ฟังก์ชันที่ ChartView เติมให้ (showRange / fitAll / snapshot = `takeScreenshot` → ดาวน์โหลด PNG)
+  - คลิกขวาบนกราฟ (`ChartMenu`, เฉพาะ `(hover: hover) and (pointer: fine)`): ตั้งเตือน / เส้นแนวนอน / บันทึกซื้อ ที่ราคานั้น, พอดีจอ, ซ่อนเส้นทั้งหมด, บันทึกภาพ · คลิกบนเส้น = ซ่อน/ล็อก/ลบเส้นนั้น
+  - `RightDock` (chart/) แทน WatchPanel: แถบไอคอนขวาสุด + แผง 300px ตาม `settings.deskPanel` (watch / info = ราคา ช่วงแท่ง ปุ่มซื้อขาย พอร์ตของฉัน / alerts ของหุ้นนี้ เปิดปิด แก้ (`open('alerts', {edit})`) / objects = เส้น + อินดิเคเตอร์ ซ่อน ล็อก ลบ) · `open('portfolio', {detail})` เปิดรายละเอียดหุ้น
+  - SideNav หน้ากราฟเป็นไอคอนอย่างเดียวเสมอ: variant `wide:` (index.css, ≥1280px + `.nav-wide`) แทน `xl:`
+  - คีย์ลัดเพิ่ม: Alt+H/T/Y/V/R/F/M/E/C เครื่องมือวาด (`TOOL_KEYS`, App อ่านตัวอักษรจาก `e.code` ตอนกด Alt) · Alt+A ตั้งเตือน · `.` พอดีจอ · Shift+F เต็มจอ · Ctrl+Alt+S บันทึกภาพ

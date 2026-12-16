@@ -831,6 +831,7 @@ export function PortfolioPage() {
   // opened from elsewhere with a form to show (chart "บันทึกซื้อขาย", markets "เพิ่มหุ้น")
   useEffect(() => {
     if (arg?.form) setForm(arg.form as FormState);
+    if (arg?.detail) setDetail(String(arg.detail));
     if (arg?.dca) {
       setTab('dca');
       setDcaOpen(String(arg.dca));
