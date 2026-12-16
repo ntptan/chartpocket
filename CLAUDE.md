@@ -143,3 +143,4 @@
   - TradeForm: ราคา (บาท), ภาษีปันผล 10%, งบ DCA แปลงตามสกุลหุ้น · CSV: `PTT.BK` → SET:PTT, ตัวเลือก "หุ้นไทย"
   - check-alerts v9: ราคาหุ้นไทยจาก Yahoo เสมอ, ข้ามตอนตลาดไทยปิด, อินดิเคเตอร์ตาม `setBarEnd`, alert พอร์ตแปลงบาทด้วย THB=X
 - [x] v1.20.1 — ปุ่มในแผงบนกราฟขนาดเท่ากัน: utility `act` (index.css: สูง 36px, text-xs semibold, px-3, กลาง) + `act-side` (กว้างเท่ากันสำหรับปุ่มคอลัมน์ขวา) ใช้ใน WaveInfo / PositionInfo / BrokenInfo / WaveAssist / Header replay / DrawOverlay — ปุ่มใหม่แบบนี้ให้ใช้ `act` · ชิป เป้า/อัตราส่วน/Channel: เปิด = ✓ พื้นจาง, ปิด = กรอบ (ไม่ขีดฆ่า)
+- [x] v1.20.2 — แก้ TradeForm จอว่างหลังเลือกหุ้น (ปุ่ม ซื้อ/ขาย/หุ้นที่มีอยู่): `useSettings(costMethod)` อยู่หลัง `if (picking) return` → React #310 · ย้ายขึ้นก่อน return แล้ว · ตรวจทั้งแอปด้วย `react-hooks/rules-of-hooks` (ติดตั้งชั่วคราวนอก repo) ไม่มีจุดอื่น — hook ทุกตัวต้องอยู่ก่อน early return

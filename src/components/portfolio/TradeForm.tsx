@@ -104,6 +104,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
       cancelled = true;
     };
   }, [symbol, date, fxTouched]);
+  // every hook must run before the early return below (else picking a stock crashes the form)
+  const method = useSettings((s) => s.costMethod);
 
   if (picking)
     return (
@@ -119,7 +121,6 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   const q = n(qty) ?? 0;
   const pr = n(price) ?? 0;
   const held = symbol ? qtyHeldAt(trades, symbol, date, editId) : 0;
-  const method = useSettings((s) => s.costMethod);
   const prior = symbol && type === 'sell' ? trades.filter((t) => t.id !== editId && t.date <= date) : [];
   const avg = symbol && type === 'sell' ? (computePortfolio(prior, method).holdings[symbol]?.avgCost ?? 0) : 0;
   let est: { pnl: number; pct: number } | null = null;
