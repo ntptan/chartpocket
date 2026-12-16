@@ -28,7 +28,9 @@ interface DrawingState {
   setColor: (c: string) => void;
   /** "help me count": the chart answers by placing the best count */
   suggestNonce: number;
-  requestSuggest: () => void;
+  /** start the search no later than this time (recounting a count that broke) */
+  suggestFrom: number | null;
+  requestSuggest: (from?: number) => void;
   /** other counts for a suggested drawing, to flip through */
   suggestions: { id: string; list: WaveSuggestion[]; i: number } | null;
   setSuggestions: (s: DrawingState['suggestions']) => void;
@@ -49,7 +51,8 @@ export const useDrawings = create<DrawingState>()(
       color: '#38bdf8',
       magnet: true,
       suggestNonce: 0,
-      requestSuggest: () => set((s) => ({ suggestNonce: s.suggestNonce + 1, tool: null, pending: [] })),
+      suggestFrom: null,
+      requestSuggest: (from) => set((s) => ({ suggestNonce: s.suggestNonce + 1, suggestFrom: from ?? null, tool: null, pending: [] })),
       suggestions: null,
       setSuggestions: (suggestions) => set({ suggestions }),
       setMagnet: (magnet) => set({ magnet }),

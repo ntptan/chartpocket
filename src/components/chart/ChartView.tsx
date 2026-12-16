@@ -497,16 +497,19 @@ export function ChartView() {
     if (!suggestNonce) return;
     const all = candlesRef.current;
     const vr = chartRef.current?.timeScale().getVisibleLogicalRange();
+    // from the left edge of the screen up to the latest bar: a count has to hold up to now
     let start = vr ? Math.max(0, Math.floor(vr.from)) : 0;
-    let bars = all.slice(start, vr ? Math.min(all.length, Math.ceil(vr.to) + 1) : all.length);
-    if (bars.length < 40) {
-      start = Math.max(0, all.length - 200);
-      bars = all.slice(start);
+    // recounting a broken count: look at least as far back as where it began
+    const from = useDrawings.getState().suggestFrom;
+    if (from != null) {
+      const i = all.findIndex((c) => c.time >= from);
+      if (i >= 0) start = Math.min(start, Math.max(0, i - 5));
     }
-    const list = suggestWaves(bars);
+    if (all.length - start < 40) start = Math.max(0, all.length - 200);
+    const list = suggestWaves(all.slice(start));
     const st = useDrawings.getState();
     if (!list.length) {
-      toast('ไม่พบรูปคลื่นที่ผ่านกฎในช่วงที่เห็น ลองซูมออกหรือเปลี่ยน timeframe', 'info', 3000);
+      toast('ยังไม่เจอรูปคลื่นที่ผ่านกฎและยังใช้ได้ถึงราคาล่าสุด ลองซูมออกหรือเปลี่ยน timeframe', 'info', 3200);
       return;
     }
     const best = list[0];

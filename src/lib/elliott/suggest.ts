@@ -1,6 +1,6 @@
 // "Help me count": find turning points with a ZigZag and propose wave counts that pass the Elliott rules.
 // A suggestion is a starting point for the user to adjust, never a forecast.
-import { analyzeWaves, type WaveKind } from './index';
+import { analyzeWaves, waveBreak, type WaveKind } from './index';
 
 export interface Bar {
   time: number;
@@ -97,10 +97,15 @@ function score(kind: WaveKind, prices: number[], recent: boolean): number | null
   return s + prices.length * 0.3 + (recent ? 1 : 0);
 }
 
-/** Best wave counts in these bars, best first (at most `max`). */
-export function suggestWaves(b: Bar[], max = 3): WaveSuggestion[] {
+/**
+ * Best wave counts in these bars, best first (at most `max`).
+ * `later`: bars after these (off screen to the right, up to now) — a count that price has
+ * already broken, in `b` or in `later`, is never suggested.
+ */
+export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggestion[] {
   if (b.length < 10) return [];
   const atr = b.reduce((s, x) => s + (x.high - x.low) / x.close, 0) / b.length;
+  const all = later.length ? [...b, ...later] : b;
   const out: WaveSuggestion[] = [];
   const seen = new Set<string>();
   for (const k of [3, 5, 8, 13, 21]) {
@@ -119,7 +124,9 @@ export function suggestWaves(b: Bar[], max = 3): WaveSuggestion[] {
       const key = `${kind}:${w.map((p) => p.index).join(',')}`;
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({ kind, score: sc, points: w.map((p) => ({ index: p.index, time: b[p.index].time, price: p.price })) });
+      const points = w.map((p) => ({ index: p.index, time: b[p.index].time, price: p.price }));
+      if (waveBreak(kind, points, all)) return;
+      out.push({ kind, score: sc, points });
     };
     for (const n of [6, 5, 4, 3]) tryWindow('elliott', last, n);
     // a finished impulse followed by a correction that is still unfolding

@@ -68,6 +68,17 @@ describe('suggestWaves', () => {
     expect(suggestWaves(bars).filter((s) => s.kind === 'abc')).toEqual([]);
   });
 
+  it('never suggests a count that price has already broken, even with bars past the window', () => {
+    // 0-1-2-3 up; the bars after the window fall back below the top of wave 1
+    const bars = path([100, 120, 110, 150]);
+    const later = path([150, 115], 6)
+      .slice(1)
+      .map((b, i) => ({ ...b, time: bars[bars.length - 1].time + (i + 1) * 60 }));
+    const has0123 = (list: ReturnType<typeof suggestWaves>) => list.some((s) => s.kind === 'elliott' && s.points.length === 4);
+    expect(has0123(suggestWaves(bars))).toBe(true);
+    expect(has0123(suggestWaves(bars, 3, later))).toBe(false);
+  });
+
   it('returns nothing for a flat market', () => {
     const bars = path([100, 100.1, 100, 100.1]);
     expect(suggestWaves(bars)).toEqual([]);

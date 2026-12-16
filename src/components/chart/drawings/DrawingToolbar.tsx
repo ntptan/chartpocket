@@ -46,7 +46,7 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
           className="flex min-h-9 items-center rounded-full bg-panel2 px-3 text-xs font-semibold"
           onClick={() => {
             st.select(null);
-            st.requestSuggest();
+            st.requestSuggest(d.points[0].time);
           }}
         >
           ให้แอปช่วยนับใหม่
