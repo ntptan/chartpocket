@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDrawings } from '../../store/drawingStore';
 import { useChart } from '../../store/chartStore';
@@ -26,11 +26,19 @@ const readLast = (): Record<string, DrawingType> => {
 function Flyout({ group, at, onPick, onClose }: { group: (typeof TOOL_GROUPS)[number]; at: { x: number; y: number }; onPick: (t: DrawingType) => void; onClose: () => void }) {
   const tool = useDrawings((s) => s.tool);
   const waveTargets = useDrawings((s) => s.waveTargets);
+  // Escape closes just the menu (not the active tool too): caught before the app's shortcuts, with a
+  // listener that stays put while the rail re-renders
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [onClose]);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
   const st = useDrawings.getState();
   const row = 'flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px]';
   const extra = group.id === 'wave' ? 2 : 0;
@@ -80,15 +88,55 @@ function Flyout({ group, at, onPick, onClose }: { group: (typeof TOOL_GROUPS)[nu
   );
 }
 
-function RailBtn({ icon, label, on, onClick, tone }: { icon: string; label: string; on?: boolean; onClick: () => void; tone?: 'accent' | 'down' }) {
+function RailBtn({
+  icon,
+  label,
+  on,
+  onClick,
+  onMenu,
+  tone,
+}: {
+  icon: string;
+  label: string;
+  on?: boolean;
+  onClick: () => void;
+  /** right-click or press-and-hold: open the category menu */
+  onMenu?: (el: HTMLElement) => void;
+  tone?: 'accent' | 'down';
+}) {
   // the rail scrolls, which would clip a tooltip inside it: draw the tooltip at <body>, beside the button
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const hold = useRef<{ t: number; fired: boolean } | null>(null);
+  const endHold = () => {
+    if (hold.current) clearTimeout(hold.current.t);
+  };
   return (
     <button
+      onPointerDown={(e) => {
+        if (!onMenu || e.button !== 0) return;
+        const el = e.currentTarget;
+        hold.current = { fired: false, t: window.setTimeout(() => {
+          hold.current!.fired = true;
+          setTip(null);
+          onMenu(el);
+        }, 400) };
+      }}
+      onPointerUp={endHold}
+      onPointerLeave={endHold}
+      onContextMenu={(e) => {
+        if (!onMenu) return;
+        e.preventDefault();
+        setTip(null);
+        onMenu(e.currentTarget);
+      }}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
         on ? 'bg-accent text-on-accent' : tone === 'accent' ? 'text-accent-ink hover:bg-accent/15' : tone === 'down' ? 'text-muted hover:bg-down/10 hover:text-down' : 'text-muted hover:bg-panel2 hover:text-fg'
       }`}
-      onClick={onClick}
+      onClick={() => {
+        // the press-and-hold already opened the menu
+        if (hold.current?.fired) return void (hold.current = null);
+        onClick();
+      }}
       onMouseEnter={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setTip({ x: r.right + 8, y: r.top + r.height / 2 });
@@ -142,11 +190,11 @@ export function DrawRail() {
     if (hidden) st.setHidden(false);
   };
   return (
-    <div className="no-scrollbar hidden w-[52px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
+    <div className="no-scrollbar hidden w-[60px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
       {TOOL_GROUPS.map((g) => {
         const cur = g.tools.includes(tool as DrawingType) ? (tool as DrawingType) : last[g.id] && g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0];
         return (
-          <div key={g.id} className="group relative flex w-full justify-center">
+          <div key={g.id} className="flex w-full items-center justify-center gap-px pl-1">
             <RailBtn
               icon={toolOf(cur).icon}
               label={withKey(cur)}
@@ -155,10 +203,15 @@ export function DrawRail() {
                 if (tool === cur) return st.setTool(null);
                 pick(cur);
               }}
+              onMenu={(el) => {
+                const r = el.getBoundingClientRect();
+                setOpen({ id: g.id, x: r.right + 18, y: r.top - 4 });
+              }}
             />
             {/* the category's other tools */}
             <button
-              className={`absolute top-0 right-0 flex h-10 w-[9px] items-end justify-center rounded-sm pb-1 text-muted hover:bg-panel2 hover:text-fg ${open?.id === g.id ? 'bg-panel2 text-fg' : 'opacity-60 group-hover:opacity-100'}`}
+              className={`flex h-10 w-3.5 shrink-0 items-center justify-center rounded-md hover:bg-panel2 hover:text-fg ${open?.id === g.id ? 'bg-panel2 text-fg' : 'text-muted'}`}
+              title={`${g.label} ทั้งหมด`}
               aria-label={`${g.label}: เครื่องมือทั้งหมด`}
               aria-haspopup="menu"
               aria-expanded={open?.id === g.id}
@@ -167,8 +220,8 @@ export function DrawRail() {
                 setOpen(open?.id === g.id ? null : { id: g.id, x: r.right + 6, y: r.top - 4 });
               }}
             >
-              <svg width="6" height="6" viewBox="0 0 6 6" aria-hidden>
-                <path d="M6 0V6H0Z" fill="currentColor" />
+              <svg width="7" height="10" viewBox="0 0 7 10" aria-hidden>
+                <path d="M1.5 1.5L5 5L1.5 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
           </div>
