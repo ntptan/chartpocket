@@ -153,11 +153,24 @@ function Notifications() {
         </div>
       )}
       <div>
-        <span className="label">ช่วงห้ามรบกวน — ไม่เด้งแจ้งเตือน แต่ยังบันทึกในประวัติ</span>
-        <div className="grid grid-cols-2 gap-2">
-          <input type="time" className="field" value={quietStart} onChange={(e) => useSettings.getState().set({ quietStart: e.target.value })} aria-label="ตั้งแต่" />
-          <input type="time" className="field" value={quietEnd} onChange={(e) => useSettings.getState().set({ quietEnd: e.target.value })} aria-label="ถึง" />
-        </div>
+        <Toggle
+          label="ช่วงห้ามรบกวน"
+          hint={quietStart && quietEnd ? `${quietStart}–${quietEnd} น. ไม่เด้งแจ้งเตือน แต่ยังเก็บในประวัติ` : 'เช่น ตอนนอน ไม่ให้เด้งแจ้งเตือน'}
+          on={!!(quietStart && quietEnd)}
+          set={(v) => useSettings.getState().set(v ? { quietStart: '22:00', quietEnd: '07:00' } : { quietStart: '', quietEnd: '' })}
+        />
+        {quietStart && quietEnd && (
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <label className="min-w-0">
+              <span className="label">ตั้งแต่</span>
+              <input type="time" className="field" value={quietStart} onChange={(e) => e.target.value && useSettings.getState().set({ quietStart: e.target.value })} />
+            </label>
+            <label className="min-w-0">
+              <span className="label">ถึง</span>
+              <input type="time" className="field" value={quietEnd} onChange={(e) => e.target.value && useSettings.getState().set({ quietEnd: e.target.value })} />
+            </label>
+          </div>
+        )}
       </div>
       <Toggle label="เสียงเตือนในแอป" on={sound} set={(v) => useSettings.getState().set({ sound: v })} />
     </>
@@ -233,13 +246,13 @@ export function SettingsPage() {
   const user = useAuth((x) => x.user);
   return (
     <Page title="ตั้งค่า">
-      <Section title="บัญชีและการซิงก์" icon="user" desc={user ? user.email ?? 'เข้าสู่ระบบแล้ว' : 'ยังไม่ได้เข้าสู่ระบบ'}>
+      <Section title="บัญชีและการซิงก์" icon="user" desc={user ? user.email ?? 'เข้าสู่ระบบแล้ว' : 'ยังไม่ได้เข้าสู่ระบบ'} open={!user}>
         <Account />
       </Section>
-      <Section title="การแจ้งเตือน" icon="bell" desc="แจ้งเตือนมือถือ ช่วงห้ามรบกวน เสียง">
+      <Section title="การแจ้งเตือน" icon="bell" desc="แจ้งเตือนมือถือ ช่วงห้ามรบกวน เสียง" open={false}>
         <Notifications />
       </Section>
-      <Section title="หุ้น US" icon="market" desc={s.alpacaKey ? 'ใส่ Alpaca key แล้ว' : 'ต้องใส่ Alpaca key เพื่อดูหุ้น US'} open={!s.alpacaKey}>
+      <Section title="หุ้น US" icon="market" desc={s.alpacaKey ? 'ใส่ Alpaca key แล้ว' : 'ต้องใส่ Alpaca key เพื่อดูหุ้น US'} open={false}>
         <UsStocks />
       </Section>
       <Section title="หน้าตา" icon="palette" desc="ธีม เขตเวลา สีแท่งเทียน" open={false}>
@@ -263,12 +276,16 @@ export function SettingsPage() {
           </select>
         </label>
         <div className="grid grid-cols-2 gap-2">
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="color" className="h-9 w-12 rounded" value={s.upColor} onChange={(e) => s.set({ upColor: e.target.value })} />
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-panel2 px-3">
+            <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full ring-2 ring-line" style={{ background: s.upColor }}>
+              <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={s.upColor} onChange={(e) => s.set({ upColor: e.target.value })} />
+            </span>
             <span className="text-sm">แท่งขึ้น</span>
           </label>
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="color" className="h-9 w-12 rounded" value={s.downColor} onChange={(e) => s.set({ downColor: e.target.value })} />
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl bg-panel2 px-3">
+            <span className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full ring-2 ring-line" style={{ background: s.downColor }}>
+              <input type="color" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" value={s.downColor} onChange={(e) => s.set({ downColor: e.target.value })} />
+            </span>
             <span className="text-sm">แท่งลง</span>
           </label>
         </div>
@@ -277,7 +294,7 @@ export function SettingsPage() {
         </button>
         <Toggle label="แสดงหุ้นที่ถือในหน้าตลาด" on={s.holdingsInWatchlist} set={(v) => s.set({ holdingsInWatchlist: v })} />
       </Section>
-      <Section title="แหล่งข้อมูลคริปโต" icon="database" desc="Binance" open={false}>
+      <Section title="แหล่งข้อมูลคริปโต" icon="database" desc="ขั้นสูง — เปลี่ยนเมื่อโหลดราคาคริปโตไม่ได้" open={false}>
         <p className="text-xs text-muted">ถ้าเครือข่ายบล็อก Binance ลองใช้ https://api.binance.com และ wss://stream.binance.com:9443/ws</p>
         <label className="block">
           <span className="label">REST URL</span>

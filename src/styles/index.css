@@ -72,6 +72,19 @@ body {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
+/* iOS draws date/time inputs with their own width (they overflow grids) and blank when empty */
+input[type='date'],
+input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  min-height: 46px;
+  text-align: left;
+}
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+}
 input,
 select,
 textarea {
@@ -169,4 +182,12 @@ summary:focus-visible {
   .sheet-anim {
     animation: none;
   }
+}
+
+/* native controls (date/time pickers, scrollbars) follow the app theme */
+html.dark {
+  color-scheme: dark;
+}
+html:not(.dark) {
+  color-scheme: light;
 }

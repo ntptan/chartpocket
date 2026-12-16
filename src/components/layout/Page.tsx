@@ -6,7 +6,7 @@ export function Page({ title, right, children, sub }: { title: ReactNode; right?
     <div className="absolute inset-0 z-20 flex flex-col bg-bg">
       <header className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[26px] leading-tight font-bold">{title}</h1>
+          <h1 className="truncate py-0.5 text-[26px] leading-[1.35] font-bold">{title}</h1>
           {sub && <div className="text-[13px] text-muted">{sub}</div>}
         </div>
         {right}
