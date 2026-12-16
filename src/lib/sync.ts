@@ -17,8 +17,8 @@ const ms = (s?: string | null) => (s ? Date.parse(s) : undefined);
 type Row = Record<string, unknown>;
 
 // ---------- row mappers ----------
-type DrawingLook = Pick<Drawing, 'dash' | 'width' | 'off' | 'labels' | 'noRing' | 'text' | 'parts'>;
-const LOOK_KEYS = ['dash', 'width', 'off', 'labels', 'noRing', 'text', 'parts'] as const;
+type DrawingLook = Pick<Drawing, 'dash' | 'width' | 'off' | 'labels' | 'noRing' | 'text' | 'parts' | 'role'>;
+const LOOK_KEYS = ['dash', 'width', 'off', 'labels', 'noRing', 'text', 'parts', 'role'] as const;
 /** Line style / hidden / wave label fields — only the ones that are set */
 const pickLook = (d: DrawingLook): DrawingLook => {
   const out: Record<string, unknown> = {};

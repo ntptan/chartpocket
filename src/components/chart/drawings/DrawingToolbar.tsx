@@ -6,8 +6,9 @@ import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
 import {
   analyzeWaves,
+  drawingWaveOpts,
+  waveName,
   comboIssue,
-  comboName,
   COMBO_TH,
   DEGREES,
   degreeOf,
@@ -132,7 +133,7 @@ const waveAlert = (id: string) => useAlerts.getState().alerts.find((a) => a.draw
 function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const kind = d.type as WaveKind;
   const n = d.points.length;
-  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal', times: d.points.map((p) => p.time) };
+  const opts = drawingWaveOpts(d);
   const w = analyzeWaves(
     kind,
     d.points.map((p) => p.price),
@@ -304,8 +305,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       ) : (
         <span className="flex items-center gap-1.5 font-semibold text-up">
           <Dot c="bg-up" />
-          {PATTERN_TH[w.pattern]}
-          {slots > 0 && d.parts && <span className="hidden font-normal text-muted sm:inline">· {comboName(parts)}</span>}
+          <span title={PATTERN_TH[w.pattern]}>{waveName(kind, w, { ...opts, parts: d.parts ? parts : undefined })}</span>
           <span
             className={`rounded-full px-1.5 py-px text-[10.5px] ${w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'}`}
             title="ความน่าจะเป็นของการนับนี้"
@@ -320,6 +320,16 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         </span>
       )}
       {br?.actions}
+      {opts.diagonal && !broken && (
+        <Seg<'leading' | 'ending' | undefined>
+          value={d.role}
+          onPick={(v) => st.update(d.id, { role: v === d.role ? undefined : v })}
+          items={[
+            { v: 'leading', aria: 'Leading: คลื่น 1 หรือ A', label: 'Leading' },
+            { v: 'ending', aria: 'Ending: คลื่น 5 หรือ C', label: 'Ending' },
+          ]}
+        />
+      )}
       {diagHint && (
         <button className="act-sm bg-accent/15 text-accent-ink" onClick={() => st.update(d.id, { variant: opts.diagonal ? undefined : 'diagonal' })}>
           {opts.diagonal ? 'เป็นคลื่นปกติ' : 'ดูเป็น Diagonal'}

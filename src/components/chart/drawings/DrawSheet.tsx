@@ -7,7 +7,7 @@ import { BottomSheet, Confirm, Switch } from '../../layout/BottomSheet';
 import { Icon } from '../../common/Icon';
 import { COLORS } from './DrawingToolbar';
 import { fmtPrice } from '../../../lib/format';
-import { analyzeWaves, PATTERN_TH, WAVE_LABELS } from '../../../lib/elliott';
+import { analyzeWaves, drawingWaveOpts, WAVE_LABELS, waveName } from '../../../lib/elliott';
 import { positionStats } from '../../../lib/position';
 
 export const TOOLS: {
@@ -95,14 +95,15 @@ export function describe(d: Drawing): string {
     case 'abc':
     case 'triangle':
     case 'wxy': {
+      const opts = drawingWaveOpts(d);
       const w = analyzeWaves(
         d.type,
         d.points.map((p) => p.price),
-        { diagonal: d.variant === 'diagonal' },
+        opts,
       );
       const last = WAVE_LABELS[d.type][d.points.length - 1];
       const strong = w.targets.find((t) => t.strong);
-      const head = w.issues.length ? `ผิดกฎ ${w.issues.length} ข้อ` : `${PATTERN_TH[w.pattern]} · นับถึง ${last}`;
+      const head = w.issues.length ? `ผิดกฎ ${w.issues.length} ข้อ` : `${waveName(d.type, w, opts)} · นับถึง ${last}`;
       return strong ? `${head} · เป้า ${w.next} ${fmtPrice(strong.price)}` : head;
     }
     default:

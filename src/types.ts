@@ -64,6 +64,8 @@ export interface Drawing {
   off?: boolean;
   /** Elliott: 1 2 3 / (1) / i ii iii / (i) / I II III / (I) labels (num when missing), with or without the ring */
   labels?: 'minor' | 'paren' | 'mparen' | 'roman' | 'rparen';
+  /** diagonal: leading (wave 1 / A) or ending (wave 5 / C), picked by the user */
+  role?: 'leading' | 'ending';
   /** W-X-Y: what W, Y (and Z) are made of, picked by the user */
   parts?: ('zigzag' | 'flat' | 'triangle')[];
   noRing?: boolean;

@@ -70,6 +70,18 @@ export function endWave(kind: WaveKind, n: number): string | null {
   return null;
 }
 
+/** analysis options stored on a drawing: diagonal + its role, W-X-Y parts, point times */
+export function drawingWaveOpts(d: {
+  type: string;
+  variant?: 'diagonal';
+  role?: 'leading' | 'ending';
+  parts?: ComboPart[];
+  points: { time: number }[];
+}): WaveOptions {
+  const diagonal = d.type === 'elliott' && d.variant === 'diagonal';
+  return { diagonal, role: diagonal ? d.role : undefined, parts: d.parts, times: d.points.map((p) => p.time) };
+}
+
 /** fewest points that still make a useful count (enough to project the next wave) */
 export const WAVE_MIN_POINTS: Record<WaveKind, number> = { elliott: 3, abc: 2, triangle: 4, wxy: 3 };
 
@@ -204,6 +216,45 @@ export interface WaveOptions {
   diagonal?: boolean;
   /** time of each point (any unit), for Fibonacci time relationships */
   times?: number[];
+  /** diagonal: where it sits — leading (wave 1 / A) or ending (wave 5 / C); unknown when missing */
+  role?: 'leading' | 'ending';
+  /** W-X-Y: what each part is made of (only for the name) */
+  parts?: ComboPart[];
+}
+
+const PATTERN_EN: Record<WavePattern, string> = {
+  impulse: 'Impulse',
+  diagonal: 'Contracting Diagonal',
+  expDiagonal: 'Expanding Diagonal',
+  zigzag: 'Zigzag',
+  flat: 'Regular Flat',
+  expanded: 'Expanded Flat',
+  running: 'Running Flat',
+  triangle: 'Contracting Triangle',
+  barrier: 'Barrier Triangle',
+  expTriangle: 'Expanding Triangle',
+  runTriangle: 'Running Triangle',
+  doubleZigzag: 'Double Zigzag',
+  doubleThree: 'Double Three',
+  tripleZigzag: 'Triple Zigzag',
+  tripleThree: 'Triple Three',
+};
+
+/**
+ * The name of what is being counted, in the usual English terms:
+ * "Impulse · Wave 5 Extension", "Leading Diagonal (Contracting)", "Running Flat", "Double Three (Zigzag + Flat)".
+ */
+export function waveName(kind: WaveKind, w: WaveAnalysis, opts: WaveOptions = {}): string {
+  if (w.pattern === 'diagonal' || w.pattern === 'expDiagonal') {
+    const shape = w.pattern === 'diagonal' ? 'Contracting' : 'Expanding';
+    return opts.role ? `${opts.role === 'leading' ? 'Leading' : 'Ending'} Diagonal (${shape})` : PATTERN_EN[w.pattern];
+  }
+  if (w.pattern === 'impulse') {
+    if (w.truncated) return 'Impulse · Truncated 5th';
+    return w.extended ? `Impulse · Wave ${w.extended} Extension` : 'Impulse';
+  }
+  if (kind === 'wxy' && opts.parts?.length) return `${PATTERN_EN[w.pattern]} (${comboName(opts.parts)})`;
+  return PATTERN_EN[w.pattern];
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -407,11 +458,21 @@ export function analyzeWaves(kind: WaveKind, p: number[], opts: WaveOptions = {}
       invalid = p[4];
       timeRef = 1;
     } else if (n === 6) {
-      if (diagonal) {
+      if (diagonal && opts.role === 'leading') {
+        // a leading diagonal is wave 1 (or A) of a new move: wave 2 retraces deep, but not past its start
+        next = '2';
+        targets = project(p[5], -dir, Math.abs(p[5] - p[0]), [0.5, 0.618, 0.786], 0.618);
+        invalid = p[0];
+        facts.push('Leading Diagonal = คลื่น 1 (หรือ A) ของเทรนด์ใหม่ → คลื่น 2 มักย่อลึก 0.618–0.786 แต่ห้ามเลยจุดเริ่มลิ่ม');
+      } else if (diagonal) {
         // an ending diagonal is usually retraced fast, back to where it started
         next = 'กลับตัว';
         targets = project(p[5], -dir, Math.abs(p[5] - p[0]), [0.618, 0.786, 1], 1);
-        facts.push('ถ้าเป็น Ending Diagonal (คลื่น 5 / C) มักกลับตัวเร็วถึงจุดเริ่มลิ่ม · ถ้าเป็น Leading (คลื่น 1 / A) คลื่นถัดไปมักย่อลึก 0.618–0.786');
+        facts.push(
+          opts.role === 'ending'
+            ? 'Ending Diagonal = คลื่น 5 (หรือ C) ที่แรงหมด → มักกลับตัวเร็วถึงจุดเริ่มลิ่ม'
+            : 'ถ้าเป็น Ending Diagonal (คลื่น 5 / C) มักกลับตัวเร็วถึงจุดเริ่มลิ่ม · ถ้าเป็น Leading (คลื่น 1 / A) คลื่นถัดไปมักย่อลึก 0.618–0.786',
+        );
       } else {
         next = 'A';
         targets = project(p[5], -dir, Math.abs(p[5] - p[0]), [0.382, 0.5, 0.618], 0.5);

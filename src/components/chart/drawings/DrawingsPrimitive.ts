@@ -13,7 +13,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, endWave, isCorrective, isWaveType, KIND_TAG, waveBreak, waveChannel, waveLabel, type WaveKind } from '../../../lib/elliott';
+import { analyzeWaves, drawingWaveOpts, endWave, waveName, isCorrective, isWaveType, KIND_TAG, waveBreak, waveChannel, waveLabel, type WaveKind } from '../../../lib/elliott';
 import { channelOffset, fibExtLevels } from '../../../lib/drawGeom';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 
@@ -539,7 +539,7 @@ function drawWaves(
   const tag = kind === 'elliott' && d.variant === 'diagonal' ? 'Diagonal' : KIND_TAG[kind];
   const corrective = isCorrective(kind);
   const prices = d.points.map((p) => p.price);
-  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal', times: d.points.map((p) => p.time) };
+  const opts = drawingWaveOpts(d);
   const show = {
     targets: focus && d.show?.targets !== false,
     ratios: d.show?.ratios !== false,
@@ -664,6 +664,16 @@ function drawWaves(
       pillText(ctx, text, right - tw - 2, y + 12, BAD);
       ctx.globalAlpha = 1;
     }
+  }
+
+  // what is being counted ("Running Flat", "Impulse · Wave 5 Extension"): above the count, for the one in focus
+  // and while placing points
+  if ((focus || d.id === '_') && xy.length >= 3) {
+    ctx.font = '600 11px system-ui, sans-serif';
+    const name = waveName(kind, w, opts);
+    const top = Math.min(...xy.map((p) => p.y)) - (corrective ? 58 : 36);
+    const x0 = Math.min(Math.max(4, xy[0].x - 8), right - ctx.measureText(name).width - 8);
+    pillText(ctx, name, x0, Math.max(14, top), broken || bad.size ? BAD : d.color);
   }
 
   // Fibonacci time: a faint vertical line where the next wave may end (the 1.0 duration)
