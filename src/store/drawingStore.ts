@@ -4,6 +4,17 @@ import type { Drawing, DrawingPoint, DrawingType } from '../types';
 import { uid } from '../lib/format';
 import type { WaveSuggestion } from '../lib/elliott/suggest';
 
+/** A-B-C corrections get their own color, so they never blend into a 1-5 count drawn over them. */
+export const ABC_COLOR = '#f97316';
+const IMPULSE_FALLBACK = '#38bdf8';
+
+/** The color a wave drawing should have for its type (other drawings keep what was chosen). */
+export function waveColor(type: DrawingType, color: string): string {
+  if (type === 'abc') return ABC_COLOR;
+  if (type === 'elliott' && color === ABC_COLOR) return IMPULSE_FALLBACK;
+  return color;
+}
+
 interface DrawingState {
   drawings: Drawing[];
   tool: DrawingType | null;
@@ -72,19 +83,27 @@ export const useDrawings = create<DrawingState>()(
           set({ pending: pts });
           return null;
         }
-        const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color, updatedAt: Date.now() };
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), updatedAt: Date.now() };
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
       },
       finish: (symbol) => {
         const { tool, pending, color } = get();
         if (!tool || pending.length < 2) return null;
-        const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color, updatedAt: Date.now() };
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color: waveColor(tool, color), updatedAt: Date.now() };
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
       },
       update: (id, p) =>
-        set((s) => ({ drawings: s.drawings.map((d) => (d.id === id ? { ...d, ...p, updatedAt: Date.now() } : d)) })),
+        set((s) => ({
+          drawings: s.drawings.map((d) => {
+            if (d.id !== id) return d;
+            const n = { ...d, ...p, updatedAt: Date.now() };
+            // switching a count between 1-5 and A-B-C switches its color too
+            if (p.type && p.type !== d.type && !p.color) n.color = waveColor(p.type, n.color);
+            return n;
+          }),
+        })),
       remove: (id) =>
         set((s) => ({
           drawings: s.drawings.map((d) => (d.id === id ? { ...d, deletedAt: Date.now(), updatedAt: Date.now() } : d)),
@@ -102,7 +121,18 @@ export const useDrawings = create<DrawingState>()(
       setColor: (color) => set({ color }),
       replaceAll: (drawings) => set({ drawings }),
     }),
-    { name: 'cp-drawings', version: 1, partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet }) },
+    {
+      name: 'cp-drawings',
+      version: 2,
+      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet }),
+      // v2: A-B-C counts drawn before they had their own color
+      migrate: (old, from) => {
+        const st = old as { drawings?: Drawing[] };
+        if (from < 2 && st.drawings)
+          st.drawings = st.drawings.map((d) => (d.type === 'abc' && d.color !== ABC_COLOR ? { ...d, color: ABC_COLOR, updatedAt: Date.now() } : d));
+        return st as never;
+      },
+    },
   ),
 );
 

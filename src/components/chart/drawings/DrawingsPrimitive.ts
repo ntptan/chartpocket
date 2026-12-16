@@ -326,7 +326,10 @@ function drawWaves(
   for (const r of w.ratios) {
     const a = xy[r.wave - 1];
     const b = xy[r.wave];
-    pillText(ctx, r.text, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2 + 3, bad.has(r.wave) ? BAD : selected ? '#e2e8f0' : 'rgba(148,163,184,0.95)');
+    // A-B-C ratios sit left of the leg, 1-5 ratios right of it, so two counts on the same legs don't collide
+    const tw = ctx.measureText(r.text).width;
+    const x = kind === 'abc' ? (a.x + b.x) / 2 - tw - 8 : (a.x + b.x) / 2 + 6;
+    pillText(ctx, r.text, x, (a.y + b.y) / 2 + 3, bad.has(r.wave) ? BAD : selected ? '#e2e8f0' : 'rgba(148,163,184,0.95)');
   }
 
   // targets for the next wave: dashed levels from the last point to the right edge
@@ -384,7 +387,9 @@ function drawWaves(
   ctx.textBaseline = 'middle';
   for (let i = 0; i < xy.length; i++) {
     const up = i === 0 ? w.dir < 0 : (i % 2 === 1) === w.dir > 0;
-    const cy = xy[i].y + (up ? -15 : 15);
+    // A-B-C labels sit one ring further out, so a shared point shows both (e.g. 5 and 0, or 2 and A)
+    const off = kind === 'abc' ? 36 : 15;
+    const cy = xy[i].y + (up ? -off : off);
     const broke = bad.has(i);
     ctx.fillStyle = 'rgba(15,23,42,0.92)';
     ctx.strokeStyle = broke ? BAD : d.color;
