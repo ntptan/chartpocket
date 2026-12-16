@@ -666,14 +666,17 @@ function drawWaves(
     }
   }
 
-  // what is being counted ("Running Flat", "Impulse · Wave 5 Extension"): above the count, for the one in focus
-  // and while placing points
-  if ((focus || d.id === '_') && xy.length >= 3) {
+  // what is being counted ("Running Flat", "Impulse · Wave 5 Extension"), above every count — also while
+  // placing or dragging points, and whether or not targets are shown. The one being worked on is brighter.
+  if (xy.length >= 3) {
     ctx.font = '600 11px system-ui, sans-serif';
     const name = waveName(kind, w, opts);
     const top = Math.min(...xy.map((p) => p.y)) - (corrective ? 58 : 36);
     const x0 = Math.min(Math.max(4, xy[0].x - 8), right - ctx.measureText(name).width - 8);
+    ctx.save();
+    ctx.globalAlpha = focus || selected ? 1 : 0.65;
     pillText(ctx, name, x0, Math.max(14, top), broken || bad.size ? BAD : d.color);
+    ctx.restore();
   }
 
   // Fibonacci time: a faint vertical line where the next wave may end (the 1.0 duration)
