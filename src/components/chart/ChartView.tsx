@@ -20,7 +20,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { create } from 'zustand';
-import type { Candle } from '../../types';
+import type { Candle, DrawingPoint } from '../../types';
 import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
@@ -38,6 +38,11 @@ import { fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { IndicatorLayer } from './indicatorSeries';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
 import { DrawOverlay } from './drawings/DrawOverlay';
+
+// show the "drag to move" tip only the first few times a drawing is selected
+const TIP_KEY = 'cp-drag-tip';
+const dragTips = () => Number(localStorage.getItem(TIP_KEY) ?? 0);
+const bumpDragTips = () => localStorage.setItem(TIP_KEY, String(dragTips() + 1));
 import { DrawingToolbar } from './drawings/DrawingToolbar';
 
 const MAX_BARS = 5000;
@@ -366,7 +371,6 @@ export function ChartView() {
   const pending = useDrawings((s) => s.pending);
   const selectedId = useDrawings((s) => s.selectedId);
   const hidden = useDrawings((s) => s.hidden);
-  const [moving, setMoving] = useState<{ id: string; handle: number } | null>(null);
 
   useEffect(() => {
     primRef.current?.setState({
@@ -387,13 +391,94 @@ export function ChartView() {
       const hit = primRef.current?.hit(p.point.x, p.point.y, w);
       if (!hit) return useDrawings.getState().select(null);
       const d = useDrawings.getState().drawings.find((x) => x.id === hit.id);
-      if (hit.handle != null && d && !d.locked && hit.id === useDrawings.getState().selectedId) {
-        setMoving({ id: hit.id, handle: hit.handle });
-        vibrate(15);
-      } else useDrawings.getState().select(hit.id);
+      if (hit.id === useDrawings.getState().selectedId) return;
+      useDrawings.getState().select(hit.id);
+      if (d && !d.locked && dragTips() < 3) {
+        bumpDragTips();
+        toast('ลากเส้นเพื่อย้าย · ลากจุดเพื่อปรับ', 'info', 2200);
+      }
     };
     chart.subscribeClick(onClick);
     return () => chart.unsubscribeClick(onClick);
+  }, []);
+
+  // drag the selected drawing (whole) or one of its handles; anything else still pans the chart
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let drag: { id: string; handle: number | null; start: DrawingPoint; orig: DrawingPoint[]; moved: boolean; pid: number } | null = null;
+    const local = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const block = (e: Event) => {
+      if (drag) {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+    const down = (e: PointerEvent) => {
+      const st = useDrawings.getState();
+      if (st.tool || !st.selectedId || drag) return;
+      const { x, y } = local(e);
+      const hit = primRef.current?.hit(x, y, el.clientWidth);
+      const d = st.drawings.find((z) => z.id === st.selectedId);
+      if (!hit || hit.id !== st.selectedId || !d || d.locked) return;
+      const start = primRef.current?.geo?.toPoint(x, y, false);
+      if (!start) return;
+      drag = { id: d.id, handle: hit.handle, start, orig: d.points.map((p) => ({ ...p })), moved: false, pid: e.pointerId };
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const move = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pid) return;
+      e.stopPropagation();
+      const { x, y } = local(e);
+      const geo = primRef.current?.geo;
+      const d = useDrawings.getState().drawings.find((z) => z.id === drag!.id);
+      if (!geo || !d) return;
+      let pts: DrawingPoint[];
+      if (drag.handle != null) {
+        const pt = geo.toPoint(x, y, useDrawings.getState().magnet);
+        if (!pt) return;
+        pts = drag.orig.map((p, i) => (i === drag!.handle ? (d.type === 'hline' ? { ...p, price: pt.price } : d.type === 'vline' ? { ...p, time: pt.time } : pt) : p));
+      } else {
+        const pt = geo.toPoint(x, y, false);
+        if (!pt) return;
+        const dt = d.type === 'hline' ? 0 : pt.time - drag.start.time;
+        const dp = d.type === 'vline' ? 0 : pt.price - drag.start.price;
+        pts = drag.orig.map((p) => ({ time: p.time + dt, price: p.price + dp }));
+      }
+      if (!drag.moved) {
+        drag.moved = true;
+        vibrate(10);
+      }
+      useDrawings.getState().update(d.id, { points: pts });
+    };
+    const up = (e: PointerEvent) => {
+      if (!drag || e.pointerId !== drag.pid) return;
+      e.stopPropagation();
+      const d = useDrawings.getState().drawings.find((z) => z.id === drag!.id);
+      // keep a linked alert on its line
+      if (drag.moved && d?.type === 'hline')
+        for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))
+          useAlerts.getState().update(a.id, { params: { ...a.params, price: d.points[0].price }, lastPrice: undefined });
+      // let the touchend / click that follows pass to the chart only after this one is done
+      setTimeout(() => (drag = null), 0);
+    };
+    const opts = { capture: true, passive: false } as const;
+    el.addEventListener('pointerdown', down, opts);
+    window.addEventListener('pointermove', move, opts);
+    window.addEventListener('pointerup', up, opts);
+    window.addEventListener('pointercancel', up, opts);
+    for (const t of ['touchstart', 'touchmove', 'mousedown', 'mousemove'] as const) el.addEventListener(t, block, opts);
+    return () => {
+      el.removeEventListener('pointerdown', down, opts);
+      window.removeEventListener('pointermove', move, opts);
+      window.removeEventListener('pointerup', up, opts);
+      window.removeEventListener('pointercancel', up, opts);
+      for (const t of ['touchstart', 'touchmove', 'mousedown', 'mousemove'] as const) el.removeEventListener(t, block, opts);
+    };
   }, []);
 
   // ---------- alert lines ----------
@@ -464,23 +549,10 @@ export function ChartView() {
       const pt = primRef.current?.geo?.toPoint(x, y, useDrawings.getState().magnet);
       if (!pt) return;
       vibrate(20);
-      if (moving) {
-        const d = useDrawings.getState().drawings.find((z) => z.id === moving.id);
-        if (d) {
-          const pts = d.points.map((p, i) => (i === moving.handle ? (d.type === 'hline' ? { ...p, price: pt.price } : pt) : p));
-          useDrawings.getState().update(d.id, { points: pts });
-          // keep a linked alert in sync with its line
-          if (d.type === 'hline')
-            for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))
-              useAlerts.getState().update(a.id, { params: { ...a.params, price: pt.price }, lastPrice: undefined });
-        }
-        setMoving(null);
-        return;
-      }
       const made = useDrawings.getState().addPoint(useChart.getState().symbol, pt);
-      if (made) toast('วาดแล้ว — แตะเส้นเพื่อแก้ไข', 'success', 2000);
+      if (made) toast('วาดแล้ว — ลากเพื่อย้าย แตะที่ว่างเมื่อเสร็จ', 'success', 2200);
     },
-    [moving],
+    [],
   );
 
   const onHover = useCallback((x: number | null, y: number | null) => {
@@ -488,7 +560,7 @@ export function ChartView() {
     primRef.current?.setState({ hoverPoint: pt });
   }, []);
 
-  const placing = !!tool || !!moving;
+  const placing = !!tool;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -499,11 +571,7 @@ export function ChartView() {
           priceAt={(y) => (mainRef.current?.coordinateToPrice(y) as number | null) ?? null}
           onPlace={onPlace}
           onHover={onHover}
-          hint={moving ? 'แตะตำแหน่งใหม่ของจุดนี้' : undefined}
-          onCancel={() => {
-            setMoving(null);
-            useDrawings.getState().setTool(null);
-          }}
+          onCancel={() => useDrawings.getState().setTool(null)}
         />
       )}
       {!placing && selectedId && <DrawingToolbar />}
