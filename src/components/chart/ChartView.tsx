@@ -282,7 +282,7 @@ export function ChartView() {
       .catch((e: unknown) => {
         if (cancelled) return;
         setStatus('error');
-        setError(e instanceof ProviderError || e instanceof Error ? e.message : 'Could not load chart data');
+        setError(e instanceof ProviderError || e instanceof Error ? e.message : 'โหลดข้อมูลกราฟไม่ได้');
       });
 
     // reference price for % change in the header (24h open / previous close)
@@ -416,7 +416,7 @@ export function ChartView() {
     }
     if (showAvg && holding && holding.qty > 0) {
       linesRef.current.push(
-        s.createPriceLine({ price: holding.avgCost, color: '#a855f7', lineStyle: LineStyle.Dotted, lineWidth: 2, axisLabelVisible: true, title: 'Avg cost' }),
+        s.createPriceLine({ price: holding.avgCost, color: '#e5b442', lineStyle: LineStyle.Dotted, lineWidth: 2, axisLabelVisible: true, title: 'ทุน' }),
       );
     }
   }, [alerts, trades, symbol, showAvg, dataVersion]);
@@ -474,7 +474,7 @@ export function ChartView() {
         return;
       }
       const made = useDrawings.getState().addPoint(useChart.getState().symbol, pt);
-      if (made) toast('Drawing added — tap it to edit', 'success', 2000);
+      if (made) toast('วาดแล้ว — แตะเส้นเพื่อแก้ไข', 'success', 2000);
     },
     [moving],
   );
@@ -495,7 +495,7 @@ export function ChartView() {
           priceAt={(y) => (mainRef.current?.coordinateToPrice(y) as number | null) ?? null}
           onPlace={onPlace}
           onHover={onHover}
-          hint={moving ? 'Tap where the point should go' : undefined}
+          hint={moving ? 'แตะตำแหน่งใหม่ของจุดนี้' : undefined}
           onCancel={() => {
             setMoving(null);
             useDrawings.getState().setTool(null);
@@ -504,18 +504,18 @@ export function ChartView() {
       )}
       {!placing && selectedId && <DrawingToolbar />}
       {status === 'loading' && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">Loading…</div>
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">กำลังโหลด…</div>
       )}
       {status === 'error' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="text-sm text-muted">{error}</p>
           <div className="flex gap-2">
             <button className="btn-ghost" onClick={() => setReload((r) => r + 1)}>
-              Retry
+              ลองใหม่
             </button>
             {isUS(symbol) && (
               <button className="btn-primary" onClick={() => useUi.getState().open('settings')}>
-                Settings
+                ไปที่ตั้งค่า
               </button>
             )}
           </div>

@@ -26,11 +26,11 @@ export async function pushState(): Promise<PushState> {
 }
 
 export async function enablePush(): Promise<void> {
-  if (!supabase) throw new Error('Push is not configured in this build.');
+  if (!supabase) throw new Error('เวอร์ชันนี้ยังไม่ได้ตั้งค่าการแจ้งเตือน');
   const user = useAuth.getState().user;
-  if (!user) throw new Error('Sign in first to receive alerts when the app is closed.');
+  if (!user) throw new Error('เข้าสู่ระบบก่อน จึงจะรับแจ้งเตือนตอนปิดแอปได้');
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('Notifications were not allowed.');
+  if (perm !== 'granted') throw new Error('ไม่ได้อนุญาตการแจ้งเตือน');
   const reg = await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
@@ -50,7 +50,7 @@ export async function disablePush(): Promise<void> {
 }
 
 export async function testPush(): Promise<void> {
-  if (!supabase) throw new Error('Push is not configured.');
+  if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าการแจ้งเตือน');
   const { error } = await supabase.functions.invoke('check-alerts', { body: { test: true } });
   if (error) throw new Error(errMsg(error));
 }

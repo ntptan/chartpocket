@@ -18,6 +18,10 @@ export interface SettingsState {
   /** "HH:mm" or '' */
   quietStart: string;
   quietEnd: string;
+  /** device-only display preferences */
+  hideAmounts: boolean;
+  displayCcy: 'USD' | 'THB';
+  holdingSort: 'value' | 'pnl' | 'pct' | 'name';
   updatedAt: number;
   set: (p: Partial<Omit<SettingsState, 'set'>>) => void;
 }
@@ -30,8 +34,8 @@ export const useSettings = create<SettingsState>()(
     (set) => ({
       theme: 'dark',
       timezone: 'Asia/Bangkok',
-      upColor: '#22c55e',
-      downColor: '#ef4444',
+      upColor: '#2fbf87',
+      downColor: '#f2626f',
       binanceRest: DEFAULT_BINANCE_REST,
       binanceWs: DEFAULT_BINANCE_WS,
       alpacaKey: '',
@@ -43,6 +47,9 @@ export const useSettings = create<SettingsState>()(
       sound: true,
       quietStart: '',
       quietEnd: '',
+      hideAmounts: false,
+      displayCcy: 'USD',
+      holdingSort: 'value',
       updatedAt: 0,
       set: (p) => set({ ...p, updatedAt: Date.now() }),
     }),

@@ -3,23 +3,24 @@ import type { Trade, TradeType } from '../../types';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useSettings } from '../../store/settingsStore';
 import { useUi, toast } from '../../store/uiStore';
-import { qtyHeldAt } from '../../lib/portfolio';
+import { computePortfolio, qtyHeldAt } from '../../lib/portfolio';
+import { sellPnl } from '../../lib/portfolio/calc';
 import { providerFor } from '../../lib/data/providers';
 import { isUS, shortName } from '../../lib/data/symbols';
 import { fx } from '../../lib/fx';
 import { zonedToUtc } from '../../lib/time';
-import { fmtQty, todayIso } from '../../lib/format';
+import { fmtDateTh, fmtPct, fmtPrice, fmtQty, pnlClass, todayIso } from '../../lib/format';
 import { SymbolPicker } from '../search/SymbolSearch';
 import { Icon } from '../common/Icon';
 
 export type TradeMode = 'trade' | 'opening';
 
 const TYPES: [TradeType, string][] = [
-  ['buy', 'Buy'],
-  ['sell', 'Sell'],
-  ['dividend', 'Dividend'],
-  ['split', 'Split'],
-  ['fee', 'Fee'],
+  ['buy', 'ซื้อ'],
+  ['sell', 'ขาย'],
+  ['dividend', 'ปันผล'],
+  ['split', 'แตกหุ้น'],
+  ['fee', 'ค่าฟี'],
 ];
 
 interface Props {
@@ -65,7 +66,7 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
       .then((v) => {
         if (cancelled || v == null) return;
         setPrice((cur) => (cur === '' || priceHint !== '' ? String(+v.toPrecision(8)) : cur));
-        setPriceHint(isToday ? 'latest price' : `close on ${date}`);
+        setPriceHint(isToday ? 'ราคาล่าสุด' : `ราคาปิดวันที่ ${fmtDateTh(date)}`);
       })
       .catch(() => undefined);
     return () => {
@@ -98,14 +99,16 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
   const q = n(qty) ?? 0;
   const pr = n(price) ?? 0;
   const held = symbol ? qtyHeldAt(trades, symbol, date, editId) : 0;
+  const avg = symbol && type === 'sell' ? (computePortfolio(trades.filter((t) => t.id !== editId && t.date <= date)).holdings[symbol]?.avgCost ?? 0) : 0;
+  const est = type === 'sell' && avg > 0 && q > 0 && pr > 0 ? sellPnl(avg, q, pr, n(fee) ?? 0) : null;
   let error = '';
-  if (!symbol) error = 'Choose a symbol';
-  else if ((type === 'buy' || type === 'sell') && !(q > 0)) error = 'Quantity must be greater than 0';
-  else if ((type === 'buy' || type === 'sell') && !(pr > 0)) error = 'Price must be greater than 0';
-  else if (type === 'sell' && q > held + 1e-9) error = `You only held ${fmtQty(held)} on ${date}`;
-  else if (type === 'split' && !(q > 0)) error = 'Enter the split ratio, e.g. 10 for 10-for-1';
-  else if (type === 'dividend' && !(pr > 0)) error = 'Enter the dividend amount';
-  else if (type === 'fee' && !((n(fee) ?? 0) > 0)) error = 'Enter the fee';
+  if (!symbol) error = 'เลือกหุ้นก่อน';
+  else if ((type === 'buy' || type === 'sell') && !(q > 0)) error = 'ใส่จำนวนมากกว่า 0';
+  else if ((type === 'buy' || type === 'sell') && !(pr > 0)) error = 'ใส่ราคามากกว่า 0';
+  else if (type === 'sell' && q > held + 1e-9) error = `วันที่ ${fmtDateTh(date)} คุณมีอยู่แค่ ${fmtQty(held)}`;
+  else if (type === 'split' && !(q > 0)) error = 'ใส่อัตราแตกหุ้น เช่น 10 (1 หุ้นเป็น 10)';
+  else if (type === 'dividend' && !(pr > 0)) error = 'ใส่ยอดปันผล';
+  else if (type === 'fee' && !((n(fee) ?? 0) > 0)) error = 'ใส่ค่าธรรมเนียม';
 
   const save = (copy = false) => {
     const t: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> = {
@@ -129,7 +132,7 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
     const st = usePortfolio.getState();
     if (editId && !copy) st.update(editId, t);
     else st.add(t);
-    toast(editId && !copy ? 'Trade updated' : 'Trade saved', 'success', 1800);
+    toast(editId && !copy ? 'แก้ไขแล้ว' : type === 'sell' ? 'บันทึกการขายแล้ว' : type === 'buy' ? 'บันทึกการซื้อแล้ว' : 'บันทึกแล้ว', 'success', 1800);
     onDone();
   };
 
@@ -139,12 +142,18 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
     <div className="space-y-4">
       {mode === 'opening' ? (
         <p className="rounded-xl bg-panel2 p-3 text-sm text-muted">
-          Enter what you hold today and your average cost. It's saved as one opening buy — record new buys and sells as they happen.
+          ใส่จำนวนที่ถืออยู่วันนี้กับราคาทุนเฉลี่ย (ดูได้ในแอปโบรกเกอร์) แอปจะเก็บเป็นยอดยกมา 1 รายการ — ครั้งต่อไปค่อยบันทึกเมื่อซื้อหรือขาย
         </p>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-5 gap-1 rounded-xl bg-panel2 p-1">
           {TYPES.map(([k, l]) => (
-            <button key={k} className={`chip ${type === k ? 'chip-on' : ''}`} onClick={() => setType(k)}>
+            <button
+              key={k}
+              className={`min-h-10 rounded-lg text-[13px] font-semibold ${
+                type === k ? (k === 'buy' ? 'bg-up text-white' : k === 'sell' ? 'bg-down text-white' : 'bg-panel text-fg shadow-sm') : 'text-muted'
+              }`}
+              onClick={() => setType(k)}
+            >
               {l}
             </button>
           ))}
@@ -152,21 +161,36 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
       )}
 
       <div>
-        <span className="label">Symbol</span>
-        <button className="field flex items-center justify-between text-left" onClick={() => setPicking(true)}>
-          {symbol ? shortName(symbol) : 'Choose…'}
+        <span className="label">หุ้น</span>
+        <button className="field flex items-center justify-between text-left font-semibold" onClick={() => setPicking(true)}>
+          {symbol ? shortName(symbol) : <span className="font-normal text-muted">แตะเพื่อเลือก…</span>}
           <Icon name="chevron" size={18} className="text-muted" />
         </button>
-        {type === 'sell' && symbol && <p className="mt-1 text-xs text-muted">Held on that date: {fmtQty(held)}</p>}
+        {type === 'sell' && symbol && (
+          <div className="mt-2">
+            <p className="text-xs text-muted">
+              มีอยู่ {fmtQty(held)} หน่วย{avg ? ` · ทุน ${fmtPrice(avg)}` : ''}
+            </p>
+            {held > 0 && (
+              <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+                {[25, 50, 75, 100].map((pct) => (
+                  <button key={pct} className="min-h-9 rounded-lg bg-panel2 text-xs font-semibold" onClick={() => setQty(String(+((held * pct) / 100).toPrecision(10)))}>
+                    {pct === 100 ? 'ทั้งหมด' : `${pct}%`}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
         <label>
-          <span className="label">{mode === 'opening' ? 'As of' : 'Date'}</span>
+          <span className="label">{mode === 'opening' ? 'ณ วันที่' : 'วันที่'}</span>
           <input type="date" className="field" value={date} max={todayIso(tz)} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label>
-          <span className="label">Time (optional)</span>
+          <span className="label">เวลา (ไม่ใส่ก็ได้)</span>
           <input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} />
         </label>
       </div>
@@ -174,14 +198,13 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
       {type !== 'fee' && (
         <div className="grid grid-cols-2 gap-2">
           <label>
-            <span className="label">{type === 'split' ? 'Ratio (new per old)' : type === 'dividend' ? 'Shares (optional)' : 'Quantity'}</span>
+            <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : 'จำนวน'}</span>
             <input className="field num" inputMode="decimal" placeholder={type === 'split' ? '10' : '0'} value={qty} onChange={(e) => setQty(e.target.value)} />
           </label>
           {type !== 'split' && (
             <label>
               <span className="label">
-                {mode === 'opening' ? 'Average cost' : type === 'dividend' ? (q > 0 ? 'Per share' : 'Total amount') : 'Price'} (
-                {isUS(symbol) ? 'USD' : 'quote'})
+                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isUS(symbol) ? 'USD' : 'USDT'})
               </span>
               <input
                 className="field num"
@@ -192,31 +215,39 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
                   setPriceHint('');
                 }}
               />
-              {priceHint && <span className="mt-1 block text-[11px] text-muted">Filled with {priceHint}</span>}
+              {priceHint && <span className="mt-1 block text-[11px] text-muted">ใส่ให้จาก{priceHint}</span>}
             </label>
           )}
         </div>
       )}
 
+      {est && !error && (
+        <div className="num rounded-xl bg-panel2 p-3 text-sm">
+          ขายครั้งนี้ {est.pnl >= 0 ? 'ได้กำไร' : 'ขาดทุน'}{' '}
+          <b className={pnlClass(est.pnl)}>
+            {fmtPrice(Math.abs(est.pnl))} ({fmtPct(est.pct)})
+          </b>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <label>
-          <span className="label">{type === 'fee' ? 'Fee amount' : 'Fee'}</span>
+          <span className="label">{type === 'fee' ? 'ยอดค่าธรรมเนียม' : 'ค่าธรรมเนียม'}</span>
           <input className="field num" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
         </label>
         {type === 'dividend' ? (
           <label>
-            <span className="label">Withholding tax</span>
+            <span className="label">ภาษีหัก ณ ที่จ่าย</span>
             <input className="field num" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} />
             {total > 0 && (
               <button type="button" className="mt-1 text-[11px] text-accent" onClick={() => setTax((total * 0.15).toFixed(2))}>
-                Use 15% ({(total * 0.15).toFixed(2)})
+                ใช้ 15% ({(total * 0.15).toFixed(2)})
               </button>
             )}
           </label>
         ) : (
           isUS(symbol) && (
             <label>
-              <span className="label">THB per USD</span>
+              <span className="label">บาทต่อ 1 USD</span>
               <input
                 className="field num"
                 inputMode="decimal"
@@ -232,26 +263,26 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
       </div>
 
       <details className="rounded-xl bg-panel2 px-3 py-2">
-        <summary className="min-h-9 cursor-pointer py-1 text-sm text-muted">More: account, note, tags</summary>
+        <summary className="min-h-9 cursor-pointer py-1 text-sm text-muted">เพิ่มเติม: บัญชี โน้ต แท็ก</summary>
         <div className="mt-2 space-y-3 pb-2">
           <label className="block">
-            <span className="label">Account / broker</span>
+            <span className="label">บัญชี / โบรกเกอร์</span>
             <input className="field" value={account} onChange={(e) => setAccount(e.target.value)} />
           </label>
           <label className="block">
-            <span className="label">Note</span>
-            <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why did you trade?" />
+            <span className="label">โน้ต</span>
+            <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ทำไมถึงซื้อ/ขาย" />
           </label>
           <label className="block">
-            <span className="label">Tags (comma separated)</span>
-            <input className="field" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="swing, dip" />
+            <span className="label">แท็ก (คั่นด้วย ,)</span>
+            <input className="field" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="ระยะยาว, ช้อนตอนลง" />
           </label>
         </div>
       </details>
 
       {(type === 'buy' || type === 'sell') && q > 0 && pr > 0 && (
         <p className="num text-sm text-muted">
-          Total: {(q * pr + (type === 'buy' ? 1 : -1) * (n(fee) ?? 0)).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+          {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {(q * pr + (type === 'buy' ? 1 : -1) * (n(fee) ?? 0)).toLocaleString('en-US', { maximumFractionDigits: 2 })}
           {n(fxRate) ? ` ≈ ฿${(((q * pr + (type === 'buy' ? 1 : -1) * (n(fee) ?? 0)) * n(fxRate)!) as number).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}
         </p>
       )}
@@ -259,15 +290,15 @@ export function TradeForm({ mode, initial, editId, onDone }: Props) {
 
       <div className={`grid gap-2 ${editId ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <button className="btn-ghost" onClick={onDone}>
-          Cancel
+          ยกเลิก
         </button>
         {editId && (
           <button className="btn-ghost" disabled={!!error} onClick={() => save(true)}>
-            <Icon name="copy" size={18} /> Copy
+            <Icon name="copy" size={18} /> ทำซ้ำ
           </button>
         )}
         <button className="btn-primary" disabled={!!error} onClick={() => save()}>
-          Save
+          บันทึก
         </button>
       </div>
     </div>

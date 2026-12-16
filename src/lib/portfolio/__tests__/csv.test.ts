@@ -37,6 +37,6 @@ describe('csv', () => {
     const rows = parseCsv('Ticker,Side,Date,Shares,Price\naapl,B,15/01/2569,2,"1,200.50"\nTSLA,xx,2026-01-01,1,1');
     const out = mapRows(rows.slice(1), guessMapping(rows[0]), 'US');
     expect(out[0].trade).toMatchObject({ symbol: 'US:AAPL', type: 'buy', date: '2026-01-15', qty: 2, price: 1200.5 });
-    expect(out[1].error).toMatch(/Unknown type/);
+    expect(out[1].error).toMatch(/ไม่รู้จักประเภท/);
   });
 });

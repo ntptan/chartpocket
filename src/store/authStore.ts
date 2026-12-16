@@ -28,13 +28,13 @@ if (supabase) {
 export const BASE_URL = `${location.origin}${import.meta.env.BASE_URL}`;
 
 export async function signInWithEmail(email: string): Promise<void> {
-  if (!supabase) throw new Error('Sync is not configured in this build.');
+  if (!supabase) throw new Error('เวอร์ชันนี้ยังไม่ได้ตั้งค่าการซิงก์');
   const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: BASE_URL } });
   if (error) throw error;
 }
 
 export async function signInWithGoogle(): Promise<void> {
-  if (!supabase) throw new Error('Sync is not configured in this build.');
+  if (!supabase) throw new Error('เวอร์ชันนี้ยังไม่ได้ตั้งค่าการซิงก์');
   const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: BASE_URL } });
   if (error) throw error;
 }

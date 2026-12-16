@@ -37,3 +37,9 @@
 - [x] Phase 5 — PWA + Supabase Sync + Deploy
 - [x] Phase 6 — Background Push Alerts
 - [x] Phase 6.5 — Portfolio + Alerts รอบถัดไป (split, ปันผล, เงินบาท, CSV, alert indicator/trailing)
+- [x] v1.1 — ออกแบบใหม่ + ภาษาไทย: เมนูล่าง 5 หมวด ตลาด / กราฟ / พอร์ต / แจ้งเตือน / ตั้งค่า (`uiStore.tab`, `goTab`, `showChart`; `open('portfolio'|'alerts'|'settings', arg)` สลับหมวดแล้วส่ง `sheetArg`) · หน้าเป็น `Page` (layout/Page.tsx) วางทับกราฟ กราฟ mount ค้างไว้ · sheet บนกราฟ: search / indicators / draw / chartType
+  - ธีม ink + brass: สีอยู่ใน `styles/index.css` (`--accent` ปุ่มหลัก, `--accent-ink` ตัวอักษรสี brass, `--on-accent`) · ฟอนต์ IBM Plex Sans Thai (@fontsource, precache woff2)
+  - ตลาด (markets/MarketsPage.tsx): การ์ดพอร์ต + แถบสัดส่วน, หมวด ทั้งหมด/ที่ถืออยู่/หุ้น US/คริปโต, sparkline 48 ชม. (`useSparkline`, cache 10 นาที), แก้ไข/ลากเรียงรายการติดตาม
+  - กราฟ: แถวเครื่องมือในหัว (อินดิเคเตอร์ / วาดเส้น / ตั้งเตือน / บันทึกซื้อขาย), ☆ เพิ่มรายการติดตาม
+  - พอร์ต (portfolio/PortfolioSheet.tsx → `PortfolioPage`): สลับ $/฿ + ซ่อนตัวเลข (`displayCcy`, `hideAmounts` ใน settings, `useMoney()`), ปุ่มลัด ซื้อ/ขาย/ปันผล/หุ้นที่มีอยู่, จัดกลุ่มตามหมวด + เรียงได้, รายละเอียดหุ้น: ขายทั้งหมด, เตือนจุดขาย 1 แตะ (+10/20/30%, −5/10/15% จากทุน), คำนวณถัวเฉลี่ย (`lib/portfolio/calc.ts`), ประวัติแยกเดือน · ฟอร์มขาย: ปุ่ม 25/50/75/ทั้งหมด + ประมาณกำไรขาดทุน
+  - แจ้งเตือน: แม่แบบเริ่มต้น 4 แบบ, จัดกลุ่มตามหุ้น · ข้อความแจ้งเตือน (shared alerts lib → push) เป็นภาษาไทย ต้อง deploy check-alerts ใหม่เมื่อแก้

@@ -1,17 +1,14 @@
 import { create } from 'zustand';
 import type { Quote } from '../lib/data/DataProvider';
 import { uid } from '../lib/format';
+import { useChart } from './chartStore';
 
-export type SheetName =
-  | 'indicators'
-  | 'draw'
-  | 'watchlist'
-  | 'alerts'
-  | 'settings'
-  | 'portfolio'
-  | 'search'
-  | 'chartType'
-  | null;
+/** Main sections (bottom menu). */
+export type Tab = 'markets' | 'chart' | 'portfolio' | 'alerts' | 'settings';
+export const TABS: Tab[] = ['markets', 'chart', 'portfolio', 'alerts', 'settings'];
+
+/** Sheets that slide up over the chart. Tab names are accepted by open() and switch the section instead. */
+export type SheetName = 'indicators' | 'draw' | 'search' | 'chartType' | 'watchlist' | Tab | null;
 
 export interface Toast {
   id: string;
@@ -20,11 +17,15 @@ export interface Toast {
 }
 
 interface UiState {
+  tab: Tab;
   sheet: SheetName;
   sheetArg: Record<string, unknown> | null;
   toasts: Toast[];
   quotes: Record<string, Quote>;
   open: (s: SheetName, arg?: Record<string, unknown> | null) => void;
+  goTab: (t: Tab) => void;
+  /** Open a symbol on the chart tab. */
+  showChart: (symbol: string) => void;
   close: () => void;
   toast: (text: string, kind?: Toast['kind'], ms?: number) => void;
   dismiss: (id: string) => void;
@@ -32,11 +33,21 @@ interface UiState {
 }
 
 export const useUi = create<UiState>()((set, get) => ({
+  tab: 'markets',
   sheet: null,
   sheetArg: null,
   toasts: [],
   quotes: {},
-  open: (sheet, sheetArg = null) => set({ sheet, sheetArg }),
+  open: (sheet, sheetArg = null) => {
+    if (sheet === 'watchlist') return set({ tab: 'markets', sheet: null, sheetArg });
+    if (sheet && (TABS as string[]).includes(sheet)) return set({ tab: sheet as Tab, sheet: null, sheetArg });
+    set({ sheet, sheetArg });
+  },
+  goTab: (tab) => set({ tab, sheet: null, sheetArg: null }),
+  showChart: (symbol) => {
+    useChart.getState().setSymbol(symbol);
+    set({ tab: 'chart', sheet: null, sheetArg: null });
+  },
   close: () => set({ sheet: null, sheetArg: null }),
   toast: (text, kind = 'info', ms = 3500) => {
     const id = uid();

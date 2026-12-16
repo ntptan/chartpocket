@@ -9,10 +9,10 @@ import { COLORS } from './DrawingToolbar';
 import { fmtPrice } from '../../../lib/format';
 
 const TOOLS: [DrawingType, string, string][] = [
-  ['hline', 'Horizontal line', 'hline'],
-  ['trend', 'Trend line', 'trend'],
-  ['rect', 'Rectangle zone', 'rect'],
-  ['fib', 'Fib retracement', 'fib'],
+  ['hline', 'เส้นแนวนอน', 'hline'],
+  ['trend', 'เส้นแนวโน้ม', 'trend'],
+  ['rect', 'กรอบโซนราคา', 'rect'],
+  ['fib', 'Fibonacci', 'fib'],
 ];
 
 export function DrawSheet() {
@@ -26,7 +26,7 @@ export function DrawSheet() {
   const st = useDrawings.getState();
 
   return (
-    <BottomSheet title="Drawing tools" onClose={close}>
+    <BottomSheet title="วาดเส้น" onClose={close}>
       <div className="grid grid-cols-2 gap-2">
         {TOOLS.map(([k, label, icon]) => (
           <button
@@ -42,7 +42,7 @@ export function DrawSheet() {
           </button>
         ))}
       </div>
-      <h3 className="label mt-4">Color for new drawings</h3>
+      <h3 className="label mt-4">สีของเส้นใหม่</h3>
       <div className="flex gap-1">
         {COLORS.map((c) => (
           <button key={c} className="tap flex items-center justify-center" onClick={() => st.setColor(c)} aria-label={c}>
@@ -50,7 +50,7 @@ export function DrawSheet() {
           </button>
         ))}
       </div>
-      <h3 className="label mt-4">On this chart ({drawings.length})</h3>
+      <h3 className="label mt-4">เส้นบนกราฟนี้ ({drawings.length})</h3>
       <ul className="mb-3">
         {drawings.map((d) => (
           <li key={d.id} className="flex items-center border-b border-line">
@@ -65,7 +65,7 @@ export function DrawSheet() {
               {TOOLS.find((t) => t[0] === d.type)?.[1]} · {fmtPrice(d.points[0].price)}
               {d.locked && ' 🔒'}
             </button>
-            <button className="tap flex items-center justify-center text-down" onClick={() => st.remove(d.id)} aria-label="Delete">
+            <button className="tap flex items-center justify-center text-down" onClick={() => st.remove(d.id)} aria-label="ลบ">
               <Icon name="trash" />
             </button>
           </li>
@@ -73,16 +73,16 @@ export function DrawSheet() {
       </ul>
       <div className="grid grid-cols-2 gap-2">
         <button className="btn-ghost" onClick={() => st.setHidden(!hidden)}>
-          <Icon name={hidden ? 'eye' : 'eyeOff'} /> {hidden ? 'Show all' : 'Hide all'}
+          <Icon name={hidden ? 'eye' : 'eyeOff'} /> {hidden ? 'แสดงทั้งหมด' : 'ซ่อนทั้งหมด'}
         </button>
         <button className="btn-danger" disabled={!drawings.length} onClick={() => setAsk(true)}>
-          <Icon name="trash" /> Delete all
+          <Icon name="trash" /> ลบทั้งหมด
         </button>
       </div>
-      <p className="mt-3 text-xs text-muted">Tap a tool, then tap points on the chart. Touch and slide to aim with the magnifier, lift to place.</p>
+      <p className="mt-3 text-xs text-muted">เลือกเครื่องมือ แล้วแตะจุดบนกราฟ — แตะค้างแล้วลากเพื่อเล็งด้วยแว่นขยาย ยกนิ้วเพื่อวาง</p>
       {ask && (
         <Confirm
-          text={`Delete all ${drawings.length} drawings on this chart?`}
+          text={`ลบเส้นทั้ง ${drawings.length} เส้นบนกราฟนี้?`}
           onNo={() => setAsk(false)}
           onYes={() => {
             st.removeAll(symbol);

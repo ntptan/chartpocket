@@ -72,8 +72,20 @@ export function minutesToOpen(ms = Date.now()): number {
 }
 
 export const SESSION_LABEL: Record<MarketSession, string> = {
-  pre: 'Pre-market',
-  open: 'Market open',
-  post: 'After-hours',
-  closed: 'Market closed',
+  pre: 'ก่อนตลาดเปิด',
+  open: 'ตลาด US เปิด',
+  post: 'หลังตลาดปิด',
+  closed: 'ตลาด US ปิด',
 };
+
+/** "เปิดในอีก 3 ชม. 20 นาที" — Thai countdown to the next regular open. */
+export function openCountdownTh(ms = Date.now()): string {
+  const m = minutesToOpen(ms);
+  if (!Number.isFinite(m) || m <= 0) return '';
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mm = m % 60;
+  if (d > 0) return `เปิดในอีก ${d} วัน ${h} ชม.`;
+  if (h > 0) return `เปิดในอีก ${h} ชม. ${mm} นาที`;
+  return `เปิดในอีก ${mm} นาที`;
+}

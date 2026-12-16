@@ -1,36 +1,38 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_BINANCE_REST, DEFAULT_BINANCE_WS, useSettings } from '../../store/settingsStore';
-import { useUi, toast } from '../../store/uiStore';
+import { toast } from '../../store/uiStore';
 import { signInWithEmail, signInWithGoogle, signOut, useAuth } from '../../store/authStore';
 import { supabase } from '../../lib/supabase';
 import { pullAll } from '../../lib/sync';
 import { alpacaStream, testAlpaca } from '../../lib/data/alpaca';
 import { disablePush, enablePush, isIos, pushState, testPush, type PushState } from '../../lib/push';
-import { fmtDateTime } from '../../lib/format';
-import { BottomSheet } from '../layout/BottomSheet';
+import { fmtDateTimeTh } from '../../lib/format';
+import { Segmented, Switch } from '../layout/BottomSheet';
+import { Page } from '../layout/Page';
+import { Icon } from '../common/Icon';
 
 const TIMEZONES = ['Asia/Bangkok', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Hong_Kong', 'Europe/London', 'America/New_York', 'UTC'];
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** A settings group: icon + title, then its controls on one panel. Tap the title to fold it. */
+function Section({ title, icon, desc, children, open = true }: { title: string; icon: string; desc?: string; children: ReactNode; open?: boolean }) {
   return (
-    <section className="mb-5">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">{title}</h3>
-      <div className="space-y-3 rounded-2xl bg-panel2 p-3">{children}</div>
-    </section>
+    <details className="group mb-3 rounded-[20px] bg-panel" open={open}>
+      <summary className="flex min-h-[60px] cursor-pointer list-none items-center gap-3 px-4">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-panel2">
+          <Icon name={icon} size={19} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{title}</span>
+          {desc && <span className="block truncate text-xs text-muted">{desc}</span>}
+        </span>
+        <Icon name="chevron" size={18} className="text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 border-t border-line px-4 pt-3 pb-4">{children}</div>
+    </details>
   );
 }
 
-function Toggle({ label, on, set, hint }: { label: string; on: boolean; set: (v: boolean) => void; hint?: string }) {
-  return (
-    <label className="flex min-h-11 items-center gap-3">
-      <input type="checkbox" className="h-5 w-5" checked={on} onChange={(e) => set(e.target.checked)} />
-      <span className="flex-1 text-sm">
-        {label}
-        {hint && <span className="block text-xs text-muted">{hint}</span>}
-      </span>
-    </label>
-  );
-}
+const Toggle = Switch;
 
 function Account() {
   const user = useAuth((s) => s.user);
@@ -42,21 +44,21 @@ function Account() {
   const [busy, setBusy] = useState(false);
 
   if (!supabase)
-    return <p className="text-sm text-muted">Sync isn't set up in this build, so your data stays on this device. Export your trades as CSV to back them up.</p>;
+    return <p className="text-sm text-muted">เวอร์ชันนี้ยังไม่ได้ตั้งค่าการซิงก์ ข้อมูลจะอยู่ในเครื่องนี้เท่านั้น — ส่งออก CSV ในหน้าพอร์ตเพื่อสำรองข้อมูล</p>;
 
   if (user)
     return (
       <>
         <p className="text-sm">
-          Signed in as <b>{user.email}</b>
+          เข้าสู่ระบบด้วย <b>{user.email}</b>
         </p>
-        <p className="text-xs text-muted">{syncing ? 'Syncing…' : lastSync ? `Last synced ${fmtDateTime(lastSync, tz)}` : 'Not synced yet'}</p>
+        <p className="text-xs text-muted">{syncing ? 'กำลังซิงก์…' : lastSync ? `ซิงก์ล่าสุด ${fmtDateTimeTh(lastSync, tz)}` : 'ยังไม่ได้ซิงก์'}</p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn-ghost" disabled={syncing} onClick={() => pullAll()}>
-            Sync now
+            ซิงก์ตอนนี้
           </button>
           <button className="btn-ghost" onClick={() => signOut()}>
-            Sign out
+            ออกจากระบบ
           </button>
         </div>
       </>
@@ -64,9 +66,9 @@ function Account() {
 
   return (
     <>
-      <p className="text-sm text-muted">Sign in to sync your watchlist, drawings, alerts and trades across devices, and to get alerts when the app is closed.</p>
+      <p className="text-sm text-muted">เข้าสู่ระบบเพื่อซิงก์รายการติดตาม เส้นที่วาด การเตือน และพอร์ตข้ามเครื่อง และรับแจ้งเตือนแม้ปิดแอป</p>
       {sent ? (
-        <p className="text-sm text-up">Check your email for the sign-in link, then open it on this device.</p>
+        <p className="text-sm text-up">ส่งลิงก์ไปที่อีเมลแล้ว — เปิดลิงก์บนเครื่องนี้เพื่อเข้าสู่ระบบ</p>
       ) : (
         <form
           className="flex gap-2"
@@ -83,14 +85,14 @@ function Account() {
             }
           }}
         >
-          <input className="field" type="email" required placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="field" type="email" required placeholder="อีเมลของคุณ" value={email} onChange={(e) => setEmail(e.target.value)} />
           <button className="btn-primary shrink-0" disabled={busy}>
-            Send link
+            ส่งลิงก์
           </button>
         </form>
       )}
       <button className="btn-ghost w-full" onClick={() => signInWithGoogle().catch((e) => toast((e as Error).message, 'error'))}>
-        Continue with Google
+        เข้าสู่ระบบด้วย Google
       </button>
     </>
   );
@@ -125,39 +127,39 @@ function Notifications() {
     <>
       {st === 'needs-install' && (
         <p className="text-sm">
-          On iPhone, push alerts need the app on your Home Screen (iOS 16.4+). Tap <b>Share</b> → <b>Add to Home Screen</b>, then open ChartPocket from the icon.
+          บน iPhone ต้องเพิ่มแอปไว้ที่หน้าจอโฮมก่อน (iOS 16.4 ขึ้นไป): กด <b>แชร์</b> → <b>เพิ่มไปยังหน้าจอโฮม</b> แล้วเปิดจากไอคอน
         </p>
       )}
-      {st === 'unsupported' && <p className="text-sm text-muted">This browser can't receive push notifications.</p>}
-      {st === 'not-configured' && <p className="text-sm text-muted">Push isn't set up in this build.</p>}
-      {st === 'signed-out' && <p className="text-sm text-muted">Sign in above to get alerts when the app is closed.</p>}
-      {st === 'denied' && <p className="text-sm text-down">Notifications are blocked — allow them in your {isIos() ? 'iPhone' : 'browser'} settings.</p>}
+      {st === 'unsupported' && <p className="text-sm text-muted">เบราว์เซอร์นี้รับการแจ้งเตือนไม่ได้</p>}
+      {st === 'not-configured' && <p className="text-sm text-muted">เวอร์ชันนี้ยังไม่ได้ตั้งค่าการแจ้งเตือน</p>}
+      {st === 'signed-out' && <p className="text-sm text-muted">เข้าสู่ระบบ (ด้านบน) เพื่อรับแจ้งเตือนตอนปิดแอป</p>}
+      {st === 'denied' && <p className="text-sm text-down">การแจ้งเตือนถูกปิด — เปิดในการตั้งค่า{isIos() ? 'ของ iPhone' : 'ของเบราว์เซอร์'}</p>}
       {(st === 'off' || st === 'on') && (
         <div className="grid grid-cols-2 gap-2">
           {st === 'off' ? (
-            <button className="btn-primary col-span-2" disabled={busy} onClick={() => run(enablePush, 'Notifications on')}>
-              Turn on push alerts
+            <button className="btn-primary col-span-2" disabled={busy} onClick={() => run(enablePush, 'เปิดการแจ้งเตือนแล้ว')}>
+              เปิดการแจ้งเตือน
             </button>
           ) : (
             <>
-              <button className="btn-ghost" disabled={busy} onClick={() => run(testPush, 'Test sent — check your notifications')}>
-                Send test
+              <button className="btn-ghost" disabled={busy} onClick={() => run(testPush, 'ส่งแล้ว — ดูที่การแจ้งเตือนของเครื่อง')}>
+                ทดสอบ
               </button>
-              <button className="btn-ghost" disabled={busy} onClick={() => run(disablePush, 'Notifications off on this device')}>
-                Turn off
+              <button className="btn-ghost" disabled={busy} onClick={() => run(disablePush, 'ปิดการแจ้งเตือนในเครื่องนี้แล้ว')}>
+                ปิด
               </button>
             </>
           )}
         </div>
       )}
       <div>
-        <span className="label">Quiet hours — no push, still saved in history</span>
+        <span className="label">ช่วงห้ามรบกวน — ไม่เด้งแจ้งเตือน แต่ยังบันทึกในประวัติ</span>
         <div className="grid grid-cols-2 gap-2">
-          <input type="time" className="field" value={quietStart} onChange={(e) => useSettings.getState().set({ quietStart: e.target.value })} aria-label="Quiet from" />
-          <input type="time" className="field" value={quietEnd} onChange={(e) => useSettings.getState().set({ quietEnd: e.target.value })} aria-label="Quiet until" />
+          <input type="time" className="field" value={quietStart} onChange={(e) => useSettings.getState().set({ quietStart: e.target.value })} aria-label="ตั้งแต่" />
+          <input type="time" className="field" value={quietEnd} onChange={(e) => useSettings.getState().set({ quietEnd: e.target.value })} aria-label="ถึง" />
         </div>
       </div>
-      <Toggle label="Sound for in-app alerts" on={sound} set={(v) => useSettings.getState().set({ sound: v })} />
+      <Toggle label="เสียงเตือนในแอป" on={sound} set={(v) => useSettings.getState().set({ sound: v })} />
     </>
   );
 }
@@ -171,22 +173,21 @@ function UsStocks() {
   return (
     <>
       <p className="text-sm text-muted">
-        US stock prices come from Alpaca's free market-data plan. Create a free <b>paper trading</b> account at alpaca.markets, then generate an API key. Your key stays on
-        this device only.
+        ราคาหุ้น US มาจาก Alpaca (ฟรี) — สมัครบัญชี <b>Paper Trading</b> ที่ alpaca.markets แล้วสร้าง API key มาใส่ที่นี่ key จะเก็บไว้ในเครื่องนี้เท่านั้น
       </p>
       <label className="block">
-        <span className="label">API key ID</span>
+        <span className="label">API Key ID</span>
         <input className="field" value={key} autoComplete="off" spellCheck={false} onChange={(e) => setKey(e.target.value.trim())} />
       </label>
       <label className="block">
-        <span className="label">Secret key</span>
+        <span className="label">Secret Key</span>
         <input className="field" type="password" value={secret} autoComplete="off" onChange={(e) => setSecret(e.target.value.trim())} />
       </label>
       <label className="block">
-        <span className="label">Feed</span>
+        <span className="label">แหล่งราคา</span>
         <select className="field" value={s.alpacaFeed} onChange={(e) => s.set({ alpacaFeed: e.target.value as 'iex' | 'sip' })}>
-          <option value="iex">IEX (free, real-time, partial volume)</option>
-          <option value="sip">SIP (all exchanges — paid plan)</option>
+          <option value="iex">IEX (ฟรี, เรียลไทม์, volume บางส่วน)</option>
+          <option value="sip">SIP (ทุกตลาด — แพ็กเกจเสียเงิน)</option>
         </select>
       </label>
       <div className="grid grid-cols-2 gap-2">
@@ -207,7 +208,7 @@ function UsStocks() {
             }
           }}
         >
-          Save & test
+          บันทึกและทดสอบ
         </button>
         <button
           className="btn-ghost"
@@ -216,10 +217,10 @@ function UsStocks() {
             setSecret('');
             s.set({ alpacaKey: '', alpacaSecret: '' });
             alpacaStream.reset();
-            setMsg('Key removed');
+            setMsg('ลบ key แล้ว');
           }}
         >
-          Remove
+          ลบ key
         </button>
       </div>
       {msg && <p className="text-sm">{msg}</p>}
@@ -227,30 +228,34 @@ function UsStocks() {
   );
 }
 
-export function SettingsSheet() {
-  const close = useUi((s) => s.close);
+export function SettingsPage() {
   const s = useSettings();
+  const user = useAuth((x) => x.user);
   return (
-    <BottomSheet title="Settings" onClose={close} tall>
-      <Section title="Account & sync">
+    <Page title="ตั้งค่า">
+      <Section title="บัญชีและการซิงก์" icon="user" desc={user ? user.email ?? 'เข้าสู่ระบบแล้ว' : 'ยังไม่ได้เข้าสู่ระบบ'}>
         <Account />
       </Section>
-      <Section title="Alerts & notifications">
+      <Section title="การแจ้งเตือน" icon="bell" desc="แจ้งเตือนมือถือ ช่วงห้ามรบกวน เสียง">
         <Notifications />
       </Section>
-      <Section title="US stocks">
+      <Section title="หุ้น US" icon="market" desc={s.alpacaKey ? 'ใส่ Alpaca key แล้ว' : 'ต้องใส่ Alpaca key เพื่อดูหุ้น US'} open={!s.alpacaKey}>
         <UsStocks />
       </Section>
-      <Section title="Display">
-        <div className="grid grid-cols-2 gap-2">
-          {(['dark', 'light'] as const).map((t) => (
-            <button key={t} className={`btn-ghost ${s.theme === t ? 'ring-2 ring-accent' : ''}`} onClick={() => s.set({ theme: t })}>
-              {t === 'dark' ? 'Dark' : 'Light'}
-            </button>
-          ))}
+      <Section title="หน้าตา" icon="palette" desc="ธีม เขตเวลา สีแท่งเทียน" open={false}>
+        <div>
+          <span className="label">ธีม</span>
+          <Segmented
+            value={s.theme}
+            onChange={(t) => s.set({ theme: t })}
+            items={[
+              ['dark', 'มืด'],
+              ['light', 'สว่าง'],
+            ]}
+          />
         </div>
         <label className="block">
-          <span className="label">Time zone</span>
+          <span className="label">เขตเวลา</span>
           <select className="field" value={s.timezone} onChange={(e) => s.set({ timezone: e.target.value })}>
             {TIMEZONES.map((z) => (
               <option key={z}>{z}</option>
@@ -260,42 +265,40 @@ export function SettingsSheet() {
         <div className="grid grid-cols-2 gap-2">
           <label className="flex min-h-11 items-center gap-2">
             <input type="color" className="h-9 w-12 rounded" value={s.upColor} onChange={(e) => s.set({ upColor: e.target.value })} />
-            <span className="text-sm">Up candles</span>
+            <span className="text-sm">แท่งขึ้น</span>
           </label>
           <label className="flex min-h-11 items-center gap-2">
             <input type="color" className="h-9 w-12 rounded" value={s.downColor} onChange={(e) => s.set({ downColor: e.target.value })} />
-            <span className="text-sm">Down candles</span>
+            <span className="text-sm">แท่งลง</span>
           </label>
         </div>
-        <button className="text-sm text-accent" onClick={() => s.set({ upColor: '#22c55e', downColor: '#ef4444' })}>
-          Reset colors
+        <button className="min-h-9 text-sm font-medium text-accent-ink" onClick={() => s.set({ upColor: '#2fbf87', downColor: '#f2626f' })}>
+          ใช้สีเริ่มต้น
         </button>
-        <Toggle label="Show holdings in watchlist" on={s.holdingsInWatchlist} set={(v) => s.set({ holdingsInWatchlist: v })} />
+        <Toggle label="แสดงหุ้นที่ถือในหน้าตลาด" on={s.holdingsInWatchlist} set={(v) => s.set({ holdingsInWatchlist: v })} />
       </Section>
-      <Section title="Crypto data source">
-        <p className="text-xs text-muted">If Binance is blocked on your network, try https://api.binance.com and wss://stream.binance.com:9443/ws</p>
+      <Section title="แหล่งข้อมูลคริปโต" icon="database" desc="Binance" open={false}>
+        <p className="text-xs text-muted">ถ้าเครือข่ายบล็อก Binance ลองใช้ https://api.binance.com และ wss://stream.binance.com:9443/ws</p>
         <label className="block">
-          <span className="label">REST base URL</span>
+          <span className="label">REST URL</span>
           <input className="field" value={s.binanceRest} onChange={(e) => s.set({ binanceRest: e.target.value.trim() })} />
         </label>
         <label className="block">
-          <span className="label">WebSocket base URL</span>
+          <span className="label">WebSocket URL</span>
           <input className="field" value={s.binanceWs} onChange={(e) => s.set({ binanceWs: e.target.value.trim() })} />
         </label>
-        <button className="text-sm text-accent" onClick={() => s.set({ binanceRest: DEFAULT_BINANCE_REST, binanceWs: DEFAULT_BINANCE_WS })}>
-          Reset to defaults
+        <button className="min-h-9 text-sm font-medium text-accent-ink" onClick={() => s.set({ binanceRest: DEFAULT_BINANCE_REST, binanceWs: DEFAULT_BINANCE_WS })}>
+          ใช้ค่าเริ่มต้น
         </button>
       </Section>
-      <Section title="About">
+      <Section title="เกี่ยวกับแอป" icon="info" desc={`เวอร์ชัน ${__APP_VERSION__}`} open={false}>
         <p className="text-sm">
-          <b>ChartPocket</b> is a charting tool, not investment advice. Prices can be delayed or incomplete — always confirm with your broker before trading.
+          <b>ChartPocket</b> เป็นเครื่องมือดูกราฟ ไม่ใช่คำแนะนำการลงทุน ราคาอาจล่าช้าหรือไม่ครบ ควรตรวจกับโบรกเกอร์ก่อนซื้อขายทุกครั้ง
         </p>
         <p className="text-xs text-muted">
-          Charts by TradingView Lightweight Charts™ (Apache-2.0). Crypto data: Binance public API. US stocks: Alpaca Market Data. FX: European Central Bank via
-          frankfurter.app.
+          Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US: Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
         </p>
-        <p className="text-xs text-muted">Version {__APP_VERSION__}</p>
       </Section>
-    </BottomSheet>
+    </Page>
   );
 }

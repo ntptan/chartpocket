@@ -12,19 +12,21 @@ export function TimeframeBar() {
   const open = useUi((s) => s.open);
   return (
     <div className="hide-landscape flex shrink-0 items-center border-t border-line bg-panel">
-      <div className="no-scrollbar flex flex-1 overflow-x-auto">
+      <div className="no-scrollbar flex flex-1 overflow-x-auto px-1">
         {TIMEFRAMES.map((t) => (
           <button
             key={t}
             onClick={() => setTf(t)}
-            className={`tap shrink-0 px-3 text-sm font-medium ${tf === t ? 'text-accent' : 'text-muted'}`}
+            className={`tap shrink-0 px-1 text-sm font-medium`}
             aria-pressed={tf === t}
           >
-            {t === '1d' ? '1D' : t === '1w' ? '1W' : t}
+            <span className={`inline-flex min-h-8 min-w-10 items-center justify-center rounded-lg px-2 ${tf === t ? 'bg-fg text-bg' : 'text-muted'}`}>
+              {t === '1d' ? '1D' : t === '1w' ? '1W' : t}
+            </span>
           </button>
         ))}
       </div>
-      <button className="tap flex items-center justify-center border-l border-line text-muted" onClick={() => open('chartType')} aria-label="Chart type">
+      <button className="tap flex items-center justify-center border-l border-line text-muted" onClick={() => open('chartType')} aria-label="รูปแบบกราฟ">
         <Icon name={TYPE_ICON[chartType]} />
       </button>
     </div>

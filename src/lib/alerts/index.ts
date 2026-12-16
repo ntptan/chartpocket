@@ -118,7 +118,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       const dir = a.params.direction ?? (p < a.params.price ? 'up' : 'down');
       if (crossed(a.lastPrice, p, a.params.price, dir)) {
         res.fire = true;
-        res.message = `${sym} ${dir === 'up' ? 'rose above' : 'fell below'} ${fmtNum(a.params.price)} (now ${fmtNum(p)})`;
+        res.message = `${sym} ${dir === 'up' ? 'ขึ้นถึง' : 'ลงถึง'} ${fmtNum(a.params.price)} (ตอนนี้ ${fmtNum(p)})`;
       }
       return res;
     }
@@ -129,7 +129,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       const prevPct = a.lastPrice !== undefined ? a.lastPrice : undefined;
       if (crossed(prevPct, p, level, dir)) {
         res.fire = true;
-        res.message = `${sym} is ${a.params.pct > 0 ? '+' : ''}${a.params.pct}% from your average cost ${fmtNum(ctx.avgCost)} (now ${fmtNum(p)})`;
+        res.message = `${sym} ${a.params.pct > 0 ? 'กำไร +' : 'ขาดทุน '}${a.params.pct}% จากทุน ${fmtNum(ctx.avgCost)} (ตอนนี้ ${fmtNum(p)})`;
       }
       return res;
     }
@@ -141,7 +141,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       const was = prevCh !== undefined && Math.abs(prevCh) >= thr;
       if (Math.abs(ch) >= thr && !was) {
         res.fire = true;
-        res.message = `${sym} ${ch >= 0 ? '+' : ''}${ch.toFixed(2)}% today (now ${fmtNum(p)})`;
+        res.message = `${sym} ${ch >= 0 ? '+' : ''}${ch.toFixed(2)}% วันนี้ (ตอนนี้ ${fmtNum(p)})`;
       }
       return res;
     }
@@ -151,7 +151,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       const drop = ((peak - p) / peak) * 100;
       if (drop >= Math.abs(a.params.pct)) {
         res.fire = true;
-        res.message = `${sym} dropped ${drop.toFixed(2)}% from its high ${fmtNum(peak)} (now ${fmtNum(p)})`;
+        res.message = `${sym} ย่อลง ${drop.toFixed(2)}% จากจุดสูงสุด ${fmtNum(peak)} (ตอนนี้ ${fmtNum(p)})`;
       }
       return res;
     }
@@ -160,20 +160,20 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
         const [prev, curr] = ctx.rsi;
         if (a.params.below !== undefined && crossed(prev, curr, a.params.below, 'down')) {
           res.fire = true;
-          res.message = `${sym} RSI fell below ${a.params.below} (${curr.toFixed(1)})`;
+          res.message = `${sym} RSI ลงต่ำกว่า ${a.params.below} (${curr.toFixed(1)})`;
         } else if (a.params.above !== undefined && crossed(prev, curr, a.params.above, 'up')) {
           res.fire = true;
-          res.message = `${sym} RSI rose above ${a.params.above} (${curr.toFixed(1)})`;
+          res.message = `${sym} RSI ขึ้นเกิน ${a.params.above} (${curr.toFixed(1)})`;
         }
       } else if (a.params.indicator === 'ema_cross' && ctx.emaFast && ctx.emaSlow) {
         const dPrev = ctx.emaFast[0] - ctx.emaSlow[0];
         const dCurr = ctx.emaFast[1] - ctx.emaSlow[1];
         if (dPrev <= 0 && dCurr > 0) {
           res.fire = true;
-          res.message = `${sym} EMA ${a.params.fast} crossed above EMA ${a.params.slow}`;
+          res.message = `${sym} EMA ${a.params.fast} ตัดขึ้นเหนือ EMA ${a.params.slow}`;
         } else if (dPrev >= 0 && dCurr < 0) {
           res.fire = true;
-          res.message = `${sym} EMA ${a.params.fast} crossed below EMA ${a.params.slow}`;
+          res.message = `${sym} EMA ${a.params.fast} ตัดลงใต้ EMA ${a.params.slow}`;
         }
       }
       return res;
@@ -183,14 +183,14 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
         const dir = a.params.amount >= 0 ? 'up' : 'down';
         if (crossed(a.lastPrice, ctx.portfolioPnl, a.params.amount, dir)) {
           res.fire = true;
-          res.message = `Portfolio P/L reached ${fmtNum(ctx.portfolioPnl)} USD`;
+          res.message = `กำไรทั้งพอร์ตถึง ${fmtNum(ctx.portfolioPnl)} USD`;
         }
         res.lastPrice = ctx.portfolioPnl;
       } else if (a.params.pct !== undefined && ctx.portfolioPct !== undefined) {
         const dir = a.params.pct >= 0 ? 'up' : 'down';
         if (crossed(a.lastPrice, ctx.portfolioPct, a.params.pct, dir)) {
           res.fire = true;
-          res.message = `Portfolio P/L reached ${ctx.portfolioPct.toFixed(2)}%`;
+          res.message = `กำไรทั้งพอร์ตถึง ${ctx.portfolioPct.toFixed(2)}%`;
         }
         res.lastPrice = ctx.portfolioPct;
       }
@@ -202,7 +202,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       // fire within a 2-minute window so a 1-minute cron cannot miss it
       if (ctx.minutesToOpen <= before && ctx.minutesToOpen > before - 2) {
         res.fire = true;
-        res.message = before > 0 ? `US market opens in ${before} min` : 'US market is open';
+        res.message = before > 0 ? `ตลาด US จะเปิดในอีก ${before} นาที` : 'ตลาด US เปิดแล้ว';
       }
       return res;
     }

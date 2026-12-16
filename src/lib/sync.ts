@@ -244,7 +244,7 @@ export async function pullAll(): Promise<void> {
     await pushChanged();
     useAuth.getState().setLastSync(Date.now());
   } catch (err) {
-    toast(`Sync failed: ${errMsg(err)}`, 'error');
+    toast(`ซิงก์ไม่สำเร็จ: ${errMsg(err)}`, 'error');
   } finally {
     useAuth.getState().setSyncing(false);
   }
@@ -255,7 +255,7 @@ function schedulePush() {
   if (!useAuth.getState().user) return;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
-    pushChanged().catch((err) => toast(`Sync failed: ${errMsg(err)}`, 'error'));
+    pushChanged().catch((err) => toast(`ซิงก์ไม่สำเร็จ: ${errMsg(err)}`, 'error'));
   }, 1500);
 }
 

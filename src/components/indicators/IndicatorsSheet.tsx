@@ -7,13 +7,13 @@ import { Icon } from '../common/Icon';
 import { COLORS } from '../chart/drawings/DrawingToolbar';
 
 const PARAM_LABEL: Record<string, string> = {
-  period: 'Period',
-  mult: 'Std dev',
-  fast: 'Fast',
-  slow: 'Slow',
-  signal: 'Signal',
+  period: 'จำนวนแท่ง',
+  mult: 'ส่วนเบี่ยงเบน',
+  fast: 'เร็ว',
+  slow: 'ช้า',
+  signal: 'สัญญาณ',
   rsi: 'RSI length',
-  stoch: 'Stoch length',
+  stoch: 'ความยาว Stoch',
   k: '%K smoothing',
   d: '%D smoothing',
 };
@@ -64,10 +64,10 @@ export function IndicatorsSheet() {
   const label = (c: IndicatorConfig) => `${INDICATOR_DEFAULTS[c.kind].label} ${Object.values(c.params).join(', ')}`;
 
   return (
-    <BottomSheet title="Indicators" onClose={close}>
+    <BottomSheet title="อินดิเคเตอร์" onClose={close}>
       {list.length > 0 && (
         <>
-          <h3 className="label">On chart</h3>
+          <h3 className="label">บนกราฟตอนนี้</h3>
           <ul className="mb-4 space-y-2">
             {list.map((c) => (
               <li key={c.id}>
@@ -76,10 +76,10 @@ export function IndicatorsSheet() {
                   <button className="min-h-11 flex-1 truncate px-2 text-left" onClick={() => setEdit(edit === c.id ? null : c.id)}>
                     {label(c)}
                   </button>
-                  <button className="tap flex items-center justify-center text-muted" onClick={() => st.updateIndicator(c.id, { visible: !c.visible })} aria-label="Toggle">
+                  <button className="tap flex items-center justify-center text-muted" onClick={() => st.updateIndicator(c.id, { visible: !c.visible })} aria-label="ซ่อน/แสดง">
                     <Icon name={c.visible ? 'eye' : 'eyeOff'} />
                   </button>
-                  <button className="tap flex items-center justify-center text-down" onClick={() => st.removeIndicator(c.id)} aria-label="Remove">
+                  <button className="tap flex items-center justify-center text-down" onClick={() => st.removeIndicator(c.id)} aria-label="เอาออก">
                     <Icon name="trash" />
                   </button>
                 </div>
@@ -89,13 +89,13 @@ export function IndicatorsSheet() {
           </ul>
         </>
       )}
-      <h3 className="label">Add</h3>
+      <h3 className="label">เพิ่ม</h3>
       <div className="grid grid-cols-2 gap-2">
         {(Object.keys(INDICATOR_DEFAULTS) as IndicatorConfig['kind'][]).map((k) => (
           <button key={k} className="btn-ghost justify-start" onClick={() => st.addIndicator(k)}>
             <Icon name="plus" size={18} />
             {INDICATOR_DEFAULTS[k].label}
-            <span className="ml-auto text-[10px] text-muted">{INDICATOR_DEFAULTS[k].pane ? 'pane' : 'overlay'}</span>
+            <span className="ml-auto text-[10px] text-muted">{INDICATOR_DEFAULTS[k].pane ? 'ช่องล่าง' : 'ทับกราฟ'}</span>
           </button>
         ))}
       </div>
@@ -104,22 +104,22 @@ export function IndicatorsSheet() {
 }
 
 const TYPES: [ChartType, string, string][] = [
-  ['candle', 'Candles', 'candle'],
+  ['candle', 'แท่งเทียน', 'candle'],
   ['heikin', 'Heikin-Ashi', 'candle'],
-  ['line', 'Line', 'line'],
-  ['area', 'Area', 'area'],
+  ['line', 'เส้น', 'line'],
+  ['area', 'พื้นที่', 'area'],
 ];
 
 export function ChartTypeSheet() {
   const close = useUi((s) => s.close);
   const type = useChart((s) => s.chartType);
   return (
-    <BottomSheet title="Chart type" onClose={close}>
+    <BottomSheet title="รูปแบบกราฟ" onClose={close}>
       <div className="grid grid-cols-2 gap-2">
         {TYPES.map(([k, label, icon]) => (
           <button
             key={k}
-            className={`btn-ghost justify-start ${type === k ? 'ring-2 ring-accent' : ''}`}
+            className={`btn-ghost justify-start ${type === k ? 'ring-2 ring-fg' : ''}`}
             onClick={() => {
               useChart.getState().setChartType(k);
               close();

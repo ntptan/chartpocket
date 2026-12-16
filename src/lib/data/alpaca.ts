@@ -27,7 +27,7 @@ const tickerOf = (id: string) => id.replace(/^US:/, '').toUpperCase();
 
 function headers(): HeadersInit {
   const s = useSettings.getState();
-  if (!s.alpacaKey || !s.alpacaSecret) throw new ProviderError('Add your Alpaca API key in Settings to see US stocks.', 'config');
+  if (!s.alpacaKey || !s.alpacaSecret) throw new ProviderError('ใส่ Alpaca API key ในหน้าตั้งค่าเพื่อดูหุ้น US', 'config');
   return { 'APCA-API-KEY-ID': s.alpacaKey, 'APCA-API-SECRET-KEY': s.alpacaSecret };
 }
 
@@ -290,6 +290,6 @@ export const alpaca: DataProvider = {
 /** Quick credential check for the Settings screen. */
 export async function testAlpaca(): Promise<string> {
   const q = await alpaca.getQuotes(['US:AAPL']);
-  if (!q.length) throw new ProviderError('Connected, but no data returned.', 'network');
-  return `Connected — AAPL ${q[0].price.toFixed(2)}`;
+  if (!q.length) throw new ProviderError('เชื่อมต่อได้ แต่ไม่มีข้อมูลกลับมา', 'network');
+  return `เชื่อมต่อได้ — AAPL ${q[0].price.toFixed(2)}`;
 }

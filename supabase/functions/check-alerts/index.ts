@@ -309,7 +309,7 @@ Deno.serve(async (req) => {
       const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
       const { data, error } = await db.auth.getUser(token);
       if (error || !data.user) return json({ error: 'Sign in required' }, 401);
-      const ok = await sendPush(data.user.id, { title: 'ChartPocket', body: 'Test notification — push alerts are working ✅', tag: 'test' });
+      const ok = await sendPush(data.user.id, { title: 'ChartPocket', body: 'ทดสอบการแจ้งเตือน — ใช้งานได้แล้ว ✅', tag: 'test' });
       return ok ? json({ ok: true }) : json({ error: 'No push subscription for this account. Turn on push alerts first.' }, 400);
     }
 

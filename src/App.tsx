@@ -7,10 +7,10 @@ import { ChartView } from './components/chart/ChartView';
 import { SearchSheet } from './components/search/SymbolSearch';
 import { ChartTypeSheet, IndicatorsSheet } from './components/indicators/IndicatorsSheet';
 import { DrawSheet } from './components/chart/drawings/DrawSheet';
-import { WatchlistSheet } from './components/watchlist/WatchlistSheet';
-import { AlertsSheet } from './components/alerts/AlertsSheet';
-import { PortfolioSheet } from './components/portfolio/PortfolioSheet';
-import { SettingsSheet } from './components/settings/SettingsSheet';
+import { MarketsPage } from './components/markets/MarketsPage';
+import { AlertsPage } from './components/alerts/AlertsSheet';
+import { PortfolioPage } from './components/portfolio/PortfolioSheet';
+import { SettingsPage } from './components/settings/SettingsSheet';
 import { UpdateBanner } from './components/layout/UpdateBanner';
 import { useUi } from './store/uiStore';
 import { useSettings } from './store/settingsStore';
@@ -58,12 +58,13 @@ function useLiveQuotes() {
 
 export default function App() {
   const sheet = useUi((s) => s.sheet);
+  const tab = useUi((s) => s.tab);
   const theme = useSettings((s) => s.theme);
   useLiveQuotes();
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0f1115' : '#ffffff');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#131c2a' : '#ffffff');
   }, [theme]);
 
   useEffect(() => startSync(), []);
@@ -73,12 +74,12 @@ export default function App() {
     const fromHash = () => {
       const m = location.hash.match(/symbol=([^&]+)/);
       if (m) {
-        useChart.getState().setSymbol(decodeURIComponent(m[1]));
+        useUi.getState().showChart(decodeURIComponent(m[1]));
         history.replaceState(null, '', location.pathname + location.search);
       }
     };
     fromHash();
-    const onMsg = (e: MessageEvent) => e.data?.type === 'OPEN_SYMBOL' && e.data.symbol && useChart.getState().setSymbol(e.data.symbol);
+    const onMsg = (e: MessageEvent) => e.data?.type === 'OPEN_SYMBOL' && e.data.symbol && useUi.getState().showChart(e.data.symbol);
     navigator.serviceWorker?.addEventListener('message', onMsg);
     window.addEventListener('hashchange', fromHash);
     return () => {
@@ -89,18 +90,21 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header />
-      <ChartView />
-      <TimeframeBar />
+      <main className="relative flex min-h-0 flex-1 flex-col">
+        {/* the chart stays mounted so switching sections is instant */}
+        <Header />
+        <ChartView />
+        <TimeframeBar />
+        {tab === 'markets' && <MarketsPage />}
+        {tab === 'portfolio' && <PortfolioPage />}
+        {tab === 'alerts' && <AlertsPage />}
+        {tab === 'settings' && <SettingsPage />}
+      </main>
       <BottomNav />
       {sheet === 'search' && <SearchSheet />}
       {sheet === 'chartType' && <ChartTypeSheet />}
       {sheet === 'indicators' && <IndicatorsSheet />}
       {sheet === 'draw' && <DrawSheet />}
-      {sheet === 'watchlist' && <WatchlistSheet />}
-      {sheet === 'alerts' && <AlertsSheet />}
-      {sheet === 'portfolio' && <PortfolioSheet />}
-      {sheet === 'settings' && <SettingsSheet />}
       <UpdateBanner />
       <Toasts />
     </div>

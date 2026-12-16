@@ -41,14 +41,14 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
         ref={panel}
-        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-2xl bg-panel shadow-2xl transition-transform ${tall ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}
+        className={`sheet-anim relative mx-auto flex w-full max-w-xl flex-col rounded-t-[22px] bg-panel shadow-2xl transition-transform ${tall ? 'h-[88dvh]' : 'max-h-[85dvh]'}`}
       >
         <div className="shrink-0 touch-none" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
           <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-line" />
           <div className="flex items-center gap-2 px-4 pt-1 pb-2">
-            <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h2>
+            <h2 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h2>
             {right}
-            <button className="tap -mr-2 flex items-center justify-center rounded-full text-muted" onClick={onClose} aria-label="Close">
+            <button className="tap -mr-2 flex items-center justify-center rounded-full text-muted" onClick={onClose} aria-label="ปิด">
               <Icon name="x" />
             </button>
           </div>
@@ -61,11 +61,12 @@ export function BottomSheet({ title, onClose, children, footer, right, tall }: P
   );
 }
 
+/** Scrollable chips; the selected one is filled. */
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string][] }) {
   return (
-    <div className="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
+    <div className="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4" role="tablist">
       {items.map(([k, label]) => (
-        <button key={k} className={`chip shrink-0 ${value === k ? 'chip-on' : ''}`} onClick={() => onChange(k)}>
+        <button key={k} role="tab" aria-selected={value === k} className={`chip shrink-0 ${value === k ? 'chip-on' : ''}`} onClick={() => onChange(k)}>
           {label}
         </button>
       ))}
@@ -73,14 +74,47 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 
-export function Confirm({ text, onYes, onNo, yes = 'Delete' }: { text: string; onYes: () => void; onNo: () => void; yes?: string }) {
+/** Two-to-four equal options in one rounded track (e.g. USD | THB). */
+export function Segmented<T extends string>({ value, onChange, items, small }: { value: T; onChange: (v: T) => void; items: [T, string][]; small?: boolean }) {
+  return (
+    <div className="flex rounded-xl bg-panel2 p-1">
+      {items.map(([k, label]) => (
+        <button
+          key={k}
+          className={`flex-1 rounded-lg px-2 font-medium ${small ? 'min-h-8 text-xs' : 'min-h-10 text-sm'} ${value === k ? 'bg-panel text-fg shadow-sm' : 'text-muted'}`}
+          aria-pressed={value === k}
+          onClick={() => onChange(k)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** iOS-style switch row. */
+export function Switch({ label, hint, on, set }: { label: string; hint?: string; on: boolean; set: (v: boolean) => void }) {
+  return (
+    <button className="flex min-h-12 w-full items-center gap-3 text-left" role="switch" aria-checked={on} onClick={() => set(!on)}>
+      <span className="flex-1 text-[15px]">
+        {label}
+        {hint && <span className="block text-xs text-muted">{hint}</span>}
+      </span>
+      <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${on ? 'bg-up' : 'bg-line'}`}>
+        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
+      </span>
+    </button>
+  );
+}
+
+export function Confirm({ text, onYes, onNo, yes = 'ลบ' }: { text: string; onYes: () => void; onNo: () => void; yes?: string }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4" onClick={onNo}>
       <div className="pb-safe w-full max-w-sm rounded-2xl bg-panel p-4" onClick={(e) => e.stopPropagation()}>
         <p className="mb-4">{text}</p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn-ghost" onClick={onNo}>
-            Cancel
+            ยกเลิก
           </button>
           <button className="btn-danger" onClick={onYes}>
             {yes}

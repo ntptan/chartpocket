@@ -63,3 +63,20 @@ export function vibrate(pattern: number | number[]): void {
     /* iOS: not supported */
   }
 }
+
+/** "15 ธ.ค. 69" from "2026-12-15" (Thai, Buddhist year). */
+export function fmtDateTh(iso: string): string {
+  const d = new Date(iso + 'T00:00:00');
+  return Number.isNaN(+d) ? iso : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+}
+
+/** "ธันวาคม 2569" from "2026-12-15". */
+export function fmtMonthTh(iso: string): string {
+  const d = new Date(iso.slice(0, 7) + '-01T00:00:00');
+  return Number.isNaN(+d) ? iso.slice(0, 7) : d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+}
+
+/** "15 ธ.ค. 14:05" in the given time zone. */
+export function fmtDateTimeTh(ms: number, tz: string): string {
+  return new Date(ms).toLocaleString('th-TH', { timeZone: tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
