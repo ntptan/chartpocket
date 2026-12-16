@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDrawings } from '../../../store/drawingStore';
 import { useAlerts } from '../../../store/alertStore';
-import { useUi } from '../../../store/uiStore';
+import { toast, useUi } from '../../../store/uiStore';
 import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
 import { analyzeWaves, waveBreak, WAVE_LABELS, type WaveBreak } from '../../../lib/elliott';
@@ -56,6 +56,9 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
   );
 }
 
+/** The alert that follows a wave count: fires when price crosses the level that breaks it. */
+const waveAlert = (id: string) => useAlerts.getState().alerts.find((a) => a.drawingId === id && !a.deletedAt);
+
 function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const kind = d.type as 'elliott' | 'abc';
   const w = analyzeWaves(
@@ -64,6 +67,34 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   );
   const strong = w.targets.find((t) => t.strong);
   const broken = waveBreak(kind, d.points, bars());
+  const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === d.id && !a.deletedAt));
+  // keep the alert on the break level as points move, the count is flipped or turned into A-B-C
+  const want = w.invalid;
+  const side = w.dir > 0 ? 'down' : 'up';
+  useEffect(() => {
+    const a = waveAlert(d.id);
+    if (!a) return;
+    if (want == null) useAlerts.getState().remove(a.id);
+    else if (a.params.price !== want || a.params.direction !== side)
+      useAlerts.getState().update(a.id, { params: { ...a.params, price: want, direction: side }, lastPrice: undefined, active: true });
+  }, [d.id, want, side]);
+  const toggleAlert = () => {
+    if (linked) {
+      useAlerts.getState().remove(linked.id);
+      toast('ยกเลิกเตือนการนับหลุดแล้ว', 'info', 1800);
+      return;
+    }
+    if (want == null) return;
+    useAlerts.getState().add({
+      symbol: d.symbol,
+      type: 'price',
+      params: { price: want, direction: side },
+      repeat: 'once',
+      note: 'การนับคลื่น Elliott หลุด — ลองนับใหม่',
+      drawingId: d.id,
+    });
+    toast(`จะเตือนเมื่อราคา${side === 'down' ? 'ลง' : 'ขึ้น'}ผ่าน ${fmtPrice(want)} · ย้ายจุดแล้วราคาเตือนย้ายตาม`, 'success', 2600);
+  };
   const sug = useDrawings((s) => (s.suggestions?.id === d.id ? s.suggestions : null));
   const flip = () => {
     if (!sug) return;
@@ -116,10 +147,11 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             นับผิดถ้าราคาผ่าน <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
           </span>
           <button
-            className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-down/10 px-3 text-xs font-semibold text-down"
-            onClick={() => useUi.getState().open('alerts', { createPrice: w.invalid! })}
+            className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
+            aria-pressed={!!linked}
+            onClick={toggleAlert}
           >
-            <Icon name="bell" size={14} /> เตือนถ้าหลุด
+            <Icon name="bell" size={14} /> {linked ? 'เตือนอยู่ ✓' : 'เตือนถ้าหลุด'}
           </button>
         </div>
       )}
