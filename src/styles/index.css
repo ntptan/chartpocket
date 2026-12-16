@@ -48,10 +48,11 @@
 html {
   background: var(--panel);
 }
+/* like ET Works: a normal document (no height lock on html/body) — iOS 26 home-screen apps
+   left an unpainted band at the bottom when the whole page was locked to 100% height */
 html,
 body,
 #root {
-  height: 100%;
   margin: 0;
   color: var(--fg);
   overscroll-behavior: none;
@@ -61,6 +62,9 @@ body,
 body,
 #root {
   background: var(--bg);
+}
+#root {
+  min-height: 100dvh;
 }
 body {
   font-family: var(--font-sans);
