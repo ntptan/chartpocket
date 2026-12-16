@@ -7,6 +7,8 @@ import { fmtPct, fmtPrice, fmtVol } from '../../lib/format';
 import { isUS, shortName } from '../../lib/data/symbols';
 import { SessionBadge } from '../markets/MarketsPage';
 import { Icon } from '../common/Icon';
+import { useReplay } from '../../store/replayStore';
+import { useSettings } from '../../store/settingsStore';
 
 function Tool({ icon, label, onClick, count = 0 }: { icon: string; label: string; onClick: () => void; count?: number }) {
   return (
@@ -18,7 +20,54 @@ function Tool({ icon, label, onClick, count = 0 }: { icon: string; label: string
   );
 }
 
+const ctl = 'flex h-9 w-10 shrink-0 items-center justify-center rounded-full bg-panel2 text-fg active:bg-line';
+
+/** Replay controls, in place of the tool row: back · play/pause · next bar · speed · exit. */
+function ReplayControls() {
+  const r = useReplay();
+  const tz = useSettings((s) => s.timezone);
+  const tf = useChart((s) => s.tf);
+  const when =
+    r.time == null
+      ? ''
+      : new Date(r.time * 1000).toLocaleString('th-TH', {
+          timeZone: tz,
+          day: 'numeric',
+          month: 'short',
+          year: '2-digit',
+          ...(/[mh]$/.test(tf) ? { hour: '2-digit', minute: '2-digit' } : {}),
+        });
+  return (
+    <div className="flex flex-1 items-center gap-1.5 text-fg">
+      <button className={ctl} aria-label="ถอยหนึ่งแท่ง" onClick={() => r.send('back')}>
+        <Icon name="stepB" size={16} />
+      </button>
+      <button
+        className="flex h-9 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent"
+        aria-label={r.playing ? 'หยุด' : 'เล่น'}
+        onClick={() => r.set({ playing: !r.playing })}
+      >
+        <Icon name={r.playing ? 'pause' : 'play'} size={16} className="fill-current" />
+      </button>
+      <button className={ctl} aria-label="แท่งถัดไป" onClick={() => r.send('step')}>
+        <Icon name="stepF" size={16} />
+      </button>
+      <button className={`${ctl} num w-11 text-xs font-semibold`} aria-label="ความเร็ว" onClick={() => r.set({ speed: r.speed === 1 ? 2 : r.speed === 2 ? 4 : 1 })}>
+        {r.speed}×
+      </button>
+      <span className="min-w-0 flex-1 truncate text-[11px] leading-tight text-muted">
+        <b className="block truncate text-fg">{when}</b>
+        ซ่อนอยู่ {r.hidden} แท่ง
+      </span>
+      <button className="flex h-9 shrink-0 items-center rounded-full bg-panel2 px-3 text-xs font-semibold" aria-label="ออกจากโหมดย้อนดู" onClick={() => r.send('exit')}>
+        ออก
+      </button>
+    </div>
+  );
+}
+
 export function Header() {
+  const replay = useReplay((s) => s.mode);
   const symbol = useChart((s) => s.symbol);
   const price = useLast((s) => s.price);
   const ref = useLast((s) => s.ref);
@@ -58,7 +107,17 @@ export function Header() {
         </div>
       </div>
       <div className="num flex h-11 items-center gap-3 overflow-hidden px-2 text-xs text-muted">
-        {bar ? (
+        {replay === 'pick' ? (
+          <div className="flex flex-1 items-center gap-2 text-fg">
+            <Icon name="replay" size={18} className="shrink-0 text-accent-ink" />
+            <span className="min-w-0 flex-1 text-[13px] leading-tight">แตะแท่งที่จะเริ่มย้อนดู — แท่งหลังจากนั้นจะถูกซ่อน</span>
+            <button className="flex h-9 shrink-0 items-center rounded-full bg-panel2 px-3 text-xs font-semibold" onClick={() => useReplay.getState().cancelPick()}>
+              ยกเลิก
+            </button>
+          </div>
+        ) : replay === 'on' ? (
+          <ReplayControls />
+        ) : bar ? (
           <>
             <span>
               เปิด <b className="text-fg">{fmtPrice(bar.open)}</b>
@@ -89,6 +148,7 @@ export function Header() {
             <Tool icon="fx" label="อินดิเคเตอร์" count={nInd} onClick={() => open('indicators')} />
             <Tool icon="pencil" label="วาดเส้น" count={nDraw} onClick={() => open('draw')} />
             <Tool icon="bell" label="ตั้งเตือน" onClick={() => open('alerts', { createPrice: price ?? undefined })} />
+            <Tool icon="replay" label="ย้อนดู" onClick={() => useReplay.getState().pick()} />
             <Tool icon="wallet" label="บันทึกซื้อขาย" onClick={() => open('portfolio', { form: { mode: 'trade', initial: { symbol, type: 'buy' } } })} />
           </div>
         )}

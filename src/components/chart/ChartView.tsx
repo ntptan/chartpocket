@@ -24,6 +24,7 @@ import type { Candle, DrawingPoint } from '../../types';
 import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
+import { useReplay } from '../../store/replayStore';
 import { useDrawings } from '../../store/drawingStore';
 import { suggestWaves } from '../../lib/elliott/suggest';
 import { WAVE_LABELS } from '../../lib/elliott';
@@ -94,6 +95,9 @@ export function ChartView() {
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volRef = useRef<ISeriesApi<'Histogram'> | null>(null);
   const candlesRef = useRef<Candle[]>([]);
+  /** replay: every bar (candlesRef then holds only the ones shown so far) */
+  const fullRef = useRef<Candle[] | null>(null);
+  const replayRef = useRef({ enter: (_t: number) => {} });
   const haRef = useRef<Candle[]>([]);
   const indRef = useRef<IndicatorLayer | null>(null);
   const primRef = useRef<DrawingsPrimitive | null>(null);
@@ -333,6 +337,10 @@ export function ChartView() {
     let cancelled = false;
     const provider = providerFor(symbol);
     exhausted.current = false;
+    if (fullRef.current || useReplay.getState().mode !== 'off') {
+      fullRef.current = null;
+      useReplay.getState().set({ mode: 'off', playing: false, time: null, hidden: 0 });
+    }
     candlesRef.current = [];
     haRef.current = [];
     setStatus('loading');
@@ -360,7 +368,9 @@ export function ChartView() {
         const last = rows[rows.length - 1];
         if (last) useLast.getState().set(last.close, null);
         unsub = provider.subscribeCandles(symbol, tf, (c) => {
-          const arr = candlesRef.current;
+          // replaying: new bars join the hidden part, the chart stays where the replay is
+          const replaying = fullRef.current;
+          const arr = replaying ?? candlesRef.current;
           const lastC = arr[arr.length - 1];
           if (lastC && c.time === lastC.time) arr[arr.length - 1] = c;
           else if (!lastC || c.time > lastC.time) {
@@ -370,6 +380,7 @@ export function ChartView() {
               haRef.current = heikinAshi(arr);
             }
           } else return;
+          if (replaying) return useReplay.getState().set({ hidden: arr.length - candlesRef.current.length });
           if (!pendingFlush.current) {
             pendingFlush.current = true;
             requestAnimationFrame(flush);
@@ -398,7 +409,7 @@ export function ChartView() {
   useEffect(() => {
     const chart = chartRef.current!;
     const onRange = (range: { from: number; to: number } | null) => {
-      if (!range || range.from > 30 || loadingMore.current || exhausted.current) return;
+      if (!range || range.from > 30 || loadingMore.current || exhausted.current || fullRef.current) return;
       const c = candlesRef.current;
       if (!c.length || c.length >= MAX_BARS) return;
       loadingMore.current = true;
@@ -474,6 +485,10 @@ export function ChartView() {
   useEffect(() => {
     const chart = chartRef.current!;
     const onClick = (p: MouseEventParams<Time>) => {
+      if (useReplay.getState().mode === 'pick') {
+        if (p.time != null) replayRef.current.enter(p.time as number);
+        return;
+      }
       if (!p.point || useDrawings.getState().tool) return;
       const w = host.current?.clientWidth ?? 0;
       const hit = primRef.current?.hit(p.point.x, p.point.y, w);
@@ -536,6 +551,78 @@ export function ChartView() {
     vibrate(15);
     toast(`ร่างการนับถึงคลื่น ${WAVE_LABELS[best.kind][best.points.length - 1]} — ลากจุดเพื่อปรับ`, 'success', 2600);
   }, [suggestNonce]);
+
+  // ---------- replay: hide the bars after a point, then bring them back one by one ----------
+  const showBars = useCallback(() => {
+    const c = candlesRef.current;
+    haRef.current = heikinAshi(c);
+    mainRef.current?.setData(toMainRef.current(c));
+    volRef.current?.setData(volData(c));
+    indRef.current?.setAll(c);
+    const last = c[c.length - 1];
+    if (last) useLast.getState().set(last.close, useLast.getState().ref);
+    setDataVersion((v) => v + 1);
+  }, [volData]);
+
+  const replayInfo = () => {
+    const c = candlesRef.current;
+    useReplay.getState().set({ time: c[c.length - 1]?.time ?? null, hidden: (fullRef.current?.length ?? 0) - c.length });
+  };
+
+  replayRef.current.enter = (t: number) => {
+    const all = fullRef.current ?? candlesRef.current;
+    let i = all.length - 1;
+    while (i > 0 && all[i].time > t) i--;
+    if (i < 10) return toast('เลือกแท่งที่มีประวัติก่อนหน้าอย่างน้อย 10 แท่ง', 'info', 2400);
+    if (i >= all.length - 1) return toast('แท่งนี้คือแท่งล่าสุดแล้ว — เลือกแท่งที่เก่ากว่านี้', 'info', 2400);
+    fullRef.current = all;
+    candlesRef.current = all.slice(0, i + 1);
+    useDrawings.getState().select(null);
+    showBars();
+    chartRef.current?.timeScale().setVisibleLogicalRange({ from: i - 80, to: i + 12 });
+    useReplay.getState().set({ mode: 'on', playing: false });
+    replayInfo();
+    vibrate(10);
+  };
+
+  const replayCmd = useReplay((s) => s.cmd);
+  useEffect(() => {
+    const full = fullRef.current;
+    if (!replayCmd || !full) return;
+    const c = candlesRef.current;
+    if (replayCmd.type === 'step') {
+      if (c.length >= full.length) {
+        useReplay.getState().set({ playing: false });
+        return toast('ถึงแท่งล่าสุดแล้ว', 'info', 1800);
+      }
+      c.push(full[c.length]);
+      flush();
+    } else if (replayCmd.type === 'back') {
+      if (c.length <= 11) return;
+      c.pop();
+      showBars();
+    } else {
+      candlesRef.current = full;
+      fullRef.current = null;
+      showBars();
+      chartRef.current?.timeScale().scrollToRealTime();
+      useReplay.getState().set({ mode: 'off', playing: false, time: null, hidden: 0 });
+      return;
+    }
+    replayInfo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replayCmd]);
+
+  const playing = useReplay((s) => s.playing);
+  const speed = useReplay((s) => s.speed);
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => useReplay.getState().send('step'), 1000 / speed);
+    return () => clearInterval(id);
+  }, [playing, speed]);
+
+  // leaving the chart tab while replaying: stop playing
+  useEffect(() => () => useReplay.getState().set({ playing: false }), []);
 
   // drag the selected drawing (whole) or one of its handles; anything else still pans the chart
   useEffect(() => {
