@@ -23,7 +23,7 @@ export default defineConfig({
         name: 'ChartPocket',
         short_name: 'ChartPocket',
         description: 'Mobile-first trading charts, alerts and portfolio',
-        theme_color: '#0c131e',
+        theme_color: '#131c2a',
         background_color: '#131c2a',
         display: 'standalone',
         orientation: 'any',
