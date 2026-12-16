@@ -4,7 +4,7 @@ import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { useAlerts } from '../../store/alertStore';
-import { yearlySummary } from '../../lib/portfolio';
+import { tradeStats, yearlySummary } from '../../lib/portfolio';
 import { averageIn, qtyToReachAvg } from '../../lib/portfolio/calc';
 import { fmtDateTh, fmtMoney, fmtMonthTh, fmtPct, fmtPrice, fmtQty, pnlClass } from '../../lib/format';
 import { shortName } from '../../lib/data/symbols';
@@ -499,6 +499,90 @@ function RecentlyDeleted() {
 
 /* ───────────── by year / allocation / csv ───────────── */
 
+/** How the closed trades went: win rate, average win / loss, profit factor, best / worst, by month. */
+function TradeStatsCard() {
+  const { res } = usePortfolioView();
+  const money = useMoney();
+  const method = useSettings((s) => s.costMethod);
+  const st = useMemo(() => tradeStats(res.realized), [res]);
+  const [all, setAll] = useState(false);
+  if (!st.count) return <p className="py-6 text-center text-sm text-muted">ยังไม่มีการขาย — สถิติจะขึ้นหลังขายครั้งแรก</p>;
+  const months = all ? st.months : st.months.slice(0, 6);
+  const maxAbs = Math.max(...st.months.map((m) => Math.abs(m.pnl)), 1);
+  return (
+    <div className="rounded-2xl bg-panel p-4">
+      <div className="flex items-center gap-4">
+        <div className="relative h-20 w-20 shrink-0">
+          <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90">
+            <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--color-down, #f2626f)" strokeOpacity="0.35" strokeWidth="4" />
+            <circle
+              cx="18"
+              cy="18"
+              r="15.9"
+              fill="none"
+              stroke="var(--color-up, #2fbf87)"
+              strokeWidth="4"
+              strokeDasharray={`${st.winRate * 100} 100`}
+              pathLength={100}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="num text-lg font-bold leading-none">{Math.round(st.winRate * 100)}%</span>
+            <span className="text-[10px] text-muted">ชนะ</span>
+          </div>
+        </div>
+        <div className="min-w-0 flex-1 text-sm">
+          <div className="text-muted">
+            ขาย {st.count} ครั้ง · กำไร {st.wins} · ขาดทุน {st.losses}
+            {st.count - st.wins - st.losses > 0 ? ` · เสมอตัว ${st.count - st.wins - st.losses}` : ''}
+          </div>
+          <div className={`num text-xl font-bold ${pnlClass(st.total)}`}>{money(st.total, { signed: true })}</div>
+          <div className="text-xs text-muted">กำไรที่ขายแล้วรวม (คิดทุนแบบ{method === 'fifo' ? ' FIFO' : 'เฉลี่ย'})</div>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <Stat label="กำไรเฉลี่ยต่อครั้งที่ชนะ" value={st.wins ? money(st.avgWin, { signed: true }) : '–'} cls="text-up" />
+        <Stat label="ขาดทุนเฉลี่ยต่อครั้งที่แพ้" value={st.losses ? money(st.avgLoss, { signed: true }) : '–'} cls="text-down" />
+        <Stat
+          label="Profit factor"
+          value={st.profitFactor == null ? 'ไม่เคยขาดทุน' : st.profitFactor.toFixed(2)}
+          sub={st.profitFactor == null ? undefined : st.profitFactor >= 1 ? 'กำไรรวม > ขาดทุนรวม' : 'ขาดทุนรวมมากกว่า'}
+        />
+        <Stat label="ครั้งที่ได้มากสุด" value={st.best ? money(st.best.pnl, { signed: true }) : '–'} sub={st.best ? `${shortName(st.best.symbol)} · ${fmtDateTh(st.best.date)}` : undefined} cls={st.best ? pnlClass(st.best.pnl) : ''} />
+        <Stat
+          label="ครั้งที่เสียมากสุด"
+          value={st.worst && st.worst.pnl < 0 ? money(st.worst.pnl, { signed: true }) : 'ยังไม่เคยขาดทุน'}
+          sub={st.worst && st.worst.pnl < 0 ? `${shortName(st.worst.symbol)} · ${fmtDateTh(st.worst.date)}` : undefined}
+          cls={st.worst && st.worst.pnl < 0 ? 'text-down' : ''}
+        />
+      </div>
+      <div className="mt-4 text-xs font-semibold text-muted">รายเดือน</div>
+      <ul className="mt-1">
+        {months.map((m) => (
+          <li key={m.month} className="flex min-h-10 items-center gap-2 border-b border-line text-sm last:border-0">
+            <span className="w-16 shrink-0">{new Date(m.month + '-01T00:00:00').toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })}</span>
+            <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-panel2">
+              <span
+                className={`absolute inset-y-0 left-0 rounded-full ${m.pnl >= 0 ? 'bg-up' : 'bg-down'}`}
+                style={{ width: `${(Math.abs(m.pnl) / maxAbs) * 100}%` }}
+              />
+            </span>
+            <span className="w-12 shrink-0 text-right text-xs text-muted">
+              {m.wins}/{m.count}
+            </span>
+            <span className={`num w-24 shrink-0 text-right font-semibold ${pnlClass(m.pnl)}`}>{money(m.pnl, { signed: true })}</span>
+          </li>
+        ))}
+      </ul>
+      {st.months.length > 6 && (
+        <button className="mt-1 min-h-10 w-full text-sm font-medium text-accent-ink" onClick={() => setAll(!all)}>
+          {all ? 'ย่อ' : `ดูทั้งหมด ${st.months.length} เดือน`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Years() {
   const { res } = usePortfolioView();
   const years = yearlySummary(res);
@@ -785,7 +869,7 @@ export function PortfolioPage() {
             ['holdings', 'หุ้นที่ถือ'],
             ['dca', 'DCA'],
             ['history', 'ประวัติ'],
-            ['summary', 'สัดส่วน & รายปี'],
+            ['summary', 'สรุป'],
           ]}
         />
       </div>
@@ -801,6 +885,8 @@ export function PortfolioPage() {
         <>
           <SectionHead>สัดส่วนพอร์ต</SectionHead>
           <Allocation />
+          <SectionHead>สถิติการขาย</SectionHead>
+          <TradeStatsCard />
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
           <Years />
           <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>

@@ -42,7 +42,8 @@ export function useUsdThb(): number | null {
 export function usePortfolioView() {
   const trades = usePortfolio((s) => s.trades);
   const quotes = useUi((s) => s.quotes);
-  const res = useMemo(() => computePortfolio(trades), [trades]);
+  const method = useSettings((s) => s.costMethod);
+  const res = useMemo(() => computePortfolio(trades, method), [trades, method]);
 
   const open = Object.values(res.holdings).filter((h) => h.qty > 1e-9);
   let value = 0;

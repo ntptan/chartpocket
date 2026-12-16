@@ -117,8 +117,20 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   const q = n(qty) ?? 0;
   const pr = n(price) ?? 0;
   const held = symbol ? qtyHeldAt(trades, symbol, date, editId) : 0;
-  const avg = symbol && type === 'sell' ? (computePortfolio(trades.filter((t) => t.id !== editId && t.date <= date)).holdings[symbol]?.avgCost ?? 0) : 0;
-  const est = type === 'sell' && avg > 0 && q > 0 && pr > 0 ? sellPnl(avg, q, pr, n(fee) ?? 0) : null;
+  const method = useSettings((s) => s.costMethod);
+  const prior = symbol && type === 'sell' ? trades.filter((t) => t.id !== editId && t.date <= date) : [];
+  const avg = symbol && type === 'sell' ? (computePortfolio(prior, method).holdings[symbol]?.avgCost ?? 0) : 0;
+  let est: { pnl: number; pct: number } | null = null;
+  if (type === 'sell' && avg > 0 && q > 0 && pr > 0) {
+    if (method === 'fifo') {
+      // FIFO: the cost depends on which lots this sell takes, so run it through the engine
+      const r = computePortfolio(
+        [...prior, { id: '_est', symbol, type: 'sell', date, time: '~', qty: q, price: pr, fee: n(fee) ?? 0, createdAt: Number.MAX_SAFE_INTEGER }],
+        'fifo',
+      ).realized.find((x) => x.tradeId === '_est');
+      if (r) est = { pnl: r.pnl, pct: r.cost ? (r.pnl / r.cost) * 100 : 0 };
+    } else est = sellPnl(avg, q, pr, n(fee) ?? 0);
+  }
   let error = '';
   if (!symbol) error = 'เลือกหุ้นก่อน';
   else if ((type === 'buy' || type === 'sell') && !(q > 0)) error = 'ใส่จำนวนมากกว่า 0';

@@ -352,6 +352,25 @@ export function SettingsPage() {
             />
           </div>
         </Field>
+        <Field label="คิดทุนตอนขาย">
+          <div className="w-40">
+            <Segmented
+              small
+              value={s.costMethod}
+              onChange={(v) => s.set({ costMethod: v })}
+              items={[
+                ['avg', 'เฉลี่ย'],
+                ['fifo', 'FIFO'],
+              ]}
+            />
+          </div>
+        </Field>
+        <p className="-mt-1 pb-2 text-xs text-muted">
+          {s.costMethod === 'fifo'
+            ? 'FIFO: ขายหุ้นที่ซื้อก่อนออกก่อน กำไรแต่ละครั้งและทุนที่เหลือคิดจากล็อตจริง (ใช้บ่อยตอนคิดภาษี)'
+            : 'เฉลี่ย: ทุนต่อหุ้นเท่ากันทุกหุ้น เหมือนแอปโบรกส่วนใหญ่'}{' '}
+          · แจ้งเตือนจากทุนใช้ทุนเฉลี่ยเสมอ
+        </p>
         <div className="py-1">
           <Toggle label="ซ่อนตัวเลขเงิน" hint="เช่น ตอนเปิดแอปต่อหน้าคนอื่น" on={s.hideAmounts} set={(v) => s.set({ hideAmounts: v })} />
         </div>

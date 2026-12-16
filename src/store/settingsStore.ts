@@ -22,6 +22,8 @@ export interface SettingsState {
   hideAmounts: boolean;
   displayCcy: 'USD' | 'THB';
   holdingSort: 'value' | 'pnl' | 'pct' | 'name';
+  /** how a sell's cost is counted: average cost (default) or oldest shares first */
+  costMethod: 'avg' | 'fifo';
   updatedAt: number;
   set: (p: Partial<Omit<SettingsState, 'set'>>) => void;
 }
@@ -50,6 +52,7 @@ export const useSettings = create<SettingsState>()(
       hideAmounts: false,
       displayCcy: 'USD',
       holdingSort: 'value',
+      costMethod: 'avg',
       updatedAt: 0,
       set: (p) => set({ ...p, updatedAt: Date.now() }),
     }),
