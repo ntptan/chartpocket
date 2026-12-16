@@ -16,8 +16,26 @@ function WaveInfo({ d }: { d: Drawing }) {
     d.points.map((p) => p.price),
   );
   const strong = w.targets.find((t) => t.strong);
+  const sug = useDrawings((s) => (s.suggestions?.id === d.id ? s.suggestions : null));
+  const flip = () => {
+    if (!sug) return;
+    const i = (sug.i + 1) % sug.list.length;
+    const n = sug.list[i];
+    useDrawings.getState().update(d.id, { type: n.kind, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
+    useDrawings.getState().setSuggestions({ ...sug, i });
+  };
   return (
     <div className="absolute inset-x-2 top-[64px] z-10 rounded-xl bg-panel/95 px-3 py-2 text-sm shadow-lg ring-1 ring-line">
+      {sug && (
+        <div className="-mt-0.5 mb-1 flex items-center gap-2 border-b border-line pb-1.5 text-xs text-muted">
+          <span className="min-w-0 flex-1">ร่างจากแอป ลากจุดเพื่อปรับได้</span>
+          {sug.list.length > 1 && (
+            <button className="flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-panel2 px-3 font-semibold text-fg" onClick={flip}>
+              แบบอื่น <span className="num text-muted">{sug.i + 1}/{sug.list.length}</span>
+            </button>
+          )}
+        </div>
+      )}
       {w.issues.length ? (
         <ul className="space-y-0.5 text-down">
           {w.issues.map((i) => (

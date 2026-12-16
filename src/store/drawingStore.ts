@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Drawing, DrawingPoint, DrawingType } from '../types';
 import { uid } from '../lib/format';
+import type { WaveSuggestion } from '../lib/elliott/suggest';
 
 interface DrawingState {
   drawings: Drawing[];
@@ -25,6 +26,12 @@ interface DrawingState {
   select: (id: string | null) => void;
   setHidden: (h: boolean) => void;
   setColor: (c: string) => void;
+  /** "help me count": the chart answers by placing the best count */
+  suggestNonce: number;
+  requestSuggest: () => void;
+  /** other counts for a suggested drawing, to flip through */
+  suggestions: { id: string; list: WaveSuggestion[]; i: number } | null;
+  setSuggestions: (s: DrawingState['suggestions']) => void;
   /** used by sync */
   replaceAll: (d: Drawing[]) => void;
 }
@@ -41,6 +48,10 @@ export const useDrawings = create<DrawingState>()(
       hidden: false,
       color: '#38bdf8',
       magnet: true,
+      suggestNonce: 0,
+      requestSuggest: () => set((s) => ({ suggestNonce: s.suggestNonce + 1, tool: null, pending: [] })),
+      suggestions: null,
+      setSuggestions: (suggestions) => set({ suggestions }),
       setMagnet: (magnet) => set({ magnet }),
       undo: (symbol) => {
         const last = get()

@@ -25,6 +25,8 @@ import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
 import { useSettings } from '../../store/settingsStore';
 import { useDrawings } from '../../store/drawingStore';
+import { suggestWaves } from '../../lib/elliott/suggest';
+import { WAVE_LABELS } from '../../lib/elliott';
 import { useAlerts } from '../../store/alertStore';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -401,6 +403,50 @@ export function ChartView() {
     chart.subscribeClick(onClick);
     return () => chart.unsubscribeClick(onClick);
   }, []);
+
+  // while a drawing is selected its toolbar (and, for waves, the info strip) sits on top of the chart:
+  // leave room there so the top of the drawing isn't hidden underneath
+  const selType = useDrawings((s) => s.drawings.find((d) => d.id === s.selectedId)?.type ?? null);
+  useEffect(() => {
+    const top = selType === 'elliott' || selType === 'abc' ? 0.3 : selType ? 0.14 : 0.08;
+    chartRef.current?.priceScale('right').applyOptions({ scaleMargins: { top, bottom: 0.22 } });
+  }, [selType]);
+
+  // "help me count": propose the best Elliott count in the bars on screen
+  const suggestNonce = useDrawings((s) => s.suggestNonce);
+  useEffect(() => {
+    if (!suggestNonce) return;
+    const all = candlesRef.current;
+    const vr = chartRef.current?.timeScale().getVisibleLogicalRange();
+    let start = vr ? Math.max(0, Math.floor(vr.from)) : 0;
+    let bars = all.slice(start, vr ? Math.min(all.length, Math.ceil(vr.to) + 1) : all.length);
+    if (bars.length < 40) {
+      start = Math.max(0, all.length - 200);
+      bars = all.slice(start);
+    }
+    const list = suggestWaves(bars);
+    const st = useDrawings.getState();
+    if (!list.length) {
+      toast('ไม่พบรูปคลื่นที่ผ่านกฎในช่วงที่เห็น ลองซูมออกหรือเปลี่ยน timeframe', 'info', 3000);
+      return;
+    }
+    const best = list[0];
+    const symbol = useChart.getState().symbol;
+    st.setTool(best.kind);
+    let made = null;
+    for (const p of best.points) made = useDrawings.getState().addPoint(symbol, { time: p.time, price: p.price });
+    // a count shorter than 1-5 / A-B-C ends where the market is now
+    made ??= useDrawings.getState().finish(symbol);
+    if (!made) return;
+    st.setSuggestions({ id: made.id, list, i: 0 });
+    // bring the whole count into view
+    const ts = chartRef.current?.timeScale();
+    const first = start + Math.min(...list.map((x) => x.points[0].index));
+    const last = start + best.points[best.points.length - 1].index;
+    if (ts) ts.setVisibleLogicalRange({ from: first - 3, to: Math.max(vr?.to ?? last, last + 3) });
+    vibrate(15);
+    toast(`ร่างการนับถึงคลื่น ${WAVE_LABELS[best.kind][best.points.length - 1]} — ลากจุดเพื่อปรับ`, 'success', 2600);
+  }, [suggestNonce]);
 
   // drag the selected drawing (whole) or one of its handles; anything else still pans the chart
   useEffect(() => {

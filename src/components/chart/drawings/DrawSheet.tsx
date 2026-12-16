@@ -119,6 +119,23 @@ export function DrawSheet() {
         ))}
       </div>
 
+      <button
+        className="mt-2 flex min-h-[56px] w-full items-center gap-3 rounded-xl bg-accent/12 px-3 py-2 text-left ring-1 ring-accent/40 active:bg-accent/20"
+        onClick={() => {
+          if (hidden) st.setHidden(false);
+          close();
+          st.requestSuggest();
+        }}
+      >
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent">
+          <Icon name="wave" size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm leading-tight font-semibold text-accent-ink">ช่วยนับคลื่น Elliott</span>
+          <span className="block text-[11px] leading-snug text-muted">หาจุดกลับตัวจากกราฟช่วงที่เห็น แล้ววางร่างให้ปรับต่อ</span>
+        </span>
+      </button>
+
       <div className="mt-3 flex items-center gap-1 rounded-xl bg-panel2/60 py-1 pr-1 pl-3">
         <span className="shrink-0 text-sm text-muted">สีเส้นใหม่</span>
         <div className="no-scrollbar ml-auto flex overflow-x-auto">
