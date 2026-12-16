@@ -12,7 +12,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, WAVE_LABELS } from '../../../lib/elliott';
+import { analyzeWaves, waveBreak, WAVE_LABELS } from '../../../lib/elliott';
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -174,7 +174,7 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.stroke();
       ctx.fillText(fmt(d.points[0].price), 6, y - 4);
     } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
-      drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt);
+      drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : []);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
       const [a, b] = xy as { x: number; y: number }[];
       if (d.type === 'trend') {
@@ -278,10 +278,22 @@ class Renderer implements IPrimitivePaneRenderer {
 }
 
 /** Elliott count: legs (red when a rule is broken), wave labels, ratios, and the next wave's targets. */
-function drawWaves(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: Drawing, xy: { x: number; y: number }[], selected: boolean, fmt: (v: number) => string) {
+function drawWaves(
+  g: Geometry,
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  d: Drawing,
+  xy: { x: number; y: number }[],
+  selected: boolean,
+  fmt: (v: number) => string,
+  bars: Candle[],
+) {
   const kind = d.type as 'elliott' | 'abc';
   const prices = d.points.map((p) => p.price);
   const w = analyzeWaves(kind, prices);
+  // price already went through the level that breaks this count: no more targets, say so on the line
+  const broken = bars.length ? waveBreak(kind, d.points, bars) : null;
+  if (broken) w.targets = [];
   const bad = new Set(w.issues.map((i) => i.wave));
   const BAD = '#ef4444';
 
@@ -334,9 +346,9 @@ function drawWaves(g: Geometry, ctx: CanvasRenderingContext2D, W: number, d: Dra
     if (y != null) {
       ctx.strokeStyle = BAD;
       ctx.lineWidth = 1;
-      ctx.globalAlpha = 0.7;
-      ctx.setLineDash([2, 3]);
-      const text = `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
+      ctx.globalAlpha = broken ? 1 : 0.7;
+      ctx.setLineDash(broken ? [] : [2, 3]);
+      const text = broken ? `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้` : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
       const tw = ctx.measureText(text).width;
       ctx.beginPath();
       ctx.moveTo(Math.min(last.x, right - tw - 8), y);
@@ -395,6 +407,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     private candles: () => Candle[],
     private tfSec: () => number,
   ) {}
+
+  bars(): Candle[] {
+    return this.candles();
+  }
 
   attached(p: SeriesAttachedParameter<Time>): void {
     this.geo = new Geometry(p.chart as IChartApi, p.series, this.candles, this.tfSec);

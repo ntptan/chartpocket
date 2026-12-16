@@ -699,7 +699,7 @@ export function ChartView() {
           onCancel={() => useDrawings.getState().setTool(null)}
         />
       )}
-      {!placing && selectedId && <DrawingToolbar />}
+      {!placing && selectedId && <DrawingToolbar bars={() => candlesRef.current} tick={dataVersion} />}
       {!autoFit && !placing && (
         <button
           className="absolute right-[72px] bottom-9 z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"

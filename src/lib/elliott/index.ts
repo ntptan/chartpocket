@@ -131,3 +131,38 @@ export function analyzeWaves(kind: WaveKind, p: number[]): WaveAnalysis {
   issues.sort((a, b) => a.wave - b.wave);
   return { dir, issues, ratios, next, targets, invalid };
 }
+
+export interface WaveBreak {
+  /** the level that was crossed */
+  level: number;
+  /** time of the first bar after the last point that crossed it */
+  time: number;
+  /** furthest price reached past the last point, counter to the count (where the move went) */
+  extreme: { time: number; price: number };
+}
+
+/**
+ * Has price, after the last placed point, already crossed the level that breaks the count?
+ * Uses wicks (low for an up count, high for a down count), as the rules do.
+ */
+export function waveBreak(
+  kind: WaveKind,
+  points: { time: number; price: number }[],
+  bars: { time: number; high: number; low: number }[],
+): WaveBreak | null {
+  const w = analyzeWaves(
+    kind,
+    points.map((p) => p.price),
+  );
+  if (w.invalid == null || !points.length) return null;
+  const after = points[points.length - 1].time;
+  let time: number | null = null;
+  let extreme: { time: number; price: number } | null = null;
+  for (const b of bars) {
+    if (b.time <= after) continue;
+    const p = w.dir > 0 ? b.low : b.high;
+    if (time == null && w.dir * (p - w.invalid) < 0) time = b.time;
+    if (!extreme || w.dir * (p - extreme.price) < 0) extreme = { time: b.time, price: p };
+  }
+  return time == null || !extreme ? null : { level: w.invalid, time, extreme };
+}

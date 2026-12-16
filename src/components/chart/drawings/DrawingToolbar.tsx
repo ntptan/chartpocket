@@ -4,18 +4,66 @@ import { useAlerts } from '../../../store/alertStore';
 import { useUi } from '../../../store/uiStore';
 import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
-import { analyzeWaves, WAVE_LABELS } from '../../../lib/elliott';
+import { analyzeWaves, waveBreak, WAVE_LABELS, type WaveBreak } from '../../../lib/elliott';
 import { fmtPrice } from '../../../lib/format';
-import type { Drawing } from '../../../types';
+import type { Candle, Drawing } from '../../../types';
 
 /** Under the toolbar for wave counts: rule check, and the most likely target with a one-tap alert. */
-function WaveInfo({ d }: { d: Drawing }) {
+/** What a broken count most likely means, and the fix worth trying first. */
+function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
+  const st = useDrawings.getState();
+  const n = d.points.length;
+  const why =
+    d.type !== 'elliott'
+      ? ''
+      : n === 3
+        ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
+        : n === 4
+          ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
+          : 'คลื่น 4 ยังไม่จบ ราคาย่อลึกกว่าจุด 4 ที่วางไว้';
+  return (
+    <div>
+      <p className="font-semibold text-down">✕ ราคาผ่าน {fmtPrice(b.level)} ไปแล้ว — การนับนี้ใช้ไม่ได้</p>
+      {why && <p className="mt-0.5 text-xs text-muted">{why}</p>}
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {d.type === 'elliott' && n === 4 && (
+          <button
+            className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+            onClick={() => st.update(d.id, { type: 'abc' })}
+          >
+            ดูเป็น A–B–C
+          </button>
+        )}
+        {d.type === 'elliott' && n === 5 && (
+          <button
+            className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+            onClick={() => st.update(d.id, { points: [...d.points.slice(0, 4), { time: b.extreme.time, price: b.extreme.price }] })}
+          >
+            ย้ายจุด 4 ไป {fmtPrice(b.extreme.price)}
+          </button>
+        )}
+        <button
+          className="flex min-h-9 items-center rounded-full bg-panel2 px-3 text-xs font-semibold"
+          onClick={() => {
+            st.select(null);
+            st.requestSuggest();
+          }}
+        >
+          ให้แอปช่วยนับใหม่
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const kind = d.type as 'elliott' | 'abc';
   const w = analyzeWaves(
     kind,
     d.points.map((p) => p.price),
   );
   const strong = w.targets.find((t) => t.strong);
+  const broken = waveBreak(kind, d.points, bars());
   const sug = useDrawings((s) => (s.suggestions?.id === d.id ? s.suggestions : null));
   const flip = () => {
     if (!sug) return;
@@ -36,7 +84,9 @@ function WaveInfo({ d }: { d: Drawing }) {
           )}
         </div>
       )}
-      {w.issues.length ? (
+      {broken ? (
+        <BrokenInfo d={d} b={broken} />
+      ) : w.issues.length ? (
         <ul className="space-y-0.5 text-down">
           {w.issues.map((i) => (
             <li key={i.wave}>✕ {i.text}</li>
@@ -47,11 +97,10 @@ function WaveInfo({ d }: { d: Drawing }) {
           ✓ ผ่านกฎ Elliott{kind === 'elliott' ? ' ครบ' : ''} — นับถึง {WAVE_LABELS[kind][d.points.length - 1]}
         </p>
       )}
-      {strong && (
+      {strong && !broken && (
         <div className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-muted">
             เป้าคลื่น {w.next} ที่พบบ่อย <span className="num font-semibold text-fg">{fmtPrice(strong.price)}</span>
-            {w.invalid != null && <span className="block text-xs">นับผิดถ้าราคาผ่าน {fmtPrice(w.invalid)}</span>}
           </span>
           <button
             className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
@@ -61,13 +110,26 @@ function WaveInfo({ d }: { d: Drawing }) {
           </button>
         </div>
       )}
+      {w.invalid != null && !broken && (
+        <div className="mt-1 flex items-center gap-2">
+          <span className="min-w-0 flex-1 text-xs text-muted">
+            นับผิดถ้าราคาผ่าน <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
+          </span>
+          <button
+            className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-down/10 px-3 text-xs font-semibold text-down"
+            onClick={() => useUi.getState().open('alerts', { createPrice: w.invalid! })}
+          >
+            <Icon name="bell" size={14} /> เตือนถ้าหลุด
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 export const COLORS = ['#38bdf8', '#22c55e', '#ef4444', '#eab308', '#a855f7', '#f97316', '#e5e7eb'];
 
-export function DrawingToolbar() {
+export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }) {
   const id = useDrawings((s) => s.selectedId);
   const d = useDrawings((s) => s.drawings.find((x) => x.id === s.selectedId));
   const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === id && !a.deletedAt));
@@ -78,7 +140,7 @@ export function DrawingToolbar() {
   const wave = d.type === 'elliott' || d.type === 'abc';
   return (
     <>
-      {wave && <WaveInfo d={d} />}
+      {wave && <WaveInfo d={d} bars={bars} />}
       <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line">
         <div className="no-scrollbar flex flex-1 gap-1 overflow-x-auto">
           {COLORS.map((c) => (
