@@ -52,13 +52,13 @@ import { shortName } from '../../lib/data/symbols';
 import { alignCompare, COMPARE_COLORS } from '../../lib/compare';
 
 /**
- * Top margin of the price scale while a drawing is selected: room for its toolbar on a phone.
- * A computer keeps the chart still (the bar is small, and a line that jumps away on click can't be dragged or double-clicked).
+ * Price-scale margins while a drawing is selected: on a phone, room for the drawing's strip at the bottom.
+ * A computer keeps the chart still (a line that jumps away on click can't be dragged or double-clicked).
  */
-/** Price-scale margins while a drawing is selected: room for the toolbar on top and, on a phone, the info strip at the bottom. */
 function selMargins(t: DrawingType | null): { top: number; bottom: number } {
   if (!t || window.matchMedia('(min-width: 1024px)').matches) return { top: 0.08, bottom: 0.22 };
-  return { top: 0.14, bottom: t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.34 : 0.22 };
+  // phone: the drawing's strip sits at the bottom (taller for wave counts / long-short)
+  return { top: 0.08, bottom: t === 'elliott' || t === 'abc' || t === 'long' || t === 'short' ? 0.36 : 0.28 };
 }
 
 /** keep alerts linked to a horizontal / trend line on it after the line moves */
@@ -770,8 +770,7 @@ export function ChartView() {
     return () => chart.unsubscribeClick(onClick);
   }, []);
 
-  // while a drawing is selected its toolbar (and, for waves, the info strip) sits on top of the chart:
-  // leave room there so the top of the drawing isn't hidden underneath
+  // while a drawing is selected its strip sits at the bottom of the chart: leave room so the drawing isn't hidden underneath
   const selType = useDrawings((s) => s.drawings.find((d) => d.id === s.selectedId)?.type ?? null);
   useEffect(() => {
     chartRef.current?.priceScale('right').applyOptions({ scaleMargins: selMargins(selType) });

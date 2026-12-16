@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useDrawings } from '../../../store/drawingStore';
 import { useAlerts } from '../../../store/alertStore';
 import { toast, useUi } from '../../../store/uiStore';
@@ -14,17 +14,24 @@ import type { Candle, Drawing } from '../../../types';
  * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the
  * time axis and clear of the attribution logo in the bottom-left corner. Long explanations sit behind "รายละเอียด".
  */
-function Dock({ children, details }: { children: ReactNode; details?: ReactNode }) {
+/** The style button (start of the strip) and the line's actions (end), filled in by DrawingToolbar. */
+const DockSlots = createContext<{ lead: ReactNode; actions: ReactNode }>({ lead: null, actions: null });
+
+function Dock({ children, details }: { children?: ReactNode; details?: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { lead, actions } = useContext(DockSlots);
   return (
     <div className="absolute inset-x-2 bottom-[66px] z-10 rounded-xl bg-panel/95 px-2 py-1.5 text-[12px] shadow-lg ring-1 ring-line lg:bottom-9 lg:left-[58px] lg:right-[76px] lg:mx-auto lg:w-fit lg:max-w-[calc(100%-134px)]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {lead}
+        {children && <Sep />}
         {children}
         {details && (
           <button className={`act-sm ${open ? 'bg-fg/10 text-fg' : 'text-muted'}`} aria-expanded={open} onClick={() => setOpen(!open)}>
             รายละเอียด <Icon name="chevron" size={12} className={open ? 'rotate-180' : undefined} />
           </button>
         )}
+        <div className="ml-auto flex items-center gap-0.5 lg:ml-1 lg:border-l lg:border-line lg:pl-1.5">{actions}</div>
       </div>
       {open && details && <div className="mt-1.5 space-y-0.5 border-t border-line pt-1.5 text-[11.5px] text-muted">{details}</div>}
     </div>
@@ -496,71 +503,76 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   const st = useDrawings.getState();
 
   const wave = d.type === 'elliott' || d.type === 'abc';
-  return (
+  const icon = 'act-sm act-icon text-fg hover:bg-panel2';
+  const lead = (
+    <button
+      className={`act-sm gap-1.5 ${styling ? 'bg-accent/15 text-accent-ink' : 'bg-fg/10 text-fg'}`}
+      aria-label="รูปแบบเส้น"
+      aria-expanded={styling}
+      onClick={() => setStyling(!styling)}
+    >
+      <span className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-line" style={{ background: d.color }} />
+      <LineSample dash={d.dash} width={d.width} color={d.color} />
+      รูปแบบ
+    </button>
+  );
+  const actions = (
     <>
-      {styling ? <StylePanel d={d} /> : wave ? <WaveInfo d={d} bars={bars} /> : (d.type === 'long' || d.type === 'short') && <PositionInfo d={d} bars={bars} />}
-      {/* computer: a compact bar floating at the top centre, like desktop chart apps */}
-      <div className="absolute inset-x-2 top-2 z-10 flex items-center gap-1 rounded-xl bg-panel/95 p-1 shadow-lg ring-1 ring-line lg:right-auto lg:left-1/2 lg:-translate-x-1/2">
+      {(d.type === 'hline' || d.type === 'trend' || d.type === 'ray') && (
         <button
-          className={`flex min-h-11 items-center gap-2 rounded-lg px-2.5 text-xs font-semibold ${styling ? 'bg-accent/15 text-accent-ink' : ''}`}
-          aria-label="รูปแบบเส้น"
-          aria-expanded={styling}
-          onClick={() => setStyling(!styling)}
+          className={`${icon} ${linked ? 'text-yellow-500' : ''}`}
+          aria-label={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
+          title={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
+          onClick={() => useUi.getState().open('alerts', { createFromDrawing: d.id })}
         >
-          <span className="h-5 w-5 shrink-0 rounded-full ring-1 ring-line" style={{ background: d.color }} />
-          <span className="hidden min-[360px]:inline">
-            <LineSample dash={d.dash} width={d.width} color={d.color} />
-          </span>
-          รูปแบบ
+          <Icon name="bell" size={16} />
         </button>
-        <div className="flex-1 lg:hidden" />
-        <span className="mx-0.5 hidden h-6 w-px bg-line lg:block" />
-        {(d.type === 'hline' || d.type === 'trend' || d.type === 'ray') && (
-          <button
-            className={`tap flex items-center justify-center rounded-lg ${linked ? 'text-yellow-500' : ''}`}
-            aria-label={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
-            title={d.type === 'hline' ? 'ตั้งเตือนที่เส้นนี้' : 'เตือนเมื่อราคาตัดเส้นนี้'}
-            onClick={() => useUi.getState().open('alerts', { createFromDrawing: d.id })}
-          >
-            <Icon name="bell" />
-          </button>
-        )}
-        <button
-          className="tap flex items-center justify-center rounded-lg"
-          aria-label="ซ่อนเส้นนี้"
-          onClick={() => {
-            st.update(d.id, { off: true });
-            st.select(null);
-            toast('ซ่อนเส้นแล้ว — แตะ "แสดงเส้นที่ซ่อน" บนกราฟเพื่อเปิดกลับ', 'info', 2500);
-          }}
-        >
-          <Icon name="eyeOff" />
-        </button>
-        <button
-          className={`tap flex items-center justify-center rounded-lg ${d.locked ? 'text-accent' : ''}`}
-          aria-label="ล็อก"
-          onClick={() => st.update(d.id, { locked: !d.locked })}
-        >
-          <Icon name="lock" />
-        </button>
-        <button className="tap flex items-center justify-center rounded-lg text-down" aria-label="ลบ" onClick={() => setAsk(true)}>
-          <Icon name="trash" />
-        </button>
-        <button className="tap flex items-center justify-center rounded-lg" aria-label="เสร็จ" onClick={() => st.select(null)}>
-          <Icon name="check" />
-        </button>
-        {ask && (
-          <Confirm
-            text={linked ? 'ลบเส้นนี้และการแจ้งเตือนของเส้น?' : 'ลบเส้นนี้?'}
-            onNo={() => setAsk(false)}
-            onYes={() => {
-              if (linked) useAlerts.getState().remove(linked.id);
-              st.remove(d.id);
-              setAsk(false);
-            }}
-          />
-        )}
-      </div>
+      )}
+      <button
+        className={icon}
+        aria-label="ซ่อนเส้นนี้"
+        title="ซ่อนเส้นนี้"
+        onClick={() => {
+          st.update(d.id, { off: true });
+          st.select(null);
+          toast('ซ่อนเส้นแล้ว — แตะ "แสดงเส้นที่ซ่อน" บนกราฟเพื่อเปิดกลับ', 'info', 2500);
+        }}
+      >
+        <Icon name="eyeOff" size={16} />
+      </button>
+      <button className={`${icon} ${d.locked ? 'bg-accent/15 !text-accent-ink' : ''}`} aria-label="ล็อก" aria-pressed={!!d.locked} title={d.locked ? 'ปลดล็อก' : 'ล็อก'} onClick={() => st.update(d.id, { locked: !d.locked })}>
+        <Icon name="lock" size={16} />
+      </button>
+      <button className={`${icon} !text-down`} aria-label="ลบ" title="ลบ" onClick={() => setAsk(true)}>
+        <Icon name="trash" size={16} />
+      </button>
+      <button className="act-sm ml-1 bg-accent px-3 text-on-accent" title="เสร็จ (Esc)" onClick={() => st.select(null)}>
+        เสร็จ
+      </button>
     </>
+  );
+  return (
+    <DockSlots.Provider value={{ lead, actions }}>
+      {styling ? (
+        <StylePanel d={d} />
+      ) : wave ? (
+        <WaveInfo d={d} bars={bars} />
+      ) : d.type === 'long' || d.type === 'short' ? (
+        <PositionInfo d={d} bars={bars} />
+      ) : (
+        <Dock />
+      )}
+      {ask && (
+        <Confirm
+          text={linked ? 'ลบเส้นนี้และการแจ้งเตือนของเส้น?' : 'ลบเส้นนี้?'}
+          onNo={() => setAsk(false)}
+          onYes={() => {
+            if (linked) useAlerts.getState().remove(linked.id);
+            st.remove(d.id);
+            setAsk(false);
+          }}
+        />
+      )}
+    </DockSlots.Provider>
   );
 }
