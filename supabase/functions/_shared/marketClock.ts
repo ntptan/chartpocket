@@ -89,3 +89,23 @@ export function openCountdownTh(ms = Date.now()): string {
   if (h > 0) return `เปิดในอีก ${h} ชม. ${mm} นาที`;
   return `เปิดในอีก ${mm} นาที`;
 }
+
+/** Regular-session close (ms) of the New York trading day that contains `ms`. */
+export function sessionCloseMs(ms: number): number {
+  const { date, minutes } = nyParts(ms);
+  const close = EARLY.has(date) ? 13 * 60 : 16 * 60;
+  return Math.floor(ms / 60_000) * 60_000 + (close - minutes) * 60_000;
+}
+
+/** End (ms) of a US intraday bar that starts at `startMs`: one bar later, or the session close if sooner. */
+export function usBarEnd(startMs: number, tfMin: number): number {
+  return Math.min(startMs + tfMin * 60_000, sessionCloseMs(startMs));
+}
+
+/**
+ * Did this bar close in the previous minute? The alert checker runs every minute, so this is true
+ * exactly once per bar — never again after the close, over a weekend or a holiday.
+ */
+export function barClosedJustNow(endMs: number, nowMs: number): boolean {
+  return Math.floor(nowMs / 60_000) - Math.floor(endMs / 60_000) === 1;
+}

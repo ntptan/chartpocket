@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   AreaSeries,
   CandlestickSeries,
@@ -79,6 +79,13 @@ function themeOptions(dark: boolean) {
     rightPriceScale: { borderColor: dark ? '#2a2f3a' : '#e5e7eb' },
     timeScale: { borderColor: dark ? '#2a2f3a' : '#e5e7eb' },
   };
+}
+
+/** Puts the "fit" button at the bottom of the main price pane (36px above its edge). */
+function fitButtonStyle(chart: IChartApi | null): CSSProperties {
+  const panes = chart?.panes() ?? [];
+  if (panes.length < 2) return { bottom: 36 };
+  return { top: Math.max(8, panes[0].getHeight() - 44) };
 }
 
 export function ChartView() {
@@ -705,7 +712,9 @@ export function ChartView() {
       {!placing && selectedId && <DrawingToolbar bars={() => candlesRef.current} tick={dataVersion} />}
       {!autoFit && !placing && (
         <button
-          className="absolute right-[72px] bottom-9 z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"
+          // bottom of the price pane, above any indicator panes (RSI, MACD…)
+          style={fitButtonStyle(chartRef.current)}
+          className="absolute right-[72px] z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"
           onClick={fitPrice}
         >
           <Icon name="refresh" size={14} /> พอดีจอ

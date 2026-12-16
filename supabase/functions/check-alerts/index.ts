@@ -11,7 +11,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_shared/alerts.ts';
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
-import { marketSession, minutesToOpen } from '../_shared/marketClock.ts';
+import { barClosedJustNow, marketSession, minutesToOpen, usBarEnd } from '../_shared/marketClock.ts';
 import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
 import { yahooCandles, yahooQuotes } from '../_shared/yahoo.ts';
 
@@ -88,42 +88,57 @@ async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
   return out;
 }
 
-/** Closed bars only (drops the bar that is still forming). */
-async function closedCloses(symbol: string, tf: string): Promise<number[]> {
+/** Closed bars only (drops the bar that is still forming), and when the newest of them closed (ms). */
+async function closedBars(symbol: string, tf: string): Promise<{ closes: number[]; lastEnd: number | null }> {
+  const now = Date.now();
+  const m = TF_MIN[tf];
   if (symbol.startsWith('US:')) {
+    // a US bar ends one bar later or at the session close, whichever is first (bars start at 9:30)
+    const endOf = (startMs: number) => (tf === '1d' ? startMs + 86_400_000 : usBarEnd(startMs, m));
+    let rows: { start: number; close: number }[];
     if (!env('ALPACA_KEY_ID')) {
-      const rows = await yahooCandles(symbol, tf, 400).catch(() => []);
-      // only the newest bar can still be forming, and only while the market trades
-      if (rows.length && marketSession(Date.now()) === 'open') rows.pop();
-      return rows.map((b) => b.close);
+      rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close }));
+      // daily: only today's bar can still be forming, and only while the market trades
+      if (tf === '1d') {
+        if (rows.length && marketSession(now) === 'open') rows.pop();
+        return { closes: rows.map((b) => b.close), lastEnd: null };
+      }
+    } else {
+      const start = new Date(now - 400 * m * 60_000 * (tf === '1d' ? 1.6 : 7)).toISOString();
+      const r = await fetch(
+        `${ALPACA_DATA}/v2/stocks/${ticker(symbol)}/bars?timeframe=${ALPACA_TF[tf]}&limit=1000&adjustment=split&feed=iex&start=${start}`,
+        { headers: alpacaHeaders() },
+      );
+      if (!r.ok) return { closes: [], lastEnd: null };
+      const bars = ((await r.json()) as { bars: { t: string; c: number }[] | null }).bars ?? [];
+      rows = bars.map((b) => ({ start: Date.parse(b.t), close: b.c }));
+      if (tf === '1d') {
+        rows = rows.filter((b) => b.start + 86_400_000 <= now || marketSession(now) !== 'open');
+        return { closes: rows.map((b) => b.close), lastEnd: null };
+      }
     }
-    const start = new Date(Date.now() - 400 * TF_MIN[tf] * 60_000 * (tf === '1d' ? 1.6 : 7)).toISOString();
-    const r = await fetch(
-      `${ALPACA_DATA}/v2/stocks/${ticker(symbol)}/bars?timeframe=${ALPACA_TF[tf]}&limit=1000&adjustment=split&feed=iex&start=${start}`,
-      { headers: alpacaHeaders() },
-    );
-    if (!r.ok) return [];
-    const bars = ((await r.json()) as { bars: { t: string; c: number }[] | null }).bars ?? [];
-    const now = Date.now();
-    return bars.filter((b) => Date.parse(b.t) + TF_MIN[tf] * 60_000 <= now).map((b) => b.c);
+    const done = rows.filter((b) => endOf(b.start) <= now);
+    return { closes: done.map((b) => b.close), lastEnd: done.length ? endOf(done[done.length - 1].start) : null };
   }
   const r = await fetch(`${BINANCE}/api/v3/klines?symbol=${ticker(symbol)}&interval=${tf}&limit=500`);
-  if (!r.ok) return [];
-  const rows = (await r.json()) as [number, string, string, string, string, string, number][];
-  const now = Date.now();
-  return rows.filter((k) => k[6] < now).map((k) => +k[4]);
+  if (!r.ok) return { closes: [], lastEnd: null };
+  const rows = ((await r.json()) as [number, string, string, string, string, string, number][]).filter((k) => k[6] < now);
+  return { closes: rows.map((k) => +k[4]), lastEnd: rows.length ? rows[rows.length - 1][6] + 1 : null };
 }
 
-/** Is a bar of this timeframe closing in the current minute? */
-function barJustClosed(tf: string, symbol: string, nowMs: number): boolean {
+/**
+ * Cheap pre-check, before any bars are fetched: could a bar of this timeframe have closed in the
+ * previous minute? (The exact answer comes from the bars themselves: `barClosedJustNow`.)
+ */
+function barMayHaveClosed(tf: string, symbol: string, nowMs: number): boolean {
   const m = TF_MIN[tf];
   if (!m) return false;
-  if (symbol.startsWith('US:') && tf === '1d') {
-    // daily US bar: check right after the 16:00 New York close
-    return marketSession(nowMs - 60_000) === 'open' && marketSession(nowMs) !== 'open';
+  if (symbol.startsWith('US:')) {
+    // daily: right after the close · intraday: only while the session ran a minute ago
+    if (tf === '1d') return marketSession(nowMs - 60_000) === 'open' && marketSession(nowMs) !== 'open';
+    return marketSession(nowMs - 60_000) === 'open';
   }
-  const epochMin = Math.floor(nowMs / 60_000);
-  return epochMin % m === 1; // one minute after the boundary, so the bar is final
+  return Math.floor(nowMs / 60_000) % m === 1; // crypto bars are aligned to UTC
 }
 
 function toE(a: AlertRow): EAlert {
@@ -278,7 +293,7 @@ async function run(): Promise<Record<string, unknown>> {
   for (const [u, t] of Object.entries(tradesByUser)) portfolios[u] = computePortfolio(t);
 
   const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string } | null> = {};
-  const indicatorCache: Record<string, number[]> = {};
+  const indicatorCache: Record<string, { closes: number[]; lastEnd: number | null }> = {};
   let fired = 0;
 
   for (const a of alerts) {
@@ -319,10 +334,12 @@ async function run(): Promise<Record<string, unknown>> {
     }
     if (a.type === 'market') ctx.minutesToOpen = mto;
     if (a.type === 'indicator' && a.symbol && a.params.tf) {
-      if (!barJustClosed(a.params.tf, a.symbol, now)) continue;
+      if (!barMayHaveClosed(a.params.tf, a.symbol, now)) continue;
       const key = `${a.symbol}|${a.params.tf}`;
-      indicatorCache[key] ??= await closedCloses(a.symbol, a.params.tf);
-      const closes = indicatorCache[key];
+      indicatorCache[key] ??= await closedBars(a.symbol, a.params.tf);
+      const { closes, lastEnd } = indicatorCache[key];
+      // evaluate each bar once, in the minute after it closes (US daily: the pre-check already is that minute)
+      if (lastEnd != null && !barClosedJustNow(lastEnd, now)) continue;
       if (closes.length < 3) continue;
       if (a.params.indicator === 'rsi') {
         const r = rsiValues(closes, a.params.period ?? 14);
