@@ -298,7 +298,25 @@ export function SettingsPage() {
         <p className="text-xs text-muted">
           Charts by TradingView Lightweight Charts™ (Apache-2.0). ข้อมูลคริปโต: Binance public API · หุ้น US: Alpaca Market Data · อัตราแลกเปลี่ยน: ECB ผ่าน frankfurter.app
         </p>
+        <ScreenInfo />
       </Section>
     </Page>
   );
+}
+
+/** Screen measurements, for checking layout problems on a phone. */
+function ScreenInfo() {
+  const [info, setInfo] = useState('');
+  useEffect(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+    setInfo(
+      `จอ ${screen.width}×${screen.height} · หน้าแอป ${innerWidth}×${innerHeight} · ขอบบน ${parseFloat(cs.paddingTop)} ล่าง ${parseFloat(cs.paddingBottom)} · ${standalone ? 'แอปหน้าจอโฮม' : 'เบราว์เซอร์'}`,
+    );
+    probe.remove();
+  }, []);
+  return <p className="num text-[11px] text-muted">{info}</p>;
 }

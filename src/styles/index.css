@@ -45,16 +45,22 @@
   --down: #f2626f;
 }
 
+html {
+  background: var(--panel);
+}
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
-  background: var(--bg);
   color: var(--fg);
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
+}
+body,
+#root {
+  background: var(--bg);
 }
 body {
   font-family: var(--font-sans);
@@ -73,10 +79,7 @@ textarea {
 .app {
   /* pinned to the screen edges: on iPhone home-screen apps 100dvh stops short of the bottom */
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--app-h, 100dvh);
+  inset: 0;
   display: flex;
   flex-direction: column;
   padding-top: env(safe-area-inset-top);
