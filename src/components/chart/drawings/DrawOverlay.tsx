@@ -198,7 +198,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
           )}
           {canFinish && (
             <button
-              className="-my-1 ml-1 min-h-9 rounded-full bg-accent px-3 text-xs font-semibold text-on-accent"
+              className="act -my-1 ml-1 bg-accent text-on-accent"
               {...guard}
               onClick={() => {
                 if (useDrawings.getState().finish(useChart.getState().symbol))

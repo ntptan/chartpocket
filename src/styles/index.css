@@ -202,6 +202,14 @@ textarea {
 @utility label {
   @apply mb-1 block text-[13px] font-medium text-muted;
 }
+/* small action button inside chart panels (wave / position info, hints): one height, font and padding everywhere */
+@utility act {
+  @apply inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-opacity active:opacity-70 disabled:opacity-40;
+}
+/* buttons stacked in a panel's right column share one width */
+@utility act-side {
+  @apply min-w-[8.5rem];
+}
 @utility pill-up {
   @apply rounded-md bg-up/15 px-1.5 text-up;
 }

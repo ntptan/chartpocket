@@ -59,7 +59,7 @@ export function ReplayControls() {
         <b className="block truncate text-fg">{when}</b>
         ซ่อนอยู่ {r.hidden} แท่ง
       </span>
-      <button className="flex h-9 shrink-0 items-center rounded-full bg-panel2 px-3 text-xs font-semibold" aria-label="ออกจากโหมดย้อนดู" onClick={() => r.send('exit')}>
+      <button className="act bg-panel2" aria-label="ออกจากโหมดย้อนดู" onClick={() => r.send('exit')}>
         ออก
       </button>
     </div>
@@ -111,7 +111,7 @@ export function Header() {
           <div className="flex flex-1 items-center gap-2 text-fg">
             <Icon name="replay" size={18} className="shrink-0 text-accent-ink" />
             <span className="min-w-0 flex-1 text-[13px] leading-tight">แตะแท่งที่จะเริ่มย้อนดู — แท่งหลังจากนั้นจะถูกซ่อน</span>
-            <button className="flex h-9 shrink-0 items-center rounded-full bg-panel2 px-3 text-xs font-semibold" onClick={() => useReplay.getState().cancelPick()}>
+            <button className="act bg-panel2" onClick={() => useReplay.getState().cancelPick()}>
               ยกเลิก
             </button>
           </div>

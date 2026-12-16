@@ -130,13 +130,13 @@ export function WaveAssist() {
           <p className="mt-0.5 text-[12px] text-muted">แอปเลือกเฉพาะการนับที่ผ่านกฎ Elliott และยังไม่ถูกราคาล่าสุดหักล้าง ลองค้นย้อนไกลขึ้น หรือดูกราฟ timeframe ใหญ่ขึ้น</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {scope !== 'all' && (
-              <button className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink" onClick={() => st.requestSuggest(undefined, scope === 'screen' ? 'more' : 'all')}>
+              <button className="act bg-accent/15 text-accent-ink" onClick={() => st.requestSuggest(undefined, scope === 'screen' ? 'more' : 'all')}>
                 {scope === 'screen' ? 'ย้อนไกลขึ้น' : 'ค้นทั้งหมด'}
               </button>
             )}
             {bigger && (
               <button
-                className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+                className="act bg-accent/15 text-accent-ink"
                 onClick={() => {
                   useChart.getState().setTf(bigger);
                   st.requestSuggest(undefined, scope);

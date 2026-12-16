@@ -42,7 +42,7 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {d.type === 'elliott' && n === 4 && !diag && (
           <button
-            className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+            className="act bg-accent/15 text-accent-ink"
             onClick={() => st.update(d.id, { type: 'abc' })}
           >
             ดูเป็น A–B–C
@@ -50,14 +50,14 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
         )}
         {moveLast && (
           <button
-            className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+            className="act bg-accent/15 text-accent-ink"
             onClick={() => st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: b.extreme.time, price: b.extreme.price }] })}
           >
             ย้ายจุด {lastLabel} ไป {fmtPrice(b.extreme.price)}
           </button>
         )}
         <button
-          className="flex min-h-9 items-center rounded-full bg-panel2 px-3 text-xs font-semibold"
+          className="act bg-fg/10 text-fg"
           onClick={() => {
             st.select(null);
             st.requestSuggest(d.points[0].time);
@@ -132,7 +132,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             {sug.list[sug.i]?.reasons.length > 0 && <span className="block text-accent-ink">+ {sug.list[sug.i].reasons.join(' · ')}</span>}
           </span>
           {sug.list.length > 1 && (
-            <button className="flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-panel2 px-3 font-semibold text-fg" onClick={flip}>
+            <button className="act act-side bg-fg/10 text-fg" onClick={flip}>
               แบบอื่น <span className="num text-muted">{sug.i + 1}/{sug.list.length}</span>
             </button>
           )}
@@ -152,7 +152,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             ✓ ผ่านกฎ · <span className="font-semibold">{PATTERN_TH[w.pattern]}</span>
           </span>
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+            className={`inline-flex h-7 shrink-0 items-center justify-center rounded-full px-3 text-[11px] font-semibold act-side ${
               w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'
             }`}
           >
@@ -173,7 +173,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             {opts.diagonal ? 'นับเป็น Diagonal: คลื่น 4 ทับคลื่น 1 ได้ เส้นสองข้างบีบเข้าหากัน' : 'คลื่น 4 ทับคลื่น 1 แต่อาจเป็น Diagonal (ลิ่ม) ซึ่งทับได้'}
           </span>
           <button
-            className="flex min-h-9 shrink-0 items-center rounded-full bg-accent/15 px-3 font-semibold text-accent-ink"
+            className="act act-side bg-accent/15 text-accent-ink"
             onClick={() => st.update(d.id, { variant: opts.diagonal ? undefined : 'diagonal' })}
           >
             {opts.diagonal ? 'เป็นคลื่นปกติ' : 'ดูเป็น Diagonal'}
@@ -196,7 +196,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             )}
           </span>
           <button
-            className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
+            className="act act-side bg-accent/15 text-accent-ink"
             onClick={() => useUi.getState().open('alerts', { createPrice: strong.price })}
           >
             <Icon name="bell" size={14} /> เตือนที่เป้า
@@ -209,7 +209,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าราคาผ่าน' : 'นับผิดถ้าราคาผ่าน'} <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
           </span>
           <button
-            className={`flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
+            className={`act act-side ${linked ? 'bg-down text-white' : 'bg-down/10 text-down'}`}
             aria-pressed={!!linked}
             onClick={toggleAlert}
           >
@@ -217,7 +217,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
           </button>
         </div>
       )}
-      <div className="mt-1.5 flex items-center gap-1.5 border-t border-line pt-1.5">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-line pt-1.5">
         {(
           [
             ['targets', 'เป้า'],
@@ -227,16 +227,17 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         ).map(([k, label]) => (
           <button
             key={k}
-            className={`flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold ${show[k] ? 'bg-fg/10 text-fg' : 'text-muted line-through'}`}
+            className={`act px-2.5 ${show[k] ? 'bg-fg/10 text-fg' : 'text-muted ring-1 ring-line ring-inset'}`}
             aria-pressed={show[k]}
             onClick={() => toggleShow(k)}
           >
+            {show[k] && <span aria-hidden>✓</span>}
             {label}
           </button>
         ))}
         {done && !broken && !w.issues.length && (
           <button
-            className="ml-auto flex min-h-9 shrink-0 items-center rounded-full bg-accent px-3 text-xs font-semibold text-on-accent"
+            className="act ml-auto bg-accent text-on-accent lg:act-side"
             onClick={() => st.continueFrom(d)}
           >
             นับต่อ {kind === 'elliott' ? 'A–B–C' : '1–5'} →
@@ -311,13 +312,13 @@ function PositionInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button className="flex min-h-9 items-center gap-1 rounded-full bg-up/10 px-3 text-xs font-semibold text-up" onClick={() => alert(tg.price)}>
+        <button className="act bg-up/10 text-up" onClick={() => alert(tg.price)}>
           <Icon name="bell" size={14} /> เตือนที่เป้า
         </button>
-        <button className="flex min-h-9 items-center gap-1 rounded-full bg-down/10 px-3 text-xs font-semibold text-down" onClick={() => alert(stp.price)}>
+        <button className="act bg-down/10 text-down" onClick={() => alert(stp.price)}>
           <Icon name="bell" size={14} /> เตือนที่ stop
         </button>
-        <button className="ml-auto flex min-h-9 items-center rounded-full bg-fg/10 px-3 text-xs font-semibold" onClick={flip}>
+        <button className="act ml-auto bg-fg/10 text-fg" onClick={flip}>
           สลับเป็น {kind === 'long' ? 'Short' : 'Long'}
         </button>
       </div>

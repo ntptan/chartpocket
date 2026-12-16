@@ -142,3 +142,4 @@
   - พอร์ตรวมเป็น USD: `lib/portfolio/ccy.ts` (pure + test) `tradesInUsd(trades, thb)` แปลงเงินบาทด้วยเรตปัจจุบัน (บันทึกเป็น fxRate → ดูเป็น ฿ ได้ตัวเลขบาทตรง) · `usePortfolioView` คืน `res` (USD) + `usdTrades`, แถว `h`/`price` เป็นสกุลของหุ้นเอง, `value/cost/pnl/today` เป็น USD, `fx` = USD ต่อ 1 หน่วยสกุลหุ้น · หมวด `th` หุ้นไทย · กราฟการเติบโตแปลง closes ด้วย
   - TradeForm: ราคา (บาท), ภาษีปันผล 10%, งบ DCA แปลงตามสกุลหุ้น · CSV: `PTT.BK` → SET:PTT, ตัวเลือก "หุ้นไทย"
   - check-alerts v9: ราคาหุ้นไทยจาก Yahoo เสมอ, ข้ามตอนตลาดไทยปิด, อินดิเคเตอร์ตาม `setBarEnd`, alert พอร์ตแปลงบาทด้วย THB=X
+- [x] v1.20.1 — ปุ่มในแผงบนกราฟขนาดเท่ากัน: utility `act` (index.css: สูง 36px, text-xs semibold, px-3, กลาง) + `act-side` (กว้างเท่ากันสำหรับปุ่มคอลัมน์ขวา) ใช้ใน WaveInfo / PositionInfo / BrokenInfo / WaveAssist / Header replay / DrawOverlay — ปุ่มใหม่แบบนี้ให้ใช้ `act` · ชิป เป้า/อัตราส่วน/Channel: เปิด = ✓ พื้นจาง, ปิด = กรอบ (ไม่ขีดฆ่า)
