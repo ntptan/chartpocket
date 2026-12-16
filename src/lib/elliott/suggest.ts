@@ -1,6 +1,7 @@
 // "Help me count": find turning points with a ZigZag and propose wave counts that pass the Elliott rules.
 // A suggestion is a starting point for the user to adjust, never a forecast.
-import { analyzeWaves, waveBreak, type WaveKind } from './index';
+import { analyzeWaves, waveBreak, waveFit, type WaveKind } from './index';
+import { rsiValues } from '../indicators';
 
 export interface Bar {
   time: number;
@@ -8,6 +9,7 @@ export interface Bar {
   high: number;
   low: number;
   close: number;
+  volume?: number;
 }
 
 export interface Pivot {
@@ -22,6 +24,8 @@ export interface WaveSuggestion {
   kind: WaveKind;
   points: { index: number; time: number; price: number }[];
   score: number;
+  /** what speaks for this count besides the ratios (volume, RSI) */
+  reasons: string[];
 }
 
 /** Turning points of every move of at least `t` (0.05 = 5%), on highs and lows. */
@@ -67,16 +71,10 @@ export function zigzag(b: Bar[], t: number): Pivot[] {
   return piv;
 }
 
-// ratios that show up most often, per wave (index = wave number)
-const TYPICAL: Record<WaveKind, Record<number, number[]>> = {
-  elliott: { 2: [0.5, 0.618], 3: [1.618], 4: [0.382], 5: [1, 0.618] },
-  abc: { 2: [0.5, 0.618], 3: [1, 1.618] },
-};
-
 // ratios outside these are legal but too unusual to propose as a draft
 const RANGE: Record<WaveKind, Record<number, [number, number]>> = {
   elliott: { 2: [0.236, 0.886], 3: [1, 4.236], 4: [0.146, 0.786], 5: [0.382, 2.618] },
-  abc: { 2: [0.236, 1], 3: [0.618, 2.618] },
+  abc: { 2: [0.236, 1.382], 3: [0.618, 2.618] },
 };
 
 function score(kind: WaveKind, prices: number[], recent: boolean): number | null {
@@ -88,13 +86,46 @@ function score(kind: WaveKind, prices: number[], recent: boolean): number | null
     const [lo, hi] = RANGE[kind][r.wave] ?? [0, Infinity];
     if (r.value > hi || (r.wave !== running && r.value < lo)) return null;
   }
-  let s = 0;
-  for (const r of a.ratios) {
-    const near = Math.min(...(TYPICAL[kind][r.wave] ?? [r.value]).map((t) => Math.abs(r.value - t) / t));
-    s += Math.max(0, 1 - near * 2);
-  }
+  // closeness to the usual ratios for this pattern (zigzag / flat / impulse ...), less for each guideline missed
+  const f = waveFit(a.pattern, a.ratios) ?? 0;
   // fuller counts and counts that reach today are more useful
-  return s + prices.length * 0.3 + (recent ? 1 : 0);
+  return f * a.ratios.length - a.notes.length * 0.3 + prices.length * 0.3 + (recent ? 1 : 0);
+}
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+/**
+ * What else supports a count, from the bars between its points (`idx` = bar index of each point):
+ * wave 3 on the heaviest volume, and RSI weakening into the end of wave 5 or C (divergence).
+ */
+export function waveConfirm(kind: WaveKind, idx: number[], bars: Bar[]): { bonus: number; reasons: string[] } {
+  const reasons: string[] = [];
+  let bonus = 0;
+  const n = idx.length;
+  if (n < 2) return { bonus, reasons };
+  const dir = bars[idx[1]].close > bars[idx[0]].close ? 1 : -1;
+  const legVol = (i: number) => avg(bars.slice(idx[i - 1] + 1, idx[i] + 1).map((b) => b.volume ?? 0));
+  if (kind === 'elliott' && n >= 4) {
+    const v3 = legVol(3);
+    const others = [legVol(1), ...(n >= 6 ? [legVol(5)] : [])];
+    if (v3 > 0 && v3 > Math.max(...others) * 1.1) {
+      bonus += 0.5;
+      reasons.push('วอลุ่มคลื่น 3 สูงสุด');
+    }
+  }
+  // RSI divergence: price goes further, RSI does not
+  const [a, b] = kind === 'elliott' ? [3, 5] : [1, 3];
+  if (n > b) {
+    const rsi = rsiValues(bars.map((x) => x.close));
+    const ra = rsi[idx[a]];
+    const rb = rsi[idx[b]];
+    const further = dir * (bars[idx[b]].close - bars[idx[a]].close) > 0;
+    if (ra != null && rb != null && further && dir * (rb - ra) < -2) {
+      bonus += 0.5;
+      reasons.push(`RSI อ่อนแรงที่${kind === 'elliott' ? 'คลื่น 5' : ' C'} (divergence)`);
+    }
+  }
+  return { bonus, reasons };
 }
 
 /**
@@ -126,7 +157,12 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
       seen.add(key);
       const points = w.map((p) => ({ index: p.index, time: b[p.index].time, price: p.price }));
       if (waveBreak(kind, points, all)) return;
-      out.push({ kind, score: sc, points });
+      const c = waveConfirm(
+        kind,
+        w.map((p) => p.index),
+        b,
+      );
+      out.push({ kind, score: sc + c.bonus, points, reasons: c.reasons });
     };
     for (const n of [6, 5, 4, 3]) tryWindow('elliott', last, n);
     // a finished impulse followed by a correction that is still unfolding

@@ -4,7 +4,7 @@ import { useAlerts } from '../../../store/alertStore';
 import { toast, useUi } from '../../../store/uiStore';
 import { Icon } from '../../common/Icon';
 import { Confirm } from '../../layout/BottomSheet';
-import { analyzeWaves, waveBreak, WAVE_LABELS, type WaveBreak } from '../../../lib/elliott';
+import { analyzeWaves, PATTERN_TH, waveBreak, type WaveBreak } from '../../../lib/elliott';
 import { fmtPrice } from '../../../lib/format';
 import type { Candle, Drawing } from '../../../types';
 
@@ -14,11 +14,19 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
   const st = useDrawings.getState();
   const n = d.points.length;
   const abcDone = d.type === 'abc' && n === 4;
+  const diag = d.type === 'elliott' && d.variant === 'diagonal';
+  // the last point simply isn't the end yet: move it to the new extreme
+  const moveLast = (d.type === 'elliott' && n === 5) || (d.type === 'abc' && n >= 3);
+  const lastLabel = d.type === 'abc' ? (n === 4 ? 'C' : 'B') : '4';
   const why = abcDone
     ? 'ราคาไปต่อเลยจุด C แปลว่าคลื่น C ยังไม่จบ — ย้ายจุด C ไปที่ปลายใหม่ แล้วเป้ากลับตัวจะคำนวณใหม่'
-    : d.type !== 'elliott'
-      ? ''
-      : n === 3
+    : d.type === 'abc'
+      ? n === 3
+        ? 'ราคาวิ่งเลยจุด B ไปอีก แปลว่าคลื่น B ยังไม่จบ — ย้ายจุด B ไปปลายใหม่ (อาจกลายเป็น Flat)'
+        : 'B ไปไกลเกิน 138% ของ A — ไม่ใช่การปรับฐาน แนวโน้มเดิมน่าจะกลับมาแล้ว'
+      : diag && n === 4
+        ? 'ราคาลงเลยปลายคลื่น 2 — Diagonal ใช้ไม่ได้ ลองนับใหม่'
+        : n === 3
         ? 'คลื่น 2 ลงเลยจุด 0 แปลว่า 0→1 ไม่ใช่คลื่น 1 — แนวโน้มเดิมอาจยังไม่จบ'
         : n === 4
           ? 'ราคาย่อลงทับโซนคลื่น 1 แปลว่าช่วง 0→3 ไม่ใช่คลื่นขับเคลื่อน 5 คลื่น มักเป็นการปรับฐาน A–B–C ที่จบแล้ว และกำลังกลับทิศ'
@@ -30,7 +38,7 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
       </p>
       {why && <p className="mt-0.5 text-xs text-muted">{why}</p>}
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {d.type === 'elliott' && n === 4 && (
+        {d.type === 'elliott' && n === 4 && !diag && (
           <button
             className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
             onClick={() => st.update(d.id, { type: 'abc' })}
@@ -38,12 +46,12 @@ function BrokenInfo({ d, b }: { d: Drawing; b: WaveBreak }) {
             ดูเป็น A–B–C
           </button>
         )}
-        {((d.type === 'elliott' && n === 5) || abcDone) && (
+        {moveLast && (
           <button
             className="flex min-h-9 items-center rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
             onClick={() => st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: b.extreme.time, price: b.extreme.price }] })}
           >
-            ย้ายจุด {abcDone ? 'C' : '4'} ไป {fmtPrice(b.extreme.price)}
+            ย้ายจุด {lastLabel} ไป {fmtPrice(b.extreme.price)}
           </button>
         )}
         <button
@@ -65,16 +73,22 @@ const waveAlert = (id: string) => useAlerts.getState().alerts.find((a) => a.draw
 
 function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
   const kind = d.type as 'elliott' | 'abc';
+  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal' };
   const w = analyzeWaves(
     kind,
     d.points.map((p) => p.price),
+    opts,
   );
   const strong = w.targets.find((t) => t.strong);
-  const broken = waveBreak(kind, d.points, bars());
+  const broken = waveBreak(kind, d.points, bars(), opts);
+  const st = useDrawings.getState();
+  const show = { targets: d.show?.targets !== false, ratios: d.show?.ratios !== false, channel: d.show?.channel !== false };
+  const toggleShow = (k: keyof typeof show) => st.update(d.id, { show: { ...show, [k]: !show[k] } });
+  const done = (kind === 'elliott' && d.points.length === 6) || (kind === 'abc' && d.points.length === 4);
   const linked = useAlerts((s) => s.alerts.find((a) => a.drawingId === d.id && !a.deletedAt));
   // keep the alert on the break level as points move, the count is flipped or turned into A-B-C
   const want = w.invalid;
-  const side = w.dir > 0 ? 'down' : 'up';
+  const side = w.invalidSide > 0 ? 'up' : 'down';
   useEffect(() => {
     const a = waveAlert(d.id);
     if (!a) return;
@@ -104,14 +118,17 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
     if (!sug) return;
     const i = (sug.i + 1) % sug.list.length;
     const n = sug.list[i];
-    useDrawings.getState().update(d.id, { type: n.kind, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
+    useDrawings.getState().update(d.id, { type: n.kind, variant: undefined, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
     useDrawings.getState().setSuggestions({ ...sug, i });
   };
   return (
     <div className="absolute inset-x-2 top-[64px] z-10 rounded-xl bg-panel/95 px-3 py-2 text-sm shadow-lg ring-1 ring-line">
       {sug && (
         <div className="-mt-0.5 mb-1 flex items-center gap-2 border-b border-line pb-1.5 text-xs text-muted">
-          <span className="min-w-0 flex-1">ร่างจากแอป ลากจุดเพื่อปรับได้</span>
+          <span className="min-w-0 flex-1">
+            ร่างจากแอป ลากจุดเพื่อปรับได้
+            {sug.list[sug.i]?.reasons.length > 0 && <span className="block text-accent-ink">+ {sug.list[sug.i].reasons.join(' · ')}</span>}
+          </span>
           {sug.list.length > 1 && (
             <button className="flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-panel2 px-3 font-semibold text-fg" onClick={flip}>
               แบบอื่น <span className="num text-muted">{sug.i + 1}/{sug.list.length}</span>
@@ -128,11 +145,40 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
           ))}
         </ul>
       ) : (
-        <p className="text-up">
-          ✓ ผ่านกฎ Elliott{kind === 'elliott' ? ' ครบ' : ''} — นับถึง {WAVE_LABELS[kind][d.points.length - 1]}
+        <p className="flex items-center gap-2 text-up">
+          <span className="min-w-0 flex-1">
+            ✓ ผ่านกฎ · <span className="font-semibold">{PATTERN_TH[w.pattern]}</span>
+          </span>
+          <span
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              w.confidence === 'high' ? 'bg-up/15 text-up' : w.confidence === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'
+            }`}
+          >
+            ความน่าจะเป็น{w.confidence === 'high' ? 'สูง' : w.confidence === 'mid' ? 'กลาง' : 'ต่ำ'}
+          </span>
         </p>
       )}
-      {strong && !broken && (
+      {!broken && !w.issues.length && w.notes.length > 0 && (
+        <ul className="mt-0.5 space-y-0.5 text-xs text-yellow-500">
+          {w.notes.map((x, i) => (
+            <li key={i}>△ {x.text}</li>
+          ))}
+        </ul>
+      )}
+      {!broken && (w.canBeDiagonal || opts.diagonal) && (
+        <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+          <span className="min-w-0 flex-1">
+            {opts.diagonal ? 'นับเป็น Diagonal: คลื่น 4 ทับคลื่น 1 ได้ เส้นสองข้างบีบเข้าหากัน' : 'คลื่น 4 ทับคลื่น 1 แต่อาจเป็น Diagonal (ลิ่ม) ซึ่งทับได้'}
+          </span>
+          <button
+            className="flex min-h-9 shrink-0 items-center rounded-full bg-accent/15 px-3 font-semibold text-accent-ink"
+            onClick={() => st.update(d.id, { variant: opts.diagonal ? undefined : 'diagonal' })}
+          >
+            {opts.diagonal ? 'เป็นคลื่นปกติ' : 'ดูเป็น Diagonal'}
+          </button>
+        </div>
+      )}
+      {strong && !broken && show.targets && (
         <div className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-muted">
             {w.next === 'กลับตัว' ? 'เป้ากลับตัวที่พบบ่อย' : `เป้าคลื่น ${w.next} ที่พบบ่อย`}{' '}
@@ -140,6 +186,12 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
             <span className="num block text-xs">
               ช่วงที่ไปได้ {fmtPrice(Math.min(...w.targets.map((t) => t.price)))} – {fmtPrice(Math.max(...w.targets.map((t) => t.price)))}
             </span>
+            {w.zone && (
+              <span className="num block text-xs text-accent-ink">
+                ◆ โซนน่าจับตา {fmtPrice(w.zone.lo)}
+                {w.zone.hi - w.zone.lo > 1e-9 && `–${fmtPrice(w.zone.hi)}`} · {w.zone.why}
+              </span>
+            )}
           </span>
           <button
             className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 text-xs font-semibold text-accent-ink"
@@ -149,7 +201,7 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
           </button>
         </div>
       )}
-      {w.invalid != null && !broken && (
+      {w.invalid != null && !broken && show.targets && (
         <div className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-xs text-muted">
             {kind === 'abc' && d.points.length === 4 ? 'C ยังไม่จบถ้าราคาผ่าน' : 'นับผิดถ้าราคาผ่าน'} <span className="num font-semibold text-down">{fmtPrice(w.invalid)}</span>
@@ -163,6 +215,32 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
           </button>
         </div>
       )}
+      <div className="mt-1.5 flex items-center gap-1.5 border-t border-line pt-1.5">
+        {(
+          [
+            ['targets', 'เป้า'],
+            ['ratios', 'อัตราส่วน'],
+            ['channel', 'Channel'],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            className={`flex min-h-9 items-center rounded-full px-2.5 text-xs font-semibold ${show[k] ? 'bg-fg/10 text-fg' : 'text-muted line-through'}`}
+            aria-pressed={show[k]}
+            onClick={() => toggleShow(k)}
+          >
+            {label}
+          </button>
+        ))}
+        {done && !broken && !w.issues.length && (
+          <button
+            className="ml-auto flex min-h-9 shrink-0 items-center rounded-full bg-accent px-3 text-xs font-semibold text-on-accent"
+            onClick={() => st.continueFrom(d)}
+          >
+            นับต่อ {kind === 'elliott' ? 'A–B–C' : '1–5'} →
+          </button>
+        )}
+      </div>
     </div>
   );
 }

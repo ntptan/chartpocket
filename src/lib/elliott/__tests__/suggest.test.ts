@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suggestWaves, zigzag, type Bar } from '../suggest';
+import { suggestWaves, waveConfirm, zigzag, type Bar } from '../suggest';
 
 /** bars walking straight between the given closes, `steps` bars per leg, with a small high/low wick */
 function path(levels: number[], steps = 6): Bar[] {
@@ -57,14 +57,18 @@ describe('suggestWaves', () => {
     expect(kinds).toContain('abc:4');
   });
 
-  it('does not propose an A-B-C whose B goes past the start of A', () => {
+  it('B may pass the start of A (flat / expanded) but never by more than 138% of A', () => {
     const bars = path([100, 120, 108, 140, 127.8, 147.8, 135, 150, 130]);
-    for (const s of suggestWaves(bars)) if (s.kind === 'abc') expect(s.points[2].price).toBeLessThan(s.points[0].price);
+    for (const s of suggestWaves(bars, 10))
+      if (s.kind === 'abc') {
+        const [p0, pA, pB] = s.points.map((p) => p.price);
+        expect(Math.abs(pB - pA)).toBeLessThanOrEqual(1.382 * Math.abs(pA - p0) + 1e-9);
+      }
   });
 
   it('drops a count whose running leg is already too long', () => {
-    // B (still running) has already gone past the start of A
-    const bars = path([147.8, 135, 150]);
+    // B (still running) is already longer than 138% of A
+    const bars = path([147.8, 135, 155]);
     expect(suggestWaves(bars).filter((s) => s.kind === 'abc')).toEqual([]);
   });
 
@@ -82,5 +86,39 @@ describe('suggestWaves', () => {
   it('returns nothing for a flat market', () => {
     const bars = path([100, 100.1, 100, 100.1]);
     expect(suggestWaves(bars)).toEqual([]);
+  });
+});
+
+describe('confirmation from volume and RSI', () => {
+  // 0-1-2-3-4-5 up, 5 bars per leg
+  const levels = [100, 120, 108, 150, 135, 160];
+  const mk = (vol: (leg: number) => number, wave5Slow = false) => {
+    const out: Bar[] = [];
+    for (let k = 1; k < levels.length; k++) {
+      for (let s = k === 1 ? 0 : 1; s <= 5; s++) {
+        let c = levels[k - 1] + ((levels[k] - levels[k - 1]) * s) / 5;
+        // a slow grind up in wave 5: small up steps with pullbacks, so RSI stays lower than in wave 3
+        if (wave5Slow && k === 5 && s < 5) c = levels[4] + s * 2 - (s % 2) * 3;
+        out.push({ time: out.length * 60, open: c, high: c, low: c, close: c, volume: vol(k) });
+      }
+    }
+    return out;
+  };
+  const idx = [0, 5, 10, 15, 20, 25];
+
+  it('wave 3 on the highest volume earns a bonus and a reason', () => {
+    const c = waveConfirm('elliott', idx, mk((k) => (k === 3 ? 300 : 100)));
+    expect(c.bonus).toBeGreaterThan(0);
+    expect(c.reasons.join(' ')).toMatch(/วอลุ่ม/);
+  });
+
+  it('no volume data: no volume bonus', () => {
+    const c = waveConfirm('elliott', idx, mk(() => 0));
+    expect(c.reasons.join(' ')).not.toMatch(/วอลุ่ม/);
+  });
+
+  it('wave 5 making a new high on weaker RSI = divergence bonus', () => {
+    const c = waveConfirm('elliott', idx, mk(() => 0, true));
+    expect(c.reasons.join(' ')).toMatch(/RSI/);
   });
 });

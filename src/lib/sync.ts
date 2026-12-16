@@ -21,12 +21,19 @@ const drawingToRow = (d: Drawing, uid: string): Row => ({
   id: d.id,
   user_id: uid,
   symbol: d.symbol,
-  data: { type: d.type, points: d.points, color: d.color, locked: d.locked ?? false },
+  data: {
+    type: d.type,
+    points: d.points,
+    color: d.color,
+    locked: d.locked ?? false,
+    ...(d.variant ? { variant: d.variant } : {}),
+    ...(d.show ? { show: d.show } : {}),
+  },
   updated_at: ts(d.updatedAt),
   deleted_at: ts(d.deletedAt),
 });
 const rowToDrawing = (r: Row): Drawing => {
-  const data = r.data as { type: Drawing['type']; points: Drawing['points']; color: string; locked?: boolean };
+  const data = r.data as Pick<Drawing, 'type' | 'points' | 'color' | 'locked' | 'variant' | 'show'>;
   return {
     id: r.id as string,
     symbol: r.symbol as string,
@@ -34,6 +41,8 @@ const rowToDrawing = (r: Row): Drawing => {
     points: data.points,
     color: data.color,
     locked: data.locked,
+    ...(data.variant ? { variant: data.variant } : {}),
+    ...(data.show ? { show: data.show } : {}),
     updatedAt: ms(r.updated_at as string) ?? 0,
     deletedAt: ms(r.deleted_at as string),
   };

@@ -35,7 +35,13 @@ describe('waveBreak — has price already crossed the level that breaks the coun
     expect(waveBreak('elliott', down, [bar(4, 95, 101)])).toEqual({ level: 100, time: 4, extreme: { time: 4, price: 101 } });
   });
 
-  it('nothing to break for a finished count or abc', () => {
-    expect(waveBreak('abc', pts.slice(0, 3), [bar(5, 0, 1000)])).toBeNull();
+  it('nothing to break for a finished 1-5 count', () => {
+    const done = [...pts, { time: 5, price: 135 }, { time: 6, price: 170 }];
+    expect(waveBreak('elliott', done, [bar(7, 0, 1000)])).toBeNull();
+  });
+
+  it('A-B-C before C: going back past B breaks it', () => {
+    expect(waveBreak('abc', pts.slice(0, 3), [bar(5, 112, 130)])).toBeNull();
+    expect(waveBreak('abc', pts.slice(0, 3), [bar(5, 108, 130)])?.level).toBe(110);
   });
 });

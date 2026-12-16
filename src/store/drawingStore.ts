@@ -31,6 +31,8 @@ interface DrawingState {
   addPoint: (symbol: string, p: DrawingPoint) => Drawing | null;
   /** wave counts: keep the points placed so far as a finished drawing */
   finish: (symbol: string) => Drawing | null;
+  /** start the next count from the end of this one: A-B-C after a 1-5, a new 1-5 after an A-B-C */
+  continueFrom: (d: Drawing) => void;
   update: (id: string, p: Partial<Drawing>) => void;
   remove: (id: string) => void;
   removeAll: (symbol: string) => void;
@@ -93,6 +95,10 @@ export const useDrawings = create<DrawingState>()(
         const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color: waveColor(tool, color), updatedAt: Date.now() };
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
+      },
+      continueFrom: (d) => {
+        const last = d.points[d.points.length - 1];
+        set({ tool: d.type === 'elliott' ? 'abc' : 'elliott', pending: [{ time: last.time, price: last.price }], selectedId: null });
       },
       update: (id, p) =>
         set((s) => ({

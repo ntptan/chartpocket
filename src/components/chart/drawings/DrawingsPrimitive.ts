@@ -12,7 +12,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, waveBreak, WAVE_LABELS } from '../../../lib/elliott';
+import { analyzeWaves, waveBreak, waveChannel, WAVE_LABELS } from '../../../lib/elliott';
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -305,12 +305,41 @@ function drawWaves(
 ) {
   const kind = d.type as 'elliott' | 'abc';
   const prices = d.points.map((p) => p.price);
-  const w = analyzeWaves(kind, prices);
+  const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal' };
+  const show = { targets: d.show?.targets !== false, ratios: d.show?.ratios !== false, channel: d.show?.channel !== false };
+  const w = analyzeWaves(kind, prices, opts);
   // price already went through the level that breaks this count: no more targets, say so on the line
-  const broken = bars.length ? waveBreak(kind, d.points, bars) : null;
-  if (broken) w.targets = [];
+  const broken = bars.length ? waveBreak(kind, d.points, bars, opts) : null;
+  if (broken || !show.targets) {
+    w.targets = [];
+    w.zone = null;
+  }
   const bad = new Set(w.issues.map((i) => i.wave));
   const BAD = '#ef4444';
+  const right = W - 4;
+
+  // Elliott channel: faint dashed lines from their first point on to the right edge
+  const ch = show.channel && !broken ? waveChannel(kind, d.points, opts.diagonal) : null;
+  if (ch) {
+    ctx.save();
+    ctx.strokeStyle = d.color;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    for (const [p, q] of ch) {
+      const ax = g.x(p.time);
+      const ay = g.y(p.price);
+      const bx = g.x(q.time);
+      const by = g.y(q.price);
+      if (ax == null || ay == null || bx == null || by == null || bx === ax) continue;
+      const k = (by - ay) / (bx - ax);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(right, ay + k * (right - ax));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // legs
   for (let i = 1; i < xy.length; i++) {
@@ -321,9 +350,9 @@ function drawWaves(
     ctx.stroke();
   }
 
-  // ratio of each leg beside its middle, always shown, on a dark pill so candles don't hide it
+  // ratio of each leg beside its middle, on a dark pill so candles don't hide it
   ctx.font = `${selected ? 600 : 500} 10px system-ui, sans-serif`;
-  for (const r of w.ratios) {
+  for (const r of show.ratios ? w.ratios : []) {
     const a = xy[r.wave - 1];
     const b = xy[r.wave];
     // A-B-C ratios sit left of the leg, 1-5 ratios right of it, so two counts on the same legs don't collide
@@ -334,16 +363,31 @@ function drawWaves(
 
   // targets for the next wave: dashed levels from the last point to the right edge
   const last = xy[xy.length - 1];
-  const right = W - 4;
+  // where two ways of projecting agree: a shaded band (at least 6px tall so it shows)
+  if (w.zone) {
+    const y1 = g.y(w.zone.hi);
+    const y2 = g.y(w.zone.lo);
+    if (y1 != null && y2 != null) {
+      const mid = (y1 + y2) / 2;
+      const h = Math.max(6, Math.abs(y2 - y1));
+      ctx.save();
+      ctx.fillStyle = d.color;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(last.x, mid - h / 2, right - last.x, h);
+      ctx.restore();
+    }
+  }
   ctx.font = '600 10px system-ui, sans-serif';
   for (const t of w.targets) {
     const y = g.y(t.price);
     if (y == null) continue;
+    // the target inside the agreement band gets a mark
+    const inZone = w.zone && t.price >= w.zone.lo - 1e-9 && t.price <= w.zone.hi + 1e-9;
     ctx.globalAlpha = t.strong ? 0.95 : 0.55;
     ctx.strokeStyle = d.color;
     ctx.lineWidth = t.strong ? 1.6 : 1;
     ctx.setLineDash([5, 4]);
-    const text = `${w.next} ${t.ratio} · ${fmt(t.price)}`;
+    const text = `${w.next} ${t.ratio} · ${fmt(t.price)}${inZone ? ' ◆' : ''}`;
     const tw = ctx.measureText(text).width;
     // near the right edge the level starts further left, so its label still fits
     const x0 = Math.min(last.x, right - tw - 8);
@@ -355,7 +399,7 @@ function drawWaves(
     pillText(ctx, text, right - tw - 2, y - 3, d.color);
   }
   ctx.globalAlpha = 1;
-  if (w.invalid != null) {
+  if (w.invalid != null && (show.targets || broken)) {
     const y = g.y(w.invalid);
     if (y != null) {
       ctx.strokeStyle = BAD;

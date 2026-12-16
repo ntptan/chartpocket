@@ -53,6 +53,10 @@ export interface Drawing {
   points: DrawingPoint[];
   color: string;
   locked?: boolean;
+  /** Elliott 1–5 only: count it as a diagonal (wedge), where wave 4 may overlap wave 1 */
+  variant?: 'diagonal';
+  /** Elliott: what to draw besides the legs (all on when missing) */
+  show?: { targets?: boolean; ratios?: boolean; channel?: boolean };
   updatedAt: number;
   deletedAt?: number;
 }
