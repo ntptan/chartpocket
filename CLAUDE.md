@@ -30,6 +30,7 @@
 - iPhone (แอปบนหน้าจอโฮม): `#root` ต้องสูงกว่าจอ (`min-height: calc(100lvh + safe-area + 1px)`) ไม่งั้น WebKit วาง fixed nav ลอยเหลือแถบว่างด้านล่าง · ห้ามคำนวณจากขนาดจอเครื่องใดเครื่องหนึ่ง
 - sheet ไม่ autofocus ช่องพิมพ์ (`SymbolPicker` autoFocus=false) — ผู้ใช้ไม่อยากให้คีย์บอร์ดเด้งตอนเปิดหน้า
 - Supabase migration ใหม่ต้องเป็นไฟล์ใหม่ใน `supabase/migrations/` และรันซ้ำได้
+- เลื่อนกราฟขึ้นลง: lightweight-charts เลื่อนราคาได้เฉพาะตอน autoScale ปิด → ChartView จับการลากแนวตั้งครั้งแรก (pane หลัก, ไม่ใช่แกนราคา) ปิด autoScale แล้ว `setVisibleRange` เอง, ครั้งต่อไปให้ library ทำ (`vertTouchDrag: true`) · ปุ่ม "พอดีจอ" + แตะสองครั้ง = autoScale กลับ · เปลี่ยนหุ้น/timeframe = พอดีจอ
 - อัปเดตแอป (UpdateBanner.tsx): iPhone เปิดแอปจากหน้าจอโฮมแบบ resume ไม่ reload → เช็ก `reg.update()` ทุกครั้งที่ visibilitychange/focus/online (เว้น 30 วิ) · `checkForUpdate(manual)` ใช้ในตั้งค่า → แอป "ตรวจหาเวอร์ชันใหม่" · `__BUILD_TIME__` บอกว่าเครื่องรัน build ไหน · bump `version` ใน package.json ตามรอบ v1.x
 
 ## Phase

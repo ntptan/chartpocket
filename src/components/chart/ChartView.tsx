@@ -39,6 +39,7 @@ import { crosshairLabel, tickLabel, zonedToUtc } from '../../lib/time';
 import { fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { IndicatorLayer } from './indicatorSeries';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
+import { Icon } from '../common/Icon';
 import { DrawOverlay } from './drawings/DrawOverlay';
 
 // show the "drag to move" tip only the first few times a drawing is selected
@@ -123,7 +124,8 @@ export function ChartView() {
       rightPriceScale: { scaleMargins: { top: 0.08, bottom: 0.22 } },
       timeScale: { rightOffset: 6, barSpacing: 7, timeVisible: true, secondsVisible: false },
       handleScale: { axisPressedMouseMove: true, pinch: true, mouseWheel: true },
-      handleScroll: { horzTouchDrag: true, vertTouchDrag: false, pressedMouseMove: true, mouseWheel: true },
+      // drag moves the chart any way, like other chart apps; dragging the price axis stretches it
+      handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true },
       kineticScroll: { touch: true, mouse: false },
     });
     chartRef.current = chart;
@@ -139,6 +141,7 @@ export function ChartView() {
     const onDbl = () => {
       chart.timeScale().resetTimeScale();
       chart.priceScale('right').setAutoScale(true);
+      setAutoFit(true);
     };
     chart.subscribeDblClick(onDbl);
     return () => {
@@ -147,6 +150,82 @@ export function ChartView() {
       chartRef.current = null;
     };
   }, []);
+
+  // ---------- price fit ----------
+  // dragging up/down (or stretching the price axis) turns auto-fit off; show a button to bring it back
+  const [autoFit, setAutoFit] = useState(true);
+  useEffect(() => {
+    const el = host.current!;
+    const check = () => setAutoFit(chartRef.current?.priceScale('right').options().autoScale ?? true);
+    el.addEventListener('pointerup', check);
+    el.addEventListener('touchend', check);
+    el.addEventListener('wheel', check, { passive: true });
+    return () => {
+      el.removeEventListener('pointerup', check);
+      el.removeEventListener('touchend', check);
+      el.removeEventListener('wheel', check);
+    };
+  }, []);
+  // the chart library only drags prices once auto-fit is off, so the first up/down drag turns it off and moves the prices itself
+  useEffect(() => {
+    const el = host.current!;
+    let g: { id: number; x: number; y: number; from: number; to: number; perPx: number; vertical: boolean | null } | null = null;
+    const down = (e: PointerEvent) => {
+      const chart = chartRef.current;
+      const s = mainRef.current;
+      if (!chart || !s || g || useDrawings.getState().tool) return;
+      const ps = chart.priceScale('right');
+      if (!ps.options().autoScale) return; // already free: the library drags it
+      const r = el.getBoundingClientRect();
+      const y = e.clientY - r.top;
+      // main pane only, and not on the price axis (dragging there stretches)
+      if (y > chart.panes()[0].getHeight() || e.clientX - r.left > r.width - ps.width()) return;
+      const range = ps.getVisibleRange();
+      const a = s.coordinateToPrice(0);
+      const b = s.coordinateToPrice(100);
+      if (!range || a == null || b == null) return;
+      g = { id: e.pointerId, x: e.clientX, y: e.clientY, from: range.from, to: range.to, perPx: ((a as number) - (b as number)) / 100, vertical: null };
+    };
+    const move = (e: PointerEvent) => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x;
+      const dy = e.clientY - g.y;
+      if (g.vertical === null) {
+        if (Math.hypot(dx, dy) < 8) return;
+        // mostly sideways: leave it to the library and keep auto-fit
+        g.vertical = Math.abs(dy) > Math.abs(dx) * 0.5;
+        if (!g.vertical) return void (g = null);
+        chartRef.current?.priceScale('right').setAutoScale(false);
+        setAutoFit(false);
+      }
+      chartRef.current?.priceScale('right').setVisibleRange({ from: g.from + dy * g.perPx, to: g.to + dy * g.perPx });
+    };
+    const end = (e: PointerEvent) => {
+      if (g && e.pointerId === g.id) g = null;
+    };
+    const second = (e: PointerEvent) => {
+      // a second finger means pinch: stop
+      if (g && e.pointerId !== g.id) g = null;
+    };
+    el.addEventListener('pointerdown', second, true);
+    el.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      el.removeEventListener('pointerdown', second, true);
+      el.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, []);
+  const fitPrice = () => {
+    chartRef.current?.priceScale('right').setAutoScale(true);
+    setAutoFit(true);
+  };
+  // a new symbol or timeframe starts fitted
+  useEffect(fitPrice, [symbol, tf]);
 
   // ---------- theme / colors / time zone ----------
   useEffect(() => {
@@ -621,6 +700,14 @@ export function ChartView() {
         />
       )}
       {!placing && selectedId && <DrawingToolbar />}
+      {!autoFit && !placing && (
+        <button
+          className="absolute right-[72px] bottom-9 z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"
+          onClick={fitPrice}
+        >
+          <Icon name="refresh" size={14} /> พอดีจอ
+        </button>
+      )}
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">กำลังโหลด…</div>
       )}
