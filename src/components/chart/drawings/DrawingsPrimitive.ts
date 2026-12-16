@@ -99,6 +99,8 @@ interface State {
   hoverPoint: DrawingPoint | null;
   selectedId: string | null;
   hidden: boolean;
+  /** off: no wave targets at all */
+  waveTargets: boolean;
 }
 
 let H = 0; // pane height of the current frame (set in draw)
@@ -126,6 +128,7 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 }
 
 class Renderer implements IPrimitivePaneRenderer {
+  private waveFocus: string | null = null;
   constructor(private src: DrawingsPrimitive) {}
 
   draw(target: CanvasRenderingTarget2D): void {
@@ -135,6 +138,12 @@ class Renderer implements IPrimitivePaneRenderer {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width;
       H = mediaSize.height;
+      // only one wave count shows its targets, so it is clear whose they are: the selected one, else the latest
+      const isWave = (d: Drawing) => d.type === 'elliott' || d.type === 'abc';
+      const sel = s.drawings.find((d) => d.id === s.selectedId && isWave(d));
+      let focus = sel ?? null;
+      if (!focus) for (const d of s.drawings) if (isWave(d) && (!focus || d.updatedAt > focus.updatedAt)) focus = d;
+      this.waveFocus = s.waveTargets ? (focus?.id ?? null) : null;
       for (const d of s.drawings) this.drawOne(ctx, W, d, d.id === s.selectedId);
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
@@ -181,7 +190,7 @@ class Renderer implements IPrimitivePaneRenderer {
       ctx.stroke();
       ctx.fillText(fmt(d.points[0].price), 6, y - 4);
     } else if ((d.type === 'elliott' || d.type === 'abc') && xy.length >= 2 && xy.every((p) => p.x != null)) {
-      drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : []);
+      drawWaves(g, ctx, W, d, xy as { x: number; y: number }[], selected, fmt, d.id !== '_' ? this.src.bars() : [], d.id === '_' || d.id === this.waveFocus);
     } else if (xy.length >= 2 && xy.every((p) => p.x != null)) {
       const [a, b] = xy as { x: number; y: number }[];
       if (d.type === 'trend') {
@@ -309,11 +318,19 @@ function drawWaves(
   selected: boolean,
   fmt: (v: number) => string,
   bars: Candle[],
+  /** the count whose targets / break level / channel are drawn (one at a time) */
+  focus: boolean,
 ) {
   const kind = d.type as 'elliott' | 'abc';
+  // every level says which count it belongs to
+  const tag = kind === 'abc' ? 'A–B–C' : d.variant === 'diagonal' ? 'Diagonal' : '1–5';
   const prices = d.points.map((p) => p.price);
   const opts = { diagonal: kind === 'elliott' && d.variant === 'diagonal' };
-  const show = { targets: d.show?.targets !== false, ratios: d.show?.ratios !== false, channel: d.show?.channel !== false };
+  const show = {
+    targets: focus && d.show?.targets !== false,
+    ratios: d.show?.ratios !== false,
+    channel: focus && d.show?.channel !== false,
+  };
   const w = analyzeWaves(kind, prices, opts);
   // price already went through the level that breaks this count: no more targets, say so on the line
   const broken = bars.length ? waveBreak(kind, d.points, bars, opts) : null;
@@ -394,7 +411,7 @@ function drawWaves(
     ctx.strokeStyle = d.color;
     ctx.lineWidth = t.strong ? 1.6 : 1;
     ctx.setLineDash([5, 4]);
-    const text = `${w.next} ${t.ratio} · ${fmt(t.price)}${inZone ? ' ◆' : ''}`;
+    const text = `${tag} · ${w.next} ${t.ratio} · ${fmt(t.price)}${inZone ? ' ◆' : ''}`;
     const tw = ctx.measureText(text).width;
     // near the right edge the level starts further left, so its label still fits
     const x0 = Math.min(last.x, right - tw - 8);
@@ -406,7 +423,7 @@ function drawWaves(
     pillText(ctx, text, right - tw - 2, y - 3, d.color);
   }
   ctx.globalAlpha = 1;
-  if (w.invalid != null && (show.targets || broken)) {
+  if (w.invalid != null && show.targets) {
     const y = g.y(w.invalid);
     if (y != null) {
       ctx.strokeStyle = BAD;
@@ -414,13 +431,15 @@ function drawWaves(
       ctx.globalAlpha = broken ? 1 : 0.7;
       ctx.setLineDash(broken ? [] : [2, 3]);
       const abcDone = kind === 'abc' && d.points.length === 4;
-      const text = broken
-        ? abcDone
-          ? `ผ่าน C ${fmt(w.invalid)} แล้ว · C ยังไม่จบ`
-          : `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้`
-        : abcDone
-          ? `C ยังไม่จบถ้าผ่าน ${fmt(w.invalid)}`
-          : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`;
+      const text = `${tag} · ${
+        broken
+          ? abcDone
+            ? `ผ่าน C ${fmt(w.invalid)} แล้ว · C ยังไม่จบ`
+            : `หลุด ${fmt(w.invalid)} แล้ว · นับนี้ใช้ไม่ได้`
+          : abcDone
+            ? `C ยังไม่จบถ้าผ่าน ${fmt(w.invalid)}`
+            : `นับผิดถ้าผ่าน ${fmt(w.invalid)}`
+      }`;
       const tw = ctx.measureText(text).width;
       ctx.beginPath();
       ctx.moveTo(Math.min(last.x, right - tw - 8), y);
@@ -471,6 +490,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     hoverPoint: null,
     selectedId: null,
     hidden: false,
+    waveTargets: true,
   };
   geo: Geometry | null = null;
   private requestUpdate: (() => void) | null = null;

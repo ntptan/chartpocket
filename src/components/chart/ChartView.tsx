@@ -133,7 +133,8 @@ export function ChartView() {
       ...themeOptions(useSettings.getState().theme === 'dark'),
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { scaleMargins: { top: 0.08, bottom: 0.22 } },
-      timeScale: { rightOffset: 6, barSpacing: 7, timeVisible: true, secondsVisible: false },
+      // minBarSpacing below the default 0.5 so a long wave count fits on a short timeframe ("ไปที่คลื่น")
+      timeScale: { rightOffset: 6, barSpacing: 7, minBarSpacing: 0.1, timeVisible: true, secondsVisible: false },
       handleScale: { axisPressedMouseMove: true, pinch: true, mouseWheel: true },
       // drag moves the chart any way, like other chart apps; dragging the price axis stretches it
       handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true },
@@ -405,44 +406,110 @@ export function ChartView() {
     };
   }, [symbol, tf, reload, alpacaKey, volData, flush]);
 
-  // ---------- infinite scroll: load older bars ----------
+  // ---------- older bars: infinite scroll, and "ไปที่คลื่น" when a count is further back ----------
+  /** loads one page of older bars: >0 = bars added, 0 = no more, -1 = busy / not now */
+  const loadOlder = useCallback((): Promise<number> => {
+    const c = candlesRef.current;
+    if (loadingMore.current || fullRef.current) return Promise.resolve(-1);
+    if (exhausted.current || !c.length || c.length >= MAX_BARS) return Promise.resolve(0);
+    const chart = chartRef.current!;
+    loadingMore.current = true;
+    const sym = useChart.getState().symbol;
+    const ctf = useChart.getState().tf;
+    return providerFor(sym)
+      .getCandles(sym, ctf, { endTime: c[0].time, limit: 500 })
+      .then((older) => {
+        if (sym !== useChart.getState().symbol || ctf !== useChart.getState().tf) return -1;
+        const fresh = older.filter((o) => o.time < c[0].time);
+        if (!fresh.length) {
+          exhausted.current = true;
+          return 0;
+        }
+        const vr = chart.timeScale().getVisibleLogicalRange();
+        const merged = [...fresh, ...candlesRef.current].slice(0, MAX_BARS);
+        candlesRef.current = merged;
+        haRef.current = heikinAshi(merged);
+        mainRef.current?.setData(toMainRef.current(merged));
+        volRef.current?.setData(volData(merged));
+        indRef.current?.setAll(merged);
+        if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + fresh.length, to: vr.to + fresh.length });
+        setDataVersion((v) => v + 1);
+        return fresh.length;
+      })
+      .catch(() => 0)
+      .finally(() => {
+        // simple debounce so fast swipes don't hammer the API
+        setTimeout(() => (loadingMore.current = false), 400);
+      });
+  }, [volData]);
+
   useEffect(() => {
     const chart = chartRef.current!;
     const onRange = (range: { from: number; to: number } | null) => {
-      if (!range || range.from > 30 || loadingMore.current || exhausted.current || fullRef.current) return;
-      const c = candlesRef.current;
-      if (!c.length || c.length >= MAX_BARS) return;
-      loadingMore.current = true;
-      const sym = useChart.getState().symbol;
-      const ctf = useChart.getState().tf;
-      providerFor(sym)
-        .getCandles(sym, ctf, { endTime: c[0].time, limit: 500 })
-        .then((older) => {
-          if (sym !== useChart.getState().symbol || ctf !== useChart.getState().tf) return;
-          const fresh = older.filter((o) => o.time < c[0].time);
-          if (!fresh.length) {
-            exhausted.current = true;
-            return;
-          }
-          const vr = chart.timeScale().getVisibleLogicalRange();
-          const merged = [...fresh, ...candlesRef.current].slice(0, MAX_BARS);
-          candlesRef.current = merged;
-          haRef.current = heikinAshi(merged);
-          mainRef.current?.setData(toMainRef.current(merged));
-          volRef.current?.setData(volData(merged));
-          indRef.current?.setAll(merged);
-          if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + fresh.length, to: vr.to + fresh.length });
-          setDataVersion((v) => v + 1);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          // simple debounce so fast swipes don't hammer the API
-          setTimeout(() => (loadingMore.current = false), 400);
-        });
+      if (!range || range.from > 30) return;
+      void loadOlder();
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     return () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
-  }, [volData]);
+  }, [loadOlder]);
+
+  // the latest wave count of this symbol, when none of it is on screen (switched to a shorter timeframe, scrolled away)
+  const [offWave, setOffWave] = useState<{ id: string; side: 'left' | 'right' } | null>(null);
+  useEffect(() => {
+    const chart = chartRef.current!;
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const geo = primRef.current?.geo;
+      const st = useDrawings.getState();
+      const sym = useChart.getState().symbol;
+      let d: (typeof st.drawings)[number] | null = null;
+      for (const x of st.drawings)
+        if (x.symbol === sym && !x.deletedAt && (x.type === 'elliott' || x.type === 'abc') && (!d || x.updatedAt > d.updatedAt)) d = x;
+      if (!geo || !d || st.hidden || !candlesRef.current.length || useReplay.getState().mode !== 'off') return setOffWave(null);
+      const w = chart.timeScale().width();
+      const xs = d.points.map((p) => geo.x(p.time));
+      const id = d.id;
+      const side = xs.every((x) => x == null || x < 0) ? 'left' : xs.every((x) => x != null && x > w) ? 'right' : null;
+      setOffWave((o) => (side == null ? null : o?.id === id && o.side === side ? o : { id, side }));
+    };
+    const later = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    later();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(later);
+    const unsub = useDrawings.subscribe((s, p) => (s.drawings !== p.drawings || s.hidden !== p.hidden) && later());
+    return () => {
+      cancelAnimationFrame(raf);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(later);
+      unsub();
+    };
+  }, [dataVersion, symbol, tf]);
+
+  const jumpToWave = async (id: string) => {
+    const d = useDrawings.getState().drawings.find((x) => x.id === id);
+    const chart = chartRef.current;
+    if (!d || !chart) return;
+    const t0 = Math.min(...d.points.map((p) => p.time));
+    const t1 = Math.max(...d.points.map((p) => p.time));
+    // the count starts before the loaded bars: fetch older pages until it is covered
+    for (let k = 0; k < 40 && candlesRef.current.length && candlesRef.current[0].time > t0; k++) {
+      const n = await loadOlder();
+      if (n === 0) break;
+      if (n < 0) await new Promise((r) => setTimeout(r, 250));
+    }
+    const geo = primRef.current?.geo;
+    const c = candlesRef.current;
+    if (!geo || !c.length) return;
+    const l0 = geo.bars(c[0].time, t0);
+    const l1 = geo.bars(c[0].time, t1);
+    if (l0 == null || l1 == null) return;
+    const span = Math.max(l1 - l0, 5);
+    // room on the right for the next wave's targets
+    chart.timeScale().setVisibleLogicalRange({ from: l0 - span * 0.15, to: l1 + Math.max(span * 0.45, 8) });
+    fitPrice();
+    useDrawings.getState().select(id);
+  };
 
   // ---------- indicators ----------
   useEffect(() => {
@@ -470,6 +537,7 @@ export function ChartView() {
   const pending = useDrawings((s) => s.pending);
   const selectedId = useDrawings((s) => s.selectedId);
   const hidden = useDrawings((s) => s.hidden);
+  const waveTargets = useDrawings((s) => s.waveTargets);
 
   useEffect(() => {
     primRef.current?.setState({
@@ -478,8 +546,9 @@ export function ChartView() {
       pendingType: tool,
       selectedId,
       hidden,
+      waveTargets,
     });
-  }, [drawings, pending, tool, selectedId, hidden, symbol, dataVersion]);
+  }, [drawings, pending, tool, selectedId, hidden, waveTargets, symbol, dataVersion]);
 
   // tap to select a drawing / handle (when no tool is active)
   useEffect(() => {
@@ -797,6 +866,16 @@ export function ChartView() {
         />
       )}
       {!placing && selectedId && <DrawingToolbar bars={() => candlesRef.current} tick={dataVersion} />}
+      {offWave && !placing && !selectedId && (
+        <button
+          className={`absolute top-3 z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent shadow-lg ${offWave.side === 'left' ? 'left-3' : 'right-[72px]'}`}
+          onClick={() => void jumpToWave(offWave.id)}
+        >
+          {offWave.side === 'left' && <Icon name="back" size={16} />}
+          <Icon name="wave" size={16} /> ไปที่คลื่น
+          {offWave.side === 'right' && <Icon name="next" size={16} />}
+        </button>
+      )}
       {!autoFit && !placing && (
         <button
           // bottom of the price pane, above any indicator panes (RSI, MACD…)

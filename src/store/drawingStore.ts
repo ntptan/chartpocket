@@ -21,6 +21,9 @@ interface DrawingState {
   pending: DrawingPoint[];
   selectedId: string | null;
   hidden: boolean;
+  /** wave counts: draw the next-wave targets / break level / channel (of the count in focus) */
+  waveTargets: boolean;
+  setWaveTargets: (v: boolean) => void;
   color: string;
   /** snap points to the nearest open/high/low/close */
   magnet: boolean;
@@ -124,13 +127,15 @@ export const useDrawings = create<DrawingState>()(
         })),
       select: (selectedId) => set({ selectedId }),
       setHidden: (hidden) => set({ hidden }),
+      waveTargets: true,
+      setWaveTargets: (waveTargets) => set({ waveTargets }),
       setColor: (color) => set({ color }),
       replaceAll: (drawings) => set({ drawings }),
     }),
     {
       name: 'cp-drawings',
       version: 2,
-      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet }),
+      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet, waveTargets: s.waveTargets }),
       // v2: A-B-C counts drawn before they had their own color
       migrate: (old, from) => {
         const st = old as { drawings?: Drawing[] };

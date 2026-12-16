@@ -93,4 +93,6 @@
   - คีย์ลัด `lib/shortcuts.ts` (`shortcutFor` pure + test, `SHORTCUT_HELP`) ต่อ store ใน `useShortcuts` (App.tsx): `/` Ctrl+K ค้นหา · 1–9 timeframe · Alt+1–5 หมวด (อ่าน `e.code` เพราะ Mac) · Delete ลบเส้นที่เลือก · Ctrl+Z · Esc · ? · ไม่ทำงานตอนพิมพ์ในช่อง / ตอนมี dialog
   - เมาส์: `cursor: pointer`, hover, scrollbar บาง (`@media (hover: hover)`) · บนคอมเลือกข้อความได้
   - lightweight-charts 5.4 `logicalToCoordinate(ไม่ใช่จำนวนเต็ม)` คืน 0 → `Geometry.x` คำนวณจากแท่งเต็มสองข้างแล้วเฉลี่ย (ไม่งั้นเส้นที่วางบน 1D ไปกองขอบซ้ายตอนดู 1W/1M)
+  - คลื่นหลายชุด: เป้า/จุดนับผิด/channel วาดทีละชุด = ชุดที่เลือก ไม่งั้นชุดที่แก้ล่าสุด (`waveFocus` ใน Renderer) · ป้ายขึ้นต้น "1–5 ·" / "A–B–C ·" / "Diagonal ·" · สวิตช์รวม `waveTargets` (drawingStore, persist) ใน DrawRail ปุ่ม target + DrawSheet
+  - "ไปที่คลื่น" (ChartView `offWave` / `jumpToWave`): ชุดล่าสุดอยู่นอกจอทั้งชุด → ปุ่มมุมบน · โหลดแท่งเก่า (`loadOlder`, ใช้ร่วมกับ infinite scroll) จนครอบจุดแรก แล้ว `setVisibleLogicalRange` + พอดีจอ + เลือกชุดนั้น · `minBarSpacing: 0.1` ให้ซูมออกพอสำหรับคลื่นยาวบน tf เล็ก
   - อย่ารัน `prettier --write` ทั้งไฟล์ (ไม่มี config — จัดรูปแบบใหม่ทั้งไฟล์)

@@ -91,6 +91,7 @@ export function DrawSheet() {
   const hidden = useDrawings((s) => s.hidden);
   const color = useDrawings((s) => s.color);
   const magnet = useDrawings((s) => s.magnet);
+  const waveTargets = useDrawings((s) => s.waveTargets);
   const [ask, setAsk] = useState(false);
   const st = useDrawings.getState();
 
@@ -147,8 +148,14 @@ export function DrawSheet() {
           ))}
         </div>
       </div>
-      <div className="mt-2 rounded-xl bg-panel2/60 px-3">
+      <div className="mt-2 divide-y divide-line rounded-xl bg-panel2/60 px-3">
         <Switch label="แม่เหล็ก" hint="ดูดจุดเข้าราคาเปิด/สูง/ต่ำ/ปิดของแท่ง" on={magnet} set={st.setMagnet} />
+        <Switch
+          label="เป้าคลื่น Elliott"
+          hint="เส้นเป้า / จุดนับผิด ของคลื่นที่เลือกอยู่ (หรือที่แก้ล่าสุด) ทีละอัน"
+          on={waveTargets}
+          set={st.setWaveTargets}
+        />
       </div>
 
       <div className="mt-5 flex items-center gap-1">

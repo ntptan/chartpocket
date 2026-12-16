@@ -45,6 +45,7 @@ export function DrawRail() {
   const tool = useDrawings((s) => s.tool);
   const magnet = useDrawings((s) => s.magnet);
   const hidden = useDrawings((s) => s.hidden);
+  const waveTargets = useDrawings((s) => s.waveTargets);
   const all = useDrawings((s) => s.drawings);
   const symbol = useChart((s) => s.symbol);
   const count = useMemo(() => all.filter((d) => d.symbol === symbol && !d.deletedAt).length, [all, symbol]);
@@ -67,6 +68,12 @@ export function DrawRail() {
       ))}
       <div className="my-1 h-px w-7 bg-line" />
       <RailBtn icon="wave" label="ช่วยนับคลื่น Elliott" tone="accent" onClick={() => st.requestSuggest()} />
+      <RailBtn
+        icon="target"
+        label={waveTargets ? 'เป้าคลื่น Elliott: แสดง (กดเพื่อซ่อน)' : 'เป้าคลื่น Elliott: ซ่อนอยู่ (กดเพื่อแสดง)'}
+        on={waveTargets}
+        onClick={() => st.setWaveTargets(!waveTargets)}
+      />
       <RailBtn icon="magnet" label={magnet ? 'แม่เหล็ก: เปิด' : 'แม่เหล็ก: ปิด'} on={magnet} onClick={() => st.setMagnet(!magnet)} />
       <div className="mt-auto flex flex-col items-center gap-1">
         <RailBtn icon="undo" label="ย้อนกลับ (Ctrl+Z)" onClick={() => st.undo(symbol)} />
