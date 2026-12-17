@@ -188,6 +188,7 @@ class Renderer implements IPrimitivePaneRenderer {
       let focus = sel ?? null;
       if (!focus) for (const d of shown) if (isWave(d) && (!focus || d.updatedAt > focus.updatedAt)) focus = d;
       this.waveFocus = s.waveTargets ? (focus?.id ?? null) : null;
+      labelSlots.length = 0;
       for (const d of shown) this.drawOne(ctx, W, d, d.id === s.selectedId, d.id === s.hoverId);
       // in-progress drawing (first point placed, preview to finger)
       if (s.pendingType && s.pending.length) {
@@ -546,6 +547,9 @@ function pillText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
 }
 
 /** Elliott count: legs (red when a rule is broken), wave labels, ratios, and the next wave's targets. */
+/** wave labels drawn so far in this frame, so counts that share a point don't print on top of each other */
+const labelSlots: { x: number; y: number }[] = [];
+
 function drawWaves(
   g: Geometry,
   ctx: CanvasRenderingContext2D,
@@ -763,7 +767,10 @@ function drawWaves(
     const up = i === 0 ? w.dir < 0 : (i % 2 === 1) === w.dir > 0;
     // A-B-C labels sit one ring further out, so a shared point shows both (e.g. 5 and 0, or 2 and A)
     const off = corrective ? 36 : 15;
-    const cy = xy[i].y + (up ? -off : off);
+    let cy = xy[i].y + (up ? -off : off);
+    // another count already put a label here (nested counts share points, e.g. X and (0)): step further out
+    for (let k = 0; k < 4 && labelSlots.some((q) => Math.abs(q.x - xy[i].x) < 18 && Math.abs(q.y - cy) < 18); k++) cy += up ? -21 : 21;
+    labelSlots.push({ x: xy[i].x, y: cy });
     const broke = bad.has(i);
     const label = waveLabel(kind, i, d.labels);
     if (d.noRing) {

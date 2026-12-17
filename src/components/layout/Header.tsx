@@ -3,6 +3,7 @@ import { useDrawings } from '../../store/drawingStore';
 import { useUi } from '../../store/uiStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useHover, useLast } from '../chart/ChartView';
+import { chartCtl } from '../chart/chartCtl';
 import { fmtPct, fmtPrice, fmtVol } from '../../lib/format';
 import { isStock, shortName } from '../../lib/data/symbols';
 import { MarketBadge } from '../markets/MarketsPage';
@@ -119,6 +120,8 @@ export function Header() {
           <ReplayControls />
         ) : bar ? (
           <>
+            {/* clipped on narrow phones so the alert + close buttons always stay on screen */}
+            <div className="flex min-w-0 flex-1 gap-2.5 overflow-hidden min-[420px]:gap-3">
             <span>
               เปิด <b className="text-fg">{fmtPrice(bar.open)}</b>
             </span>
@@ -134,14 +137,23 @@ export function Header() {
             <span className="hidden sm:inline">
               Vol <b className="text-fg">{fmtVol(bar.volume)}</b>
             </span>
+            </div>
             {hoverPrice != null && (
               <button
-                className="ml-auto flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-accent px-3 font-semibold text-on-accent"
+                className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-full bg-accent font-semibold text-on-accent min-[420px]:px-2.5"
                 onClick={() => open('alerts', { createPrice: hoverPrice })}
+                aria-label={`ตั้งเตือนที่ ${fmtPrice(hoverPrice)}`}
               >
-                <Icon name="bell" size={14} /> เตือนที่ {fmtPrice(hoverPrice)}
+                <Icon name="bell" size={15} /> <span className="hidden min-[420px]:inline">{fmtPrice(hoverPrice)}</span>
               </button>
             )}
+            <button
+              className={`-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-panel2 text-fg`}
+              onClick={() => chartCtl.clearCrosshair()}
+              aria-label="ปิดเส้นกากบาท กลับไปที่ปุ่มเครื่องมือ"
+            >
+              <Icon name="x" size={16} />
+            </button>
           </>
         ) : (
           <div className="no-scrollbar -mx-2 flex flex-1 gap-2 overflow-x-auto px-2 text-fg">

@@ -1,5 +1,6 @@
 // "RSI หลาย TF": for 4h / 1D / 1W / 1M, the prices where RSI reaches the oversold and overbought levels,
 // and whether that timeframe is in either zone right now. ChartView draws the rows as price lines.
+import type { MtfLevel } from '../../lib/rsiMtfView';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { rsiZone, type RsiZone } from '../../lib/indicators';
@@ -78,4 +79,15 @@ export function useRsiMtfData(symbol: string, cfg: IndicatorConfig | undefined) 
       unsub();
     };
   }, [symbol, on, period, low, high]);
+}
+
+/** rows → the price levels drawn on the chart (oversold / overbought per timeframe) */
+export function mtfLevels(rows: MtfRow[]): MtfLevel[] {
+  const out: MtfLevel[] = [];
+  for (const r of rows) {
+    const tf = mtfLabel(r.tf);
+    if (r.os != null) out.push({ key: `${r.tf}|os`, tf, side: 'os', price: r.os, on: r.state === 'os' });
+    if (r.ob != null) out.push({ key: `${r.tf}|ob`, tf, side: 'ob', price: r.ob, on: r.state === 'ob' });
+  }
+  return out;
 }

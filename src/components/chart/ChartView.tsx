@@ -50,8 +50,10 @@ import { chartCtl, useLegend } from './chartCtl';
 import { ChartLegend } from './ChartLegend';
 import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
-import { mtfLabel, useRsiMtf, useRsiMtfData } from './rsiMtf';
+import { mtfLabel, mtfLevels, useRsiMtf, useRsiMtfData } from './rsiMtf';
 import { MoodWindow } from './MoodWindow';
+import { labelledLevels, offscreenLevels, rangeToShow, type MtfLevel } from '../../lib/rsiMtfView';
+import { useDesktop } from '../../lib/hooks/useDesktop';
 import { alignCompare, closeAt, COMPARE_COLORS, mergeBar } from '../../lib/compare';
 
 /**
@@ -142,6 +144,7 @@ function fitButtonStyle(chart: IChartApi | null): CSSProperties {
 
 export function ChartView() {
   const host = useRef<HTMLDivElement>(null);
+  const desk = useDesktop();
   const chartRef = useRef<IChartApi | null>(null);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const volRef = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -752,7 +755,40 @@ export function ChartView() {
       if (ind) useLegend.getState().set(ind.values(p.seriesData as Map<ISeriesApi<SeriesType>, unknown>));
     };
     chart.subscribeCrosshairMove(onMove);
-    return () => chart.unsubscribeCrosshairMove(onMove);
+    // phone: a tap leaves the crosshair (and the OHLC row in place of the header's tool buttons) on screen.
+    // Take it away a while after the finger lifts; while the finger is down it stays (reading values).
+    const el = host.current;
+    const touch = window.matchMedia('(hover: none)').matches;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let down = false;
+    const clear = () => {
+      clearTimeout(timer);
+      chart.clearCrosshairPosition();
+      useHover.getState().set(null, null);
+      if (indRef.current) useLegend.getState().set(indRef.current.values());
+    };
+    chartCtl.clearCrosshair = clear;
+    const onDown = () => {
+      down = true;
+      clearTimeout(timer);
+    };
+    const onUp = () => {
+      down = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => !down && clear(), 3500);
+    };
+    if (touch && el) {
+      el.addEventListener('pointerdown', onDown, true);
+      window.addEventListener('pointerup', onUp, true);
+      window.addEventListener('pointercancel', onUp, true);
+    }
+    return () => {
+      chart.unsubscribeCrosshairMove(onMove);
+      clearTimeout(timer);
+      el?.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+    };
   }, []);
 
   // ---------- drawings ----------
@@ -1176,24 +1212,24 @@ export function ChartView() {
     // per timeframe: the oversold line under price (green) and the overbought line over it (red);
     // in a zone the line is solid and marks where price leaves it
     const want = new Map<string, Parameters<ISeriesApi<SeriesType>['createPriceLine']>[0]>();
-    if (mtfCfg?.visible)
-      for (const r of mtfRows) {
-        const tf = mtfLabel(r.tf);
-        const add = (key: 'os' | 'ob', price: number | null, rgb: string, name: string, lvl: number) => {
-          if (price == null) return;
-          const on = r.state === key;
-          want.set(`${r.tf}|${key}`, {
-            price,
-            color: on ? rgb : rgb + 'a6',
-            lineStyle: on ? LineStyle.Solid : LineStyle.Dashed,
-            lineWidth: on ? 2 : 1,
-            axisLabelVisible: true,
-            title: on ? `${tf} ${name} · RSI ${Math.round(r.rsi)}` : `${tf} RSI ${lvl}`,
-          });
-        };
-        add('os', r.os, '#22c55e', 'Oversold', mtfCfg.params.level ?? 30);
-        add('ob', r.ob, '#ef4444', 'Overbought', mtfCfg.params.upper ?? 70);
-      }
+    const levels = mtfLevels(mtfCfg?.visible ? mtfRows : []);
+    // 8 lines would bury the price axis: only in-zone levels and the nearest one each side get a label
+    const named = labelledLevels(levels, useLast.getState().price ?? null);
+    const lvlOf = { os: mtfCfg?.params.level ?? 30, ob: mtfCfg?.params.upper ?? 70 };
+    for (const lv of levels) {
+      const r = mtfRows.find((x) => mtfLabel(x.tf) === lv.tf)!;
+      const rgb = lv.side === 'os' ? '#22c55e' : '#ef4444';
+      const name = lv.side === 'os' ? 'Oversold' : 'Overbought';
+      const show = named.has(lv.key);
+      want.set(lv.key, {
+        price: lv.price,
+        color: lv.on ? rgb : rgb + (show ? 'a6' : '59'),
+        lineStyle: lv.on ? LineStyle.Solid : LineStyle.Dashed,
+        lineWidth: lv.on ? 2 : 1,
+        axisLabelVisible: show,
+        title: !show ? '' : lv.on ? `${lv.tf} ${name} · RSI ${Math.round(r.rsi)}` : `${lv.tf} RSI ${lvlOf[lv.side]}`,
+      });
+    }
     for (const [k, l] of m.lines)
       if (!want.has(k)) {
         s.removePriceLine(l);
@@ -1205,6 +1241,54 @@ export function ChartView() {
       else m.lines.set(k, s.createPriceLine(opts));
     }
   }, [mtfRows, mtfCfg, dataVersion]);
+
+  // levels outside the visible price range: a small marker at the top / bottom edge; tap = show it
+  const [mtfEdge, setMtfEdge] = useState<{ up: MtfLevel | null; down: MtfLevel | null }>({ up: null, down: null });
+  useEffect(() => {
+    const chart = chartRef.current;
+    const levels = mtfLevels(mtfCfg?.visible ? mtfRows : []);
+    if (!chart || !levels.length) return setMtfEdge({ up: null, down: null });
+    let raf = 0;
+    const calc = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const s = mainRef.current;
+        const h = chart.panes()[0]?.getHeight() ?? 0;
+        const top = s?.coordinateToPrice(0);
+        const bottom = s?.coordinateToPrice(h);
+        if (top == null || bottom == null || !h) return;
+        const o = offscreenLevels(levels, top as number, bottom as number);
+        setMtfEdge((p) => (p.up?.key === o.up?.key && p.down?.key === o.down?.key && p.up?.price === o.up?.price && p.down?.price === o.down?.price ? p : o));
+      });
+    };
+    calc();
+    const ts = chart.timeScale();
+    ts.subscribeVisibleLogicalRangeChange(calc);
+    const el = host.current;
+    el?.addEventListener('pointerup', calc);
+    el?.addEventListener('wheel', calc, { passive: true });
+    const iv = setInterval(calc, 1500);
+    return () => {
+      cancelAnimationFrame(raf);
+      ts.unsubscribeVisibleLogicalRangeChange(calc);
+      el?.removeEventListener('pointerup', calc);
+      el?.removeEventListener('wheel', calc);
+      clearInterval(iv);
+    };
+  }, [mtfRows, mtfCfg, dataVersion]);
+  const showLevel = (price: number) => {
+    const chart = chartRef.current;
+    const s = mainRef.current;
+    if (!chart || !s) return;
+    const h = chart.panes()[0]?.getHeight() ?? 0;
+    const top = s.coordinateToPrice(0);
+    const bottom = s.coordinateToPrice(h);
+    if (top == null || bottom == null) return;
+    const ps = chart.priceScale('right');
+    ps.applyOptions({ autoScale: false });
+    ps.setVisibleRange(rangeToShow(top as number, bottom as number, price));
+    setAutoFit(false);
+  };
 
   // ---------- trade markers ----------
   useEffect(() => {
@@ -1345,49 +1429,72 @@ export function ChartView() {
       {!placing && !selectedId && !assistNow && <ChartLegend />}
       {assistNow && !placing && <WaveAssist />}
       {menu && <ChartMenu at={menu} onClose={closeMenu} />}
-      {/* on a computer the legend is top-left: these chips sit together at the top centre instead */}
-      <div className="max-lg:contents lg:pointer-events-none lg:absolute lg:inset-x-0 lg:top-3 lg:z-[6] lg:flex lg:justify-center lg:gap-2">
-      {offWave && !placing && !selectedId && !assistNow && (
-        <button
-          className={`absolute top-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[13px] font-semibold text-on-accent shadow-lg ${offWave.side === 'left' ? 'left-3' : 'right-[72px]'}`}
-          onClick={() => void jumpToWave(offWave.id)}
-        >
-          {offWave.side === 'left' && <Icon name="back" size={16} />}
-          <Icon name="wave" size={16} /> ไปที่คลื่น
-          {offWave.side === 'right' && <Icon name="next" size={16} />}
-        </button>
-      )}
-      {offCount > 0 && !hidden && !placing && !selectedId && !assistNow && (
-        <button
-          className={`absolute left-3 z-[6] lg:pointer-events-auto lg:static flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line ${offWave?.side === 'left' ? 'top-[60px]' : 'top-3'}`}
-          onClick={() => {
-            const st = useDrawings.getState();
-            for (const d of st.drawings) if (d.symbol === symbol && !d.deletedAt && d.off) st.update(d.id, { off: undefined });
-            toast(`แสดง ${offCount} เส้นที่ซ่อนไว้แล้ว`, 'info', 1800);
-          }}
-        >
-          <Icon name="eye" size={16} /> แสดงเส้นที่ซ่อน ({offCount})
-        </button>
-      )}
-      {/* phone: the only way back for a pane hidden from its own buttons (the computer legend lists hidden ones) */}
-      {indOff > 0 && !placing && !selectedId && !assistNow && (
-        <button
-          className={`absolute right-[72px] z-[6] flex min-h-10 items-center gap-1.5 rounded-full bg-panel/95 px-3.5 text-[13px] font-semibold shadow-lg ring-1 ring-line lg:hidden ${offWave?.side === 'right' ? 'top-[60px]' : 'top-3'}`}
-          onClick={() => {
-            const st = useChart.getState();
-            for (const c of st.indicators) if (!c.visible) st.updateIndicator(c.id, { visible: true });
-            toast(`แสดงอินดิเคเตอร์ ${indOff} ตัวแล้ว`, 'info', 1800);
-          }}
-        >
-          <Icon name="eye" size={16} /> แสดงอินดิเคเตอร์ที่ซ่อน ({indOff})
-        </button>
-      )}
-      </div>
+      {/* chips over the chart: one row that wraps (phone: left to right, the market window last on the right ·
+          computer: centred at the top, the legend being top-left, the market window top-right on its own) */}
       {!placing && !selectedId && !assistNow && (
-        <MoodWindow
-          className={`absolute right-[72px] z-[7] lg:right-[80px] ${(indOff > 0 || offWave?.side === 'right') ? 'top-[60px] lg:top-3' : 'top-3'}`}
-        />
+        <div className="pointer-events-none absolute top-2 right-[68px] left-2 z-[6] flex flex-wrap items-start gap-1.5 lg:inset-x-0 lg:top-3 lg:justify-center lg:gap-2">
+          {offWave && (
+            <button
+              className={`pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-[12px] font-semibold text-on-accent shadow-lg lg:min-h-10 lg:px-3.5 lg:text-[13px] ${offWave.side === 'right' ? 'order-3' : ''}`}
+              onClick={() => void jumpToWave(offWave.id)}
+            >
+              {offWave.side === 'left' && <Icon name="back" size={16} />}
+              <Icon name="wave" size={16} /> ไปที่คลื่น
+              {offWave.side === 'right' && <Icon name="next" size={16} />}
+            </button>
+          )}
+          {offCount > 0 && !hidden && (
+            <button
+              className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-panel/95 px-3 text-[12px] font-semibold shadow-lg ring-1 ring-line lg:min-h-10 lg:px-3.5 lg:text-[13px]"
+              onClick={() => {
+                const st = useDrawings.getState();
+                for (const d of st.drawings) if (d.symbol === symbol && !d.deletedAt && d.off) st.update(d.id, { off: undefined });
+                toast(`แสดง ${offCount} เส้นที่ซ่อนไว้แล้ว`, 'info', 1800);
+              }}
+            >
+              <Icon name="eye" size={16} /> แสดงเส้นที่ซ่อน ({offCount})
+            </button>
+          )}
+          {/* phone: the only way back for a pane hidden from its own buttons (the computer legend lists hidden ones) */}
+          {indOff > 0 && (
+            <button
+              className="pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-panel/95 px-3 text-[12px] font-semibold shadow-lg ring-1 ring-line lg:hidden"
+              onClick={() => {
+                const st = useChart.getState();
+                for (const c of st.indicators) if (!c.visible) st.updateIndicator(c.id, { visible: true });
+                toast(`แสดงอินดิเคเตอร์ ${indOff} ตัวแล้ว`, 'info', 1800);
+              }}
+            >
+              <Icon name="eye" size={16} /> แสดงอินดิเคเตอร์ที่ซ่อน ({indOff})
+            </button>
+          )}
+          {!desk && <MoodWindow className="pointer-events-auto order-4 ml-auto" />}
+        </div>
       )}
+      {desk && !placing && !selectedId && !assistNow && <MoodWindow className="absolute top-3 right-[80px] z-[7]" />}
+      {!placing && !selectedId && !assistNow && (['up', 'down'] as const).map((side) => {
+        const lv = mtfEdge[side];
+        if (!lv) return null;
+        const last = useLast.getState().price;
+        const pct = last ? ((lv.price - last) / last) * 100 : null;
+        const h = chartRef.current?.panes()[0]?.getHeight() ?? 0;
+        return (
+          <button
+            key={side}
+            // a timeframe's RSI level is above / below the visible prices: tap to bring it into view
+            style={side === 'up' ? { top: 4 } : { top: Math.max(40, h - 30) }}
+            className={`absolute right-0.5 z-[6] flex h-7 min-w-[64px] items-center justify-center gap-0.5 rounded-md px-1 bg-panel/95 text-[11px] font-semibold tabular-nums shadow ring-1 ${lv.side === 'os' ? 'text-up ring-up/50' : 'text-down ring-down/50'}`}
+            aria-label={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ที่ ${fmtPrice(lv.price)}${pct != null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` : ''} อยู่นอกจอ แตะเพื่อดู`}
+            title={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ${fmtPrice(lv.price)}`}
+            onClick={() => showLevel(lv.price)}
+          >
+            <span className={side === 'up' ? 'rotate-180' : ''}>
+              <Icon name="chevron" size={11} />
+            </span>
+            {lv.tf} {pct != null ? `${pct > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%` : ''}
+          </button>
+        );
+      })}
       {!placing && <PaneControls chart={chartRef.current} host={host.current} version={paneVer} />}
       {!autoFit && !placing && !selectedId && (
         <button

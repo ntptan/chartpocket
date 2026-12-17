@@ -10,6 +10,8 @@ export const chartCtl = {
   fitAll: () => {},
   /** PNG of the chart with its drawings, saved as a file */
   snapshot: () => {},
+  /** remove the crosshair a tap left behind (phone) */
+  clearCrosshair: () => {},
 };
 
 /** Date-range buttons: each one also picks a timeframe that shows it well */
