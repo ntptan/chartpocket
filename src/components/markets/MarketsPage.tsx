@@ -4,7 +4,8 @@ import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { fmtPct, fmtPrice, fmtQty, vibrate } from '../../lib/format';
 import { isSET, isStock, isUS, marketLabel, shortName } from '../../lib/data/symbols';
-import { marketSession, openCountdownTh, SESSION_LABEL, SET_LABEL, setSession, type MarketSession } from '../../lib/data/marketClock';
+import { providerFor } from '../../lib/data/providers';
+import { marketSession, openCountdownTh, SESSION_LABEL, SET_LABEL, setHoliday, setSession, type MarketSession } from '../../lib/data/marketClock';
 import { useSparkline } from '../../lib/hooks/useSparkline';
 import { useMoney, usePortfolioView } from '../../lib/hooks/usePortfolioView';
 import { Page, HeadBtn, SectionHead } from '../layout/Page';
@@ -29,21 +30,38 @@ const SESSION_DOT: Record<MarketSession, string> = { open: 'bg-up', pre: 'bg-acc
 /** Session of the symbol's market: US / Thai stocks, or "open 24h" for crypto. */
 export function MarketBadge({ symbol }: { symbol: string }) {
   if (isUS(symbol)) return <SessionBadge />;
-  if (isSET(symbol)) return <SetBadge />;
+  if (isSET(symbol)) return <SetBadge symbol={symbol} />;
   return <>คริปโต · เปิด 24 ชม.</>;
 }
 
-function SetBadge() {
+function SetBadge({ symbol }: { symbol: string }) {
   const [s, setS] = useState(setSession());
+  const [holiday, setHol] = useState(false);
   useEffect(() => {
-    const iv = setInterval(() => setS(setSession()), 30_000);
-    return () => clearInterval(iv);
-  }, []);
+    let off = false;
+    // a weekday with no trade today after 10:15 = holiday (checked from the last trade's time)
+    const check = () => {
+      setS(setSession());
+      const now = Date.now();
+      if (new Date(now + 7 * 3600_000).getUTCDay() % 6 === 0) return setHol(false);
+      providerFor(symbol)
+        .getQuotes([symbol])
+        .then((q) => !off && setHol(setHoliday(q[0]?.time, now)))
+        .catch(() => undefined);
+    };
+    check();
+    const iv = setInterval(check, 5 * 60_000);
+    return () => {
+      off = true;
+      clearInterval(iv);
+    };
+  }, [symbol]);
+  const open = s === 'open' && !holiday;
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={`h-2 w-2 rounded-full ${s === 'open' ? 'bg-up' : 'bg-muted'}`} />
-      {SET_LABEL[s]}
-      {s !== 'open' && <span className="text-muted">· 10:00–16:30 น.</span>}
+      <span className={`h-2 w-2 rounded-full ${open ? 'bg-up' : 'bg-muted'}`} />
+      {holiday ? 'ตลาดหุ้นไทยปิด · วันหยุด' : SET_LABEL[s]}
+      {!open && !holiday && <span className="text-muted">· 10:00–16:30 น.</span>}
     </span>
   );
 }

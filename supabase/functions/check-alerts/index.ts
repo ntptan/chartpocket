@@ -11,7 +11,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_shared/alerts.ts';
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
-import { barClosedJustNow, marketSession, minutesToOpen, setBarEnd, setSession, usBarEnd } from '../_shared/marketClock.ts';
+import { barClosedJustNow, marketSession, minutesToOpen, setBarEnd, setHoliday, setSession, usBarEnd } from '../_shared/marketClock.ts';
 import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
 import { yahooCandles, yahooQuotes, yahooUsdThb } from '../_shared/yahoo.ts';
 
@@ -96,6 +96,8 @@ async function closedBars(symbol: string, tf: string): Promise<{ closes: number[
     // Thai stocks (Yahoo .BK): a bar ends one bar later or at the 16:40 close, whichever is first
     const rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close }));
     if (tf === '1d') {
+      // holiday: no bar today — yesterday's bar was already checked, don't check (and alert) it again
+      if (setHoliday(rows[rows.length - 1]?.start, now)) return { closes: [], lastEnd: null };
       if (rows.length && setSession(now) === 'open') rows.pop();
       return { closes: rows.map((b) => b.close), lastEnd: null };
     }
@@ -304,9 +306,15 @@ async function run(): Promise<Record<string, unknown>> {
     thSyms.length ? yahooUsdThb() : Promise.resolve(null),
   ]);
   const quotes: Record<string, Quote> = { ...(cq.status === 'fulfilled' ? cq.value : {}), ...(uq.status === 'fulfilled' ? uq.value : {}) };
-  if (tq.status === 'fulfilled') for (const q of tq.value) quotes[q.symbol] = { price: q.price, ref: q.ref };
+  // newest Thai trade: none today after the open = holiday (prices are yesterday's)
+  let setLast = 0;
+  if (tq.status === 'fulfilled')
+    for (const q of tq.value) {
+      quotes[q.symbol] = { price: q.price, ref: q.ref };
+      setLast = Math.max(setLast, q.time);
+    }
   const usdThb = fxq.status === 'fulfilled' ? fxq.value : null;
-  const setOpen = setSession(now) === 'open';
+  const setOpen = setSession(now) === 'open' && !setHoliday(setLast || null, now);
   const usOpen = marketSession(now) === 'open';
   const usAny = marketSession(now) !== 'closed';
   const mto = minutesToOpen(now);

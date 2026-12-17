@@ -141,3 +141,18 @@ export function setBarEnd(startMs: number, tfMin: number): number {
   const close = Math.floor(startMs / 60_000) * 60_000 + (SET_CLOSE - minutes) * 60_000;
   return Math.min(startMs + tfMin * 60_000, close);
 }
+
+/** Bangkok calendar day number of a time (for "same day" checks). */
+const bkkDay = (ms: number) => Math.floor((ms + BKK * 60_000) / 86_400_000);
+
+/**
+ * A weekday the clock calls open but nothing has traded today by 10:15 = a SET holiday
+ * (no list to keep up: the Bank of Thailand moves days around every year).
+ * `lastTradeMs` = time of the newest trade / newest bar's start.
+ */
+export function setHoliday(lastTradeMs: number | null | undefined, ms = Date.now()): boolean {
+  if (lastTradeMs == null) return false;
+  const { minutes, weekday } = bkk(ms);
+  if (weekday === 0 || weekday === 6 || minutes < SET_OPEN + 15) return false;
+  return bkkDay(lastTradeMs) < bkkDay(ms);
+}

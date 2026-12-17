@@ -1,6 +1,6 @@
 // "Help me count": find turning points with a ZigZag and propose wave counts that pass the Elliott rules.
 // A suggestion is a starting point for the user to adjust, never a forecast.
-import { analyzeWaves, waveBreak, waveFit, WAVE_LABELS, type WaveAnalysis, type WaveKind } from './index';
+import { analyzeWaves, comboName, waveBreak, waveFit, WAVE_LABELS, type ComboPart, type WaveAnalysis, type WaveKind } from './index';
 import { rsiValues } from '../indicators';
 
 export interface Bar {
@@ -32,6 +32,8 @@ export interface SugCount {
   /** 1-5 read as a diagonal (wave 4 may overlap wave 1) */
   variant?: 'diagonal';
   points: SugPoint[];
+  /** W-X-Y: what W, Y (, Z) look like, guessed from each leg's own swings */
+  combo?: ComboPart[];
 }
 
 export type SugConf = 'high' | 'mid' | 'low';
@@ -50,12 +52,15 @@ export interface WaveSuggestion extends SugCount {
   open?: boolean;
   /** the same points also read as this kind (0-1-2-3 ↔ 0-A-B-C): the classic Elliott ambiguity */
   alt?: WaveKind;
+  /** W-X-Y parts for the `alt` reading */
+  altCombo?: ComboPart[];
   /** the finished count right before this one (1-5 then A-B-C, or A-B-C then a new 1-5) */
   prior?: SugCount;
   /** the larger-degree count this one sits inside: this count is the subdivision of its last, running wave */
   parent?: SugCount;
   /** the big count's points also read as this kind */
   parentAlt?: WaveKind;
+  parentAltCombo?: ComboPart[];
 }
 
 /** Turning points of every move of at least `t` (0.05 = 5%), on highs and lows. */
@@ -142,6 +147,8 @@ const RANGE: Partial<Record<RangeKey, Record<number, [number, number]>>> = {
   diagonal: { 2: [0.382, 0.95], 3: [0.5, 1.8], 4: [0.382, 0.95], 5: [0.5, 1.8] },
   abc: { 2: [0.236, 1.382], 3: [0.618, 2.618] },
   triangle: { 2: [0.5, 1.05], 3: [0.5, 1.05], 4: [0.5, 1.05], 5: [0.5, 1.05] },
+  // X against W (and the second X against Y) · Y and Z against W
+  wxy: { 2: [0.382, 1.382], 3: [0.618, 1.618], 4: [0.382, 1.382], 5: [0.618, 1.618] },
 };
 // triangles worth proposing (an expanding triangle from pivots alone is mostly noise)
 const TRI_OK = new Set(['triangle', 'barrier', 'runTriangle']);
@@ -234,6 +241,28 @@ export const CLEAR_QUALITY = 0.56;
  * `later`: bars after these (off screen to the right, up to now) — a count that price has
  * already broken, in `b` or in `later`, is never suggested.
  */
+/**
+ * What one leg of a combination looks like inside: its three main swings, B against A —
+ * short B = Zigzag, B near or past A = Flat. undefined = it doesn't show three swings.
+ */
+export function guessPart(b: Bar[], from: number, to: number): ComboPart | undefined {
+  const seg = b.slice(from, to + 1);
+  if (seg.length < 6) return undefined;
+  const range = Math.abs(seg[seg.length - 1].close - seg[0].close) / seg[0].close;
+  // swings of a quarter of the leg or more: the leg's own a-b-c, not the noise inside them
+  for (const f of [0.25, 0.18, 0.12]) {
+    const piv = zigzag(seg, Math.max(0.002, range * f));
+    // the zigzag usually starts with the leg's own first bar; otherwise put the start in front
+    const pts = piv.length && piv[0].index <= 1 ? piv.map((p) => p.price) : [seg[0].close, ...piv.map((p) => p.price)];
+    if (pts.length === 4) {
+      const A = Math.abs(pts[1] - pts[0]);
+      const B = Math.abs(pts[2] - pts[1]);
+      return B / A < 0.82 ? 'zigzag' : 'flat';
+    }
+  }
+  return undefined;
+}
+
 export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggestion[] {
   if (b.length < 10) return [];
   const atr = b.reduce((s, x) => s + (x.high - x.low) / x.close, 0) / b.length;
@@ -280,7 +309,8 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
       const sf = structureFit(kind, a.pattern, idx, b, atr, recent);
       const c = waveConfirm(kind, idx, b);
       // fuller counts say more
-      const full = kind === 'elliott' ? [0, 0, 0, 0.55, 0.8, 0.92, 1][n] : kind === 'abc' ? [0, 0, 0, 0.75, 1][n] : 1;
+      // combinations are rarer than a plain A-B-C: a little less weight for the same picture
+      const full = kind === 'elliott' ? [0, 0, 0, 0.55, 0.8, 0.92, 1][n] : kind === 'abc' ? [0, 0, 0, 0.75, 1][n] : kind === 'wxy' ? [0, 0, 0, 0, 0.9, 0, 0.94][n] : 1;
       const base = (0.36 * fit + 0.14 * t.fit + 0.3 * sf + 0.1 * c.bonus - 0.06 * a.notes.length) * full;
       const reasons: string[] = [];
       const doubts: string[] = [];
@@ -291,7 +321,16 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
       if (t.doubt) doubts.push(t.doubt);
       if (sf < 0.5) doubts.push(`คลื่นย่อยไม่ค่อยตรงโครงสร้าง ${a.structure}`);
       for (const x of a.notes) doubts.push(x.text);
-      const cand: Cand = { kind, variant, points, open: recent || undefined, score: 0, quality: 0, conf: 'low', reasons, doubts, lvls: new Set([lvl]), recent, base, a, parts: { fit, time: t.fit, sub: sf } };
+      let combo: ComboPart[] | undefined;
+      if (kind === 'wxy') {
+        // W, Y (, Z) are the even legs: 0→1, 2→3, 4→5 (the last may still run)
+        const g = [0, 2, 4].filter((i) => i + 1 < idx.length).map((i) => guessPart(b, idx[i], idx[i + 1]));
+        if (g.every((x): x is ComboPart => !!x)) {
+          combo = g;
+          reasons.push(`ส่วนย่อยดูเป็น ${comboName(g)}`);
+        } else doubts.push('บางส่วนแยกไม่ออกว่าเป็น Zigzag หรือ Flat — เลือกเองได้ในแถบล่าง');
+      }
+      const cand: Cand = { kind, variant, ...(combo ? { combo } : {}), points, open: recent || undefined, score: 0, quality: 0, conf: 'low', reasons, doubts, lvls: new Set([lvl]), recent, base, a, parts: { fit, time: t.fit, sub: sf } };
       seen.set(key, cand);
       cands.push(cand);
     };
@@ -305,6 +344,10 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
     tryWindow('elliott', last, 3);
     tryWindow('triangle', last, 6);
     tryWindow('triangle', last - 1, 6);
+    // W-X-Y: double (0 W X Y) and triple (… X Z) combinations
+    tryWindow('wxy', last, 4);
+    tryWindow('wxy', last - 1, 4);
+    tryWindow('wxy', last, 6);
   });
 
   // robust counts show up at several zigzag sizes; ones found at a single size are often chance
@@ -328,7 +371,7 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
     const { lvls: _l, recent: _r, base: _b, a: _a, parts: _p, ...rest } = c;
     return rest;
   };
-  const brief = (c: Cand): SugCount => ({ kind: c.kind, variant: c.variant, points: c.points });
+  const brief = (c: Cand): SugCount => ({ kind: c.kind, variant: c.variant, ...(c.combo ? { combo: c.combo } : {}), points: c.points });
 
   // 1-5 then A-B-C (or A-B-C then a new 1-5): one picture of both
   const finished = (c: Cand) => !c.recent && ((c.kind === 'elliott' && c.points.length === 6) || (c.kind === 'abc' && c.points.length === 4));
@@ -361,7 +404,8 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
     const n = p.points.length;
     const from = p.points[n - 2];
     const end = p.points[n - 1];
-    const motive = p.kind === 'elliott' ? (n - 1) % 2 === 1 : n - 1 !== 2;
+    // which kind of count the running wave subdivides into: 1, 3, 5 and A, C are motive · B and every part of W-X-Y corrective
+    const motive = p.kind === 'elliott' ? (n - 1) % 2 === 1 : p.kind === 'abc' ? n - 1 !== 2 : false;
     const legDir = end.price > from.price ? 1 : -1;
     const kids = cands.filter((c) => {
       const last = c.points.at(-1)!;
@@ -388,7 +432,7 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
     out.push({
       ...strip(kid),
       parent,
-      ...(other ? { parentAlt: other.kind } : {}),
+      ...(other ? { parentAlt: other.kind, ...(other.combo ? { parentAltCombo: other.combo } : {}) } : {}),
       quality: q,
       conf: confOf(q),
       // a decent count inside the running wave says more than the big count alone: show it in its place
@@ -407,7 +451,10 @@ export function suggestWaves(b: Bar[], max = 3, later: Bar[] = []): WaveSuggesti
     const pts = allPoints(c);
     const same = kept.find((k) => !k.parent && !k.prior && !c.parent && !c.prior && k.kind !== c.kind && k.points.map((p) => p.index).join() === c.points.map((p) => p.index).join());
     if (same) {
-      if (!same.alt && same.kind !== 'triangle' && c.kind !== 'triangle') same.alt = c.kind;
+      if (!same.alt && same.kind !== 'triangle' && c.kind !== 'triangle') {
+        same.alt = c.kind;
+        if (c.combo) same.altCombo = c.combo;
+      }
       continue;
     }
     // 0-1-2 alone is too little to stand as its own count
@@ -435,17 +482,29 @@ export interface SugPart {
   labels?: 'paren';
   noRing?: boolean;
   width?: 1;
+  /** W-X-Y parts (Drawing.parts) */
+  parts?: ComboPart[];
 }
 
 /** the drawings one suggestion turns into, bigger degree first */
 export function suggestionParts(s: WaveSuggestion): SugPart[] {
   const pts = (c: SugCount) => c.points.map((p) => ({ time: p.time, price: p.price }));
   const out: SugPart[] = [];
-  if (s.parent) out.push({ role: 'big', kind: s.parent.kind, variant: s.parent.variant, points: pts(s.parent) });
-  if (s.prior) out.push({ role: 'prior', kind: s.prior.kind, variant: s.prior.variant, points: pts(s.prior) });
-  out.push({ role: 'main', kind: s.kind, variant: s.variant, points: pts(s), ...(s.parent ? { labels: 'paren' as const, noRing: true, width: 1 as const } : {}) });
+  const combo = (c: SugCount) => (c.combo ? { parts: c.combo } : {});
+  if (s.parent) out.push({ role: 'big', kind: s.parent.kind, variant: s.parent.variant, points: pts(s.parent), ...combo(s.parent) });
+  if (s.prior) out.push({ role: 'prior', kind: s.prior.kind, variant: s.prior.variant, points: pts(s.prior), ...combo(s.prior) });
+  out.push({
+    role: 'main',
+    kind: s.kind,
+    variant: s.variant,
+    points: pts(s),
+    ...combo(s),
+    ...(s.parent ? { labels: 'paren' as const, noRing: true, width: 1 as const } : {}),
+  });
   return out;
 }
+
+const KIND_DONE: Record<WaveKind, string> = { elliott: '5 คลื่น', abc: 'A–B–C', triangle: 'A–E', wxy: 'W–X–Y' };
 
 /** where the market is in this suggestion, in words */
 export function whereNow(s: WaveSuggestion): { title: string; now: string } {
@@ -456,15 +515,21 @@ export function whereNow(s: WaveSuggestion): { title: string; now: string } {
       ? `${c.variant === 'diagonal' ? 'Diagonal' : 'คลื่น 1–5'} ${up(c) ? 'ขาขึ้น' : 'ขาลง'}`
       : c.kind === 'triangle'
         ? 'Triangle (สามเหลี่ยม)'
-        : `ปรับฐาน A–B–C ${up(c) ? 'ขึ้น' : 'ลง'}`;
+        : c.kind === 'wxy'
+          ? `คลื่นผสม W–X–Y ${up(c) ? 'ขึ้น' : 'ลง'}${c.combo ? ` (${comboName(c.combo)})` : ''}`
+          : `ปรับฐาน A–B–C ${up(c) ? 'ขึ้น' : 'ลง'}`;
   const done = (c: SugCount) =>
-    (c.kind === 'elliott' && c.points.length === 6) || (c.kind === 'abc' && c.points.length === 4) || (c.kind === 'triangle' && c.points.length === 6);
+    (c.kind === 'elliott' && c.points.length === 6) ||
+    (c.kind === 'abc' && c.points.length === 4) ||
+    (c.kind === 'triangle' && c.points.length === 6) ||
+    (c.kind === 'wxy' && (c.points.length === 4 || c.points.length === 6));
   const nowIn = (c: SugCount & { open?: boolean }) => {
     const n = c.points.length;
     const lastL = lab(c.kind, n - 1);
     if (done(c)) {
       const then = c.kind === 'elliott' ? 'รอปรับฐาน A–B–C' : c.kind === 'triangle' ? 'รอพุ่งออกตามทิศเดิม' : 'รอกลับตัว';
-      return c.open ? `คลื่น ${lastL} อาจจบแล้ว · ถ้าจบ ${then}` : `ครบ ${c.kind === 'elliott' ? '5 คลื่น' : c.kind === 'triangle' ? 'A–E' : 'A–B–C'} แล้ว · ${then}`;
+      const all = c.kind === 'elliott' ? '5 คลื่น' : c.kind === 'triangle' ? 'A–E' : c.kind === 'wxy' ? (c.points.length === 6 ? 'W–X–Y–X–Z' : 'W–X–Y') : 'A–B–C';
+      return c.open ? `คลื่น ${lastL} อาจจบแล้ว · ถ้าจบ ${then}` : `ครบ ${all} แล้ว · ${then}`;
     }
     // the last pivot is the newest extreme: that wave may still be running, or the next one has just begun
     return `อยู่ปลายคลื่น ${lastL} · ต่อไปคลื่น ${lab(c.kind, n)}`;
@@ -475,7 +540,7 @@ export function whereNow(s: WaveSuggestion): { title: string; now: string } {
     const small = (i: number) => `(${lab(s.kind, i)})`;
     return {
       title: `${name(s.parent)} · อยู่ในคลื่น ${lab(s.parent.kind, pn - 1)}`,
-      now: done(s) ? `คลื่น ${lab(s.parent.kind, pn - 1)} แบ่งย่อยครบ 5 แล้ว · ใกล้จบ` : `ย่อยลงไป: อยู่ปลายคลื่น ${small(s.points.length - 1)} · ต่อไป ${small(s.points.length)}`,
+      now: done(s) ? `คลื่น ${lab(s.parent.kind, pn - 1)} แบ่งย่อยครบ ${s.kind === 'elliott' ? '5 คลื่น' : KIND_DONE[s.kind]} แล้ว · ใกล้จบ` : `ย่อยลงไป: อยู่ปลายคลื่น ${small(s.points.length - 1)} · ต่อไป ${small(s.points.length)}`,
     };
   }
   if (s.prior) return { title: `${name(s.prior)} จบแล้ว → ${name(s)}`, now: nowIn(s) };

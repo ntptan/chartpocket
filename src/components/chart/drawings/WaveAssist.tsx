@@ -48,8 +48,9 @@ function Option({ s }: { s: WaveSuggestion }) {
         </span>
       </div>
       <p className="num mt-1 text-[12px] text-muted">
-        {s.parent && `${waveName(s.parent.kind, analyzeWaves(s.parent.kind, s.parent.points.map((p) => p.price), { diagonal: s.parent.variant === 'diagonal' }), { diagonal: s.parent.variant === 'diagonal' })} › ย่อย `}
-        {waveName(s.kind, w, { diagonal: s.variant === 'diagonal' })} · {day(first)} – {day(s.points[s.points.length - 1].time)}
+        {s.parent &&
+          `${waveName(s.parent.kind, analyzeWaves(s.parent.kind, s.parent.points.map((p) => p.price), { diagonal: s.parent.variant === 'diagonal' }), { diagonal: s.parent.variant === 'diagonal', parts: s.parent.combo })} › ย่อย `}
+        {waveName(s.kind, w, { diagonal: s.variant === 'diagonal', parts: s.combo })} · {day(first)} – {day(s.points[s.points.length - 1].time)}
       </p>
       {(s.parent ? s.parentAlt : s.alt) && (
         <button className="act-sm mt-1.5 bg-fg/10 text-fg" onClick={() => st.flipAssistKind()} title="จุดชุดเดียวกันอ่านได้สองแบบ — นี่คือจุดที่การนับ Elliott กำกวมที่สุด">

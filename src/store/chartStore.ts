@@ -56,6 +56,9 @@ interface ChartState {
   saveTemplate: (name: string) => void;
   applyTemplate: (id: string) => void;
   removeTemplate: (id: string) => void;
+  /** when templates / compare last changed here (sync: newest wins) */
+  prefsAt: number;
+  replacePrefs: (p: { templates?: IndicatorTemplate[]; compare?: string[] }, at: number) => void;
 }
 
 export interface IndicatorTemplate {
@@ -98,19 +101,29 @@ export const useChart = create<ChartState>()(
           return { indicators: list };
         }),
       compare: [],
-      addCompare: (c) => set((s) => (s.compare.includes(c) || c === s.symbol || s.compare.length >= MAX_COMPARE ? {} : { compare: [...s.compare, c] })),
-      removeCompare: (c) => set((s) => ({ compare: s.compare.filter((x) => x !== c) })),
+      addCompare: (c) =>
+        set((s) => (s.compare.includes(c) || c === s.symbol || s.compare.length >= MAX_COMPARE ? {} : { compare: [...s.compare, c], prefsAt: Date.now() })),
+      removeCompare: (c) => set((s) => ({ compare: s.compare.filter((x) => x !== c), prefsAt: Date.now() })),
       templates: [],
       saveTemplate: (name) =>
         set((s) => ({
           templates: [...s.templates.filter((t) => t.name !== name), { id: uid(), name, items: s.indicators.map(({ id: _id, ...rest }) => rest) }],
+          prefsAt: Date.now(),
         })),
       applyTemplate: (id) =>
         set((s) => {
           const t = s.templates.find((x) => x.id === id);
           return t ? { indicators: t.items.map((i) => ({ ...i, id: uid() })) } : {};
         }),
-      removeTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id) })),
+      removeTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id), prefsAt: Date.now() })),
+      prefsAt: 0,
+      replacePrefs: (p, at) =>
+        set((s) => ({
+          templates: Array.isArray(p.templates) ? p.templates : s.templates,
+          // a compare symbol equal to the chart's own symbol would draw over itself
+          compare: Array.isArray(p.compare) ? p.compare.filter((c) => c !== s.symbol).slice(0, MAX_COMPARE) : s.compare,
+          prefsAt: at,
+        })),
     }),
     { name: 'cp-chart', version: 1 },
   ),

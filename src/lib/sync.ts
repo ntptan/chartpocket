@@ -9,6 +9,7 @@ import { usePortfolio } from '../store/portfolioStore';
 import { useWatchlist } from '../store/watchlistStore';
 import { useSettings } from '../store/settingsStore';
 import { useDca } from '../store/dcaStore';
+import { useChart } from '../store/chartStore';
 import { toast } from '../store/uiStore';
 
 const ts = (n?: number | null) => (n ? new Date(n).toISOString() : null);
@@ -239,6 +240,27 @@ async function pushChanged(): Promise<void> {
     ]);
     pushed['__settings'] = st.updatedAt;
   }
+  const ch = useChart.getState();
+  if (ch.prefsAt && (pushed['__chart'] ?? 0) < ch.prefsAt) {
+    const prefs = { chart_prefs: { templates: ch.templates, compare: ch.compare }, chart_prefs_at: ts(ch.prefsAt) };
+    const { data, error } = await supabase.from('user_settings').update(prefs).eq('user_id', uid).select('user_id');
+    if (error) throw error;
+    // no settings row yet: create it with this device's settings stamp (not "now"), so it can't
+    // later override this device's quiet hours / timezone with the column defaults
+    if (!data?.length)
+      await upsert('user_settings', [
+        {
+          user_id: uid,
+          quiet_start: st.quietStart || null,
+          quiet_end: st.quietEnd || null,
+          timezone: st.timezone,
+          holdings_in_watchlist: st.holdingsInWatchlist,
+          updated_at: new Date(st.updatedAt || 0).toISOString(),
+          ...prefs,
+        },
+      ]);
+    pushed['__chart'] = ch.prefsAt;
+  }
   savePushed();
 }
 
@@ -295,6 +317,11 @@ export async function pullAll(): Promise<void> {
         });
         pushed['__settings'] = rt;
       }
+      const ct = ms(s.data.chart_prefs_at as string | null) ?? 0;
+      if (ct > useChart.getState().prefsAt && s.data.chart_prefs) {
+        useChart.getState().replacePrefs(s.data.chart_prefs as Parameters<ReturnType<typeof useChart.getState>['replacePrefs']>[0], ct);
+        pushed['__chart'] = ct;
+      }
     }
     const events: AlertEvent[] = (e.data ?? []).map((r: Row) => ({
       id: r.id as string,
@@ -335,6 +362,7 @@ export function startSync(): () => void {
     useDca.subscribe((s, p) => s.plans !== p.plans && schedulePush()),
     useWatchlist.subscribe((s, p) => s.updatedAt !== p.updatedAt && schedulePush()),
     useSettings.subscribe((s, p) => s.updatedAt !== p.updatedAt && schedulePush()),
+    useChart.subscribe((s, p) => s.prefsAt !== p.prefsAt && schedulePush()),
     useAuth.subscribe((s, p) => {
       if (s.user && s.user.id !== p.user?.id) {
         if (p.user) {

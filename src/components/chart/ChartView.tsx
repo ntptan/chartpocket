@@ -779,6 +779,7 @@ export function ChartView() {
       labels: p.labels,
       noRing: p.noRing,
       width: p.width,
+      parts: p.parts,
       points: p.points,
       color: waveColor(p.kind, color),
       dash: 'dashed' as const,

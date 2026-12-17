@@ -172,9 +172,14 @@ export const useDrawings = create<DrawingState>()(
           // a nested count: the big count is the one read the other way
           const next =
             cur.parent && cur.parentAlt
-              ? { ...cur, parent: { ...cur.parent, kind: cur.parentAlt, variant: undefined }, parentAlt: cur.parent.kind }
+              ? {
+                  ...cur,
+                  parent: { ...cur.parent, kind: cur.parentAlt, variant: undefined, combo: cur.parentAltCombo },
+                  parentAlt: cur.parent.kind,
+                  parentAltCombo: cur.parent.combo,
+                }
               : cur.alt
-                ? { ...cur, kind: cur.alt, alt: cur.kind, variant: undefined }
+                ? { ...cur, kind: cur.alt, alt: cur.kind, variant: undefined, combo: cur.altCombo, altCombo: cur.combo }
                 : null;
           if (!next) return {};
           const list = a.list.map((x, k) => (k === a.i ? next : x));
@@ -192,6 +197,7 @@ export const useDrawings = create<DrawingState>()(
           ...(p.labels ? { labels: p.labels } : {}),
           ...(p.noRing ? { noRing: true } : {}),
           ...(p.width ? { width: p.width } : {}),
+          ...(p.parts ? { parts: p.parts } : {}),
           points: p.points,
           color: waveColor(p.kind, get().color),
           updatedAt: Date.now() + k,
