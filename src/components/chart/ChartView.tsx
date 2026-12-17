@@ -170,6 +170,8 @@ export function ChartView() {
   const chartType = useChart((s) => s.chartType);
   const indicators = useChart((s) => s.indicators);
   const theme = useSettings((s) => s.theme);
+  // computer: the market-mood card lives under the right panel; floats on the chart only when that panel is closed
+  const deskPanel = useSettings((s) => s.deskPanel);
   const upColor = useSettings((s) => s.upColor);
   const downColor = useSettings((s) => s.downColor);
   const tz = useSettings((s) => s.timezone);
@@ -1471,7 +1473,7 @@ export function ChartView() {
           {!desk && <MoodWindow className="pointer-events-auto order-4 ml-auto" />}
         </div>
       )}
-      {desk && !placing && !selectedId && !assistNow && <MoodWindow className="absolute top-3 right-[80px] z-[7]" />}
+      {desk && !deskPanel && !placing && !selectedId && !assistNow && <MoodWindow className="absolute top-3 right-[80px] z-[7]" />}
       {!placing && !selectedId && !assistNow && (['up', 'down'] as const).map((side) => {
         const lv = mtfEdge[side];
         if (!lv) return null;

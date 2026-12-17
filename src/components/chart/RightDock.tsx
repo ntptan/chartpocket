@@ -15,6 +15,7 @@ import { describe as describeAlert } from '../alerts/AlertsSheet';
 import { describe as describeDrawing, toolOf } from './drawings/DrawSheet';
 import { indicatorName } from './ChartLegend';
 import { useLast } from './ChartView';
+import { MoodWindow } from './MoodWindow';
 import { tfLabel } from './ChartLegend';
 
 type Panel = NonNullable<SettingsState['deskPanel']>;
@@ -289,6 +290,7 @@ export function RightDock() {
             {cur.k === 'alerts' && <AlertsPanel />}
             {cur.k === 'objects' && <ObjectsPanel />}
           </div>
+          <MoodWindow docked className="shrink-0" />
         </aside>
       )}
       <nav className="flex w-12 flex-col items-center gap-1 border-l border-line bg-panel py-2" aria-label="แผงด้านขวา">

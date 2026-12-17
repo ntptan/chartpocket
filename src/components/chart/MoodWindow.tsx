@@ -91,9 +91,10 @@ function Row({ r, price }: { r: MtfRow; price: number | null }) {
   );
 }
 
-export function MoodWindow({ className = '' }: { className?: string }) {
+/** `docked` = computer right panel, under the watchlist: full width, opens expanded */
+export function MoodWindow({ className = '', docked = false }: { className?: string; docked?: boolean }) {
   const show = useSettings((s) => s.showMood);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(docked);
   const [hist, setHist] = useState<FngPoint[] | null>(null);
   const rows = useRsiMtf((s) => s.rows);
   const low = useRsiMtf((s) => s.low);
@@ -128,7 +129,7 @@ export function MoodWindow({ className = '' }: { className?: string }) {
   if (!open)
     return (
       <button
-        className={`flex min-h-9 items-center gap-1.5 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2 lg:hover:bg-panel2 ${className}`}
+        className={`flex min-h-9 items-center gap-1.5 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2 lg:hover:bg-panel2 ${docked ? 'm-2 justify-center' : ''} ${className}`}
         onClick={() => setOpen(true)}
         aria-label={crypto ? `Fear & Greed ${now ?? ''} ${zone ? FNG_TH[zone] : ''}` : 'RSI หลาย TF'}
         title={crypto ? 'ดัชนีความกลัว & โลภ (คริปโต)' : 'RSI หลาย TF'}
@@ -154,7 +155,7 @@ export function MoodWindow({ className = '' }: { className?: string }) {
 
   return (
     <section
-      className={`w-[284px] rounded-2xl bg-panel/97 p-3 text-[12px] shadow-2xl ring-1 ring-line backdrop-blur ${className}`}
+      className={`p-3 text-[12px] ${docked ? 'border-t border-line' : 'w-[284px] rounded-2xl bg-panel/97 shadow-2xl ring-1 ring-line backdrop-blur'} ${className}`}
       aria-label="สถานะตลาด"
     >
       <header className="mb-1 flex items-start justify-between gap-2">

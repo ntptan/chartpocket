@@ -192,3 +192,4 @@
   - RSI หลาย TF: `lib/rsiMtfView.ts` (pure + test) — `labelledLevels` ป้ายบนแกน/ชื่อเส้นเฉพาะเส้นที่อยู่ในเขต + เส้นใกล้ราคาที่สุดด้านบน/ล่าง (เส้นอื่นจางไม่มีป้าย) · `offscreenLevels` ระดับนอกจอ → ป้ายเล็กขอบบน/ล่างของแกนราคา "1D +5.7%" แตะ = `rangeToShow` ขยายช่วงราคาให้เห็น (ปิด autoScale) · `mtfLevels(rows)` ใน rsiMtf.ts
   - ตาราง RSI ใน MoodWindow: แตะราคา = `open('alerts', { createPrice })` · ดูหุ้น (US/SET) ไม่โหลด/ไม่แสดง Fear & Greed เหลือแค่ตาราง RSI
   - ป้ายคลื่นที่ใช้จุดร่วมกัน (นับซ้อน X กับ (0)) เลื่อนออกไปอีกชั้น (`labelSlots` ใน DrawingsPrimitive รีเซ็ตทุกเฟรม)
+- [x] v1.28.1 — คอม: การ์ดความกลัว & โลภ / RSI หลาย TF อยู่ล่างแผงขวา (`MoodWindow docked` ใน RightDock ใต้รายการติดตาม) — ลอยบนกราฟเฉพาะตอนยุบแผงขวา · F5 อยู่หน้าเดิม: `uiStore.tab` เก็บใน sessionStorage `cp-tab` (เปิดแอปใหม่ยังเริ่มที่พอร์ต)

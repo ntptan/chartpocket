@@ -32,8 +32,19 @@ interface UiState {
   setQuote: (q: Quote) => void;
 }
 
+// F5 / reload stays on the same section; a fresh launch (new tab, home-screen app) still opens on portfolio
+const TAB_KEY = 'cp-tab';
+const savedTab = (() => {
+  try {
+    const t = sessionStorage.getItem(TAB_KEY) as Tab | null;
+    return t && TABS.includes(t) ? t : null;
+  } catch {
+    return null;
+  }
+})();
+
 export const useUi = create<UiState>()((set, get) => ({
-  tab: 'portfolio',
+  tab: savedTab ?? 'portfolio',
   sheet: null,
   sheetArg: null,
   toasts: [],
@@ -59,3 +70,12 @@ export const useUi = create<UiState>()((set, get) => ({
 }));
 
 export const toast = (text: string, kind?: Toast['kind'], ms?: number) => useUi.getState().toast(text, kind, ms);
+
+useUi.subscribe((s, p) => {
+  if (s.tab === p.tab) return;
+  try {
+    sessionStorage.setItem(TAB_KEY, s.tab);
+  } catch {
+    /* storage blocked (private mode) */
+  }
+});
