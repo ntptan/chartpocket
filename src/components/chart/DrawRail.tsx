@@ -168,6 +168,9 @@ function RailBtn({
  * Computer layout: drawing tools left of the chart, one button per category showing the tool used last;
  * the small corner arrow opens the whole category.
  */
+/** which categories open up first when the rail has room */
+const EXPAND_ORDER = ['plan', 'lines', 'note', 'fib', 'wave'];
+
 export function DrawRail() {
   const tool = useDrawings((s) => s.tool);
   const magnet = useDrawings((s) => s.magnet);
@@ -188,13 +191,46 @@ export function DrawRail() {
     setLast(next);
     localStorage.setItem(LAST_KEY, JSON.stringify(next));
   }, [tool, last]);
+  // spare height: show a category's tools one by one instead of behind its menu (most-used categories first)
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railH, setRailH] = useState(0);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRailH(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const expanded = useMemo(() => {
+    const BTN = 44;
+    // padding, the magnet block, and the bottom block (undo, eye, list, trash)
+    let room = railH - 16 - (9 + BTN) - 4 * BTN - 16 - TOOL_GROUPS.length * BTN;
+    const out = new Set<string>();
+    for (const id of EXPAND_ORDER) {
+      const g = TOOL_GROUPS.find((x) => x.id === id);
+      const extra = g ? (g.tools.length - 1) * BTN + 9 : Infinity;
+      if (extra > room) continue;
+      room -= extra;
+      out.add(id);
+    }
+    return out;
+  }, [railH]);
   const pick = (t: DrawingType) => {
     st.setTool(t);
     if (hidden) st.setHidden(false);
   };
   return (
-    <div className="no-scrollbar hidden w-[60px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
-      {TOOL_GROUPS.map((g) => {
+    <div ref={railRef} className="no-scrollbar hidden w-[60px] shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line bg-panel py-2 lg:flex">
+      {TOOL_GROUPS.map((g, gi) => {
+        if (expanded.has(g.id))
+          return (
+            <div key={g.id} className="flex flex-col items-center gap-1" role="group" aria-label={g.label}>
+              {gi > 0 && <div className="my-0.5 h-px w-7 bg-line" />}
+              {g.tools.map((t) => (
+                <RailBtn key={t} icon={toolOf(t).icon} label={withKey(t)} on={tool === t} onClick={() => (tool === t ? st.setTool(null) : pick(t))} />
+              ))}
+            </div>
+          );
         const cur = g.tools.includes(tool as DrawingType) ? (tool as DrawingType) : last[g.id] && g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0];
         return (
           <div key={g.id} className="flex w-full items-center justify-center gap-px pl-1">

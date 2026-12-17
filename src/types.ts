@@ -39,7 +39,7 @@ export interface SymbolInfo {
 
 export type ChartType = 'candle' | 'heikin' | 'line' | 'area';
 
-export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'elliott' | 'abc' | 'long' | 'short' | 'text' | 'arrow' | 'channel' | 'fibext' | 'triangle' | 'wxy';
+export type DrawingType = 'hline' | 'trend' | 'ray' | 'vline' | 'rect' | 'fib' | 'measure' | 'prange' | 'elliott' | 'abc' | 'long' | 'short' | 'text' | 'arrow' | 'channel' | 'fibext' | 'triangle' | 'wxy';
 
 export interface DrawingPoint {
   time: number;

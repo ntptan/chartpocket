@@ -47,6 +47,7 @@ export const TOOLS: {
     icon: 'measure',
     hint: 'ขึ้น/ลงกี่ % กี่แท่ง',
   },
+  { type: 'prange', label: 'ช่วงราคา', icon: 'prange', hint: 'ต่างกันกี่บาท/ดอลลาร์ กี่ %' },
   { type: 'arrow', label: 'ลูกศร', icon: 'arrow', hint: 'ชี้จุดสำคัญ' },
   { type: 'text', label: 'ข้อความ', icon: 'text', hint: 'จดโน้ตบนกราฟ' },
   { type: 'channel', label: 'ช่องขนาน', icon: 'channel', hint: 'กรอบเทรนด์ 3 จุด' },
@@ -62,7 +63,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: DrawingType[] }[] 
   { id: 'lines', label: 'เส้น', tools: ['trend', 'ray', 'hline', 'vline', 'arrow', 'channel'] },
   { id: 'fib', label: 'Fibonacci', tools: ['fib', 'fibext'] },
   { id: 'wave', label: 'คลื่น Elliott', tools: ['elliott', 'abc', 'triangle', 'wxy'] },
-  { id: 'plan', label: 'แผนเทรด & วัดระยะ', tools: ['long', 'short', 'measure'] },
+  { id: 'plan', label: 'แผนเทรด & วัดระยะ', tools: ['long', 'short', 'measure', 'prange'] },
   { id: 'note', label: 'กรอบ & ข้อความ', tools: ['rect', 'text'] },
 ];
 
@@ -87,6 +88,7 @@ export function describe(d: Drawing): string {
       const s = positionStats(d.type, a.price, b.price, d.points[2].price);
       return `เข้า ${fmtPrice(a.price)} · R:R ${s.rr.toFixed(2)}`;
     }
+    case 'prange':
     case 'measure': {
       const pct = ((b.price - a.price) / a.price) * 100;
       return `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;

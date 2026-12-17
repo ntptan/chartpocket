@@ -91,7 +91,7 @@ export function lineOf(d: Drawing): { t1: number; p1: number; t2: number; p2: nu
 
 export type AssistScope = 'screen' | 'more' | 'all';
 
-const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, elliott: 6, abc: 4, long: 1, short: 1, text: 1, arrow: 2, channel: 3, fibext: 3, triangle: 6, wxy: 6 };
+const NEEDED: Record<DrawingType, number> = { hline: 1, vline: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2, prange: 2, elliott: 6, abc: 4, long: 1, short: 1, text: 1, arrow: 2, channel: 3, fibext: 3, triangle: 6, wxy: 6 };
 
 export const useDrawings = create<DrawingState>()(
   persist(

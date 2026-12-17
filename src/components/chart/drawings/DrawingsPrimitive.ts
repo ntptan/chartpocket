@@ -377,6 +377,46 @@ class Renderer implements IPrimitivePaneRenderer {
         ctx.fill();
         ctx.fillStyle = '#fff';
         ctx.fillText(text, bx + 7, by + 15);
+      } else if (d.type === 'prange') {
+        // price range: two price levels across the span, an arrow from the first to the second, the gap in the middle
+        const p0 = d.points[0].price;
+        const diff = d.points[1].price - p0;
+        const l = Math.min(a.x, b.x);
+        const r = Math.max(a.x, b.x);
+        const t = Math.min(a.y, b.y);
+        const h = Math.abs(b.y - a.y);
+        const cx = (l + r) / 2;
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(l, t, r - l, h);
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(l, a.y);
+        ctx.lineTo(r, a.y);
+        ctx.moveTo(l, b.y);
+        ctx.lineTo(r, b.y);
+        ctx.moveTo(cx, a.y);
+        ctx.lineTo(cx, b.y);
+        const dir = b.y > a.y ? -1 : 1;
+        ctx.moveTo(cx - 5, b.y + dir * 7);
+        ctx.lineTo(cx, b.y);
+        ctx.lineTo(cx + 5, b.y + dir * 7);
+        ctx.stroke();
+        const pct = p0 ? (diff / p0) * 100 : 0;
+        const text = `${diff >= 0 ? '+' : ''}${fmt(diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)`;
+        ctx.font = '600 12px system-ui, sans-serif';
+        const tw = ctx.measureText(text).width + 14;
+        const bx = Math.min(Math.max(4, cx - tw / 2), W - tw - 4);
+        // label past the end point, outside the box
+        const by = b.y <= a.y ? Math.max(4, b.y - 28) : Math.min(H - 26, b.y + 6);
+        ctx.fillStyle = d.color;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 22, 6);
+        ctx.fill();
+        // white / yellow picks need dark text
+        const n = parseInt(d.color.slice(1, 7), 16);
+        const light = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 160;
+        ctx.fillStyle = light ? '#0c131e' : '#fff';
+        ctx.fillText(text, bx + 7, by + 15);
       } else if (d.type === 'rect') {
         ctx.globalAlpha = 0.15;
         ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
@@ -1044,7 +1084,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const e = rayEnd(a, b, width, H || 2000);
         if (segDist(x, y, a.x, a.y, e.x, e.y) < TOL) return { id: d.id, handle: null };
       }
-      if (d.type === 'rect' || d.type === 'fib' || d.type === 'measure') {
+      if (d.type === 'rect' || d.type === 'fib' || d.type === 'measure' || d.type === 'prange') {
         const l = Math.min(a.x, b.x) - TOL;
         const r = Math.max(a.x, b.x) + TOL;
         const t = Math.min(a.y, b.y) - TOL;

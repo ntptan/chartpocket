@@ -42,7 +42,7 @@ describe('shortcutFor', () => {
     expect(k('n', { altKey: true })).toEqual({ kind: 'tool', tool: 'text' });
     expect(k('p', { altKey: true })).toEqual({ kind: 'tool', tool: 'channel' });
     expect(k('h')).toBeNull();
-    expect(k('q', { altKey: true })).toBeNull();
+    expect(k('j', { altKey: true })).toBeNull();
   });
   it('chart view: fit, full screen, snapshot', () => {
     expect(k('r', { altKey: true, shiftKey: false })).toEqual({ kind: 'tool', tool: 'rect' });

@@ -29,6 +29,7 @@ const P: Record<string, string> = {
   vline: 'M12 3v18',
   ray: 'M3 18a2 2 0 104 0a2 2 0 10-4 0M11 11a2 2 0 104 0a2 2 0 10-4 0M6.5 16.7L11.5 12.3M14.5 9.7L21 4',
   measure: 'M4 20L20 4M4 20h5M4 20v-5M20 4h-5M20 4v5',
+  prange: 'M5 4h14M5 20h14M12 7v10M9 10l3-3 3 3M9 14l3 3 3-3',
   magnet: 'M6 4v8a6 6 0 0012 0V4h-4v8a2 2 0 01-4 0V4zM6 8h4M14 8h4',
   undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',
   redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3',
