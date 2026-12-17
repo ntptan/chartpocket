@@ -50,7 +50,7 @@ function Dock({ status, children, details }: { status?: ReactNode; children?: Re
       {panel && (
         <div
           // style: a small card sized to its controls (centred over the bar); details: wide
-          className={`pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 shadow-xl ring-1 ring-line backdrop-blur ${styling ? 'w-fit self-center px-3.5 py-3' : 'p-3 lg:w-[min(34rem,100%)]'}`}
+          className={`pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 shadow-xl ring-1 ring-line backdrop-blur ${styling ? 'w-fit self-center px-3 py-2.5' : 'p-3 lg:w-[min(34rem,100%)]'}`}
         >
           {panel}
         </div>
@@ -530,14 +530,14 @@ function LineSample({ dash, width, color }: { dash?: Drawing['dash']; width?: Dr
 
 function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; aria: string }[]; value: T; onPick: (v: T) => void }) {
   return (
-    <div className="flex h-8 shrink-0 gap-0.5 rounded-md bg-panel2 p-0.5">
+    <div className="flex h-7 shrink-0 gap-0.5 rounded-md bg-panel2 p-0.5">
       {items.map((it) => (
         <button
           key={it.aria}
           aria-label={it.aria}
           aria-pressed={it.v === value}
           title={it.aria}
-          className={`flex h-7 min-w-10 items-center justify-center rounded-[5px] px-2 text-[11.5px] font-medium ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted hover:text-fg'}`}
+          className={`flex h-6 min-w-9 items-center justify-center rounded-[5px] px-1.5 text-[11.5px] font-medium ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted hover:text-fg'}`}
           onClick={() => onPick(it.v)}
         >
           {it.label}
@@ -569,27 +569,29 @@ function FibLevels({ d }: { d: Drawing }) {
   };
   const choices = [...new Set([...FIB_CHOICES, ...cur])].sort((a, b) => a - b);
   return (
-    <Row label="ระดับ Fibonacci" full>
-      {choices.map((v) => {
-        const on = cur.includes(v);
-        return (
-          <button
-            key={v}
-            aria-pressed={on}
-            // keep one level at least, or the drawing would vanish
-            onClick={() => (on ? cur.length > 1 && save(cur.filter((x) => x !== v)) : save([...cur, v]))}
-            className={`h-7 min-w-11 rounded-md px-1.5 text-[11.5px] font-medium tabular-nums ${on ? 'bg-accent/20 text-accent-ink ring-1 ring-accent/40' : 'text-muted ring-1 ring-line hover:text-fg'}`}
-          >
-            {v}
-          </button>
-        );
-      })}
-      <div className="mt-1 flex basis-full items-center gap-1.5">
+    <Row label="ระดับ" top>
+      <div className="flex max-w-[19.75rem] flex-wrap items-center gap-1">
+        {choices.map((v) => {
+          const on = cur.includes(v);
+          return (
+            <button
+              key={v}
+              aria-pressed={on}
+              aria-label={`ระดับ ${v}`}
+              // keep one level at least, or the drawing would vanish
+              onClick={() => (on ? cur.length > 1 && save(cur.filter((x) => x !== v)) : save([...cur, v]))}
+              className={`h-6 min-w-10 rounded px-1 text-[11px] font-medium tabular-nums ${on ? 'bg-accent/20 text-accent-ink ring-1 ring-accent/40' : 'text-muted ring-1 ring-line hover:text-fg'}`}
+            >
+              {v}
+            </button>
+          );
+        })}
         <input
-          className="field h-8 w-24 rounded-md px-2 text-[13px] tabular-nums"
+          className="field h-6 w-[4.5rem] rounded px-1.5 py-0 text-[16px] tabular-nums lg:text-[11.5px]!"
           inputMode="decimal"
-          placeholder="เช่น 1.13"
-          aria-label="เพิ่มระดับเอง"
+          placeholder="+ ระดับ"
+          aria-label="เพิ่มระดับเอง เช่น 1.13"
+          title="พิมพ์ระดับเอง เช่น 1.13 แล้วกด Enter"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -597,11 +599,13 @@ function FibLevels({ d }: { d: Drawing }) {
             if (e.key === 'Enter') add();
           }}
         />
-        <button className="act-sm bg-panel2 text-fg" onClick={add}>
-          เพิ่มระดับ
-        </button>
+        {draft.trim() && (
+          <button className="flex h-6 w-6 items-center justify-center rounded bg-accent text-on-accent" onClick={add} aria-label="เพิ่มระดับ" title="เพิ่มระดับ">
+            <Icon name="plus" size={13} />
+          </button>
+        )}
         {d.levels && (
-          <button className="act-sm text-muted hover:text-fg" onClick={() => useDrawings.getState().update(d.id, { levels: undefined })}>
+          <button className="h-6 px-1 text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => useDrawings.getState().update(d.id, { levels: undefined })}>
             ค่าเริ่มต้น
           </button>
         )}
@@ -610,17 +614,17 @@ function FibLevels({ d }: { d: Drawing }) {
   );
 }
 
-/** one labelled block of the style panel: caption above, controls below; `full` takes the whole row */
-function Row({ label, full, children }: { label: string; full?: boolean; children: ReactNode }) {
+/** one row of the style panel: a short label on the left, its controls on the right (both cells of the grid) */
+function Row({ label, top, children }: { label: string; top?: boolean; children: ReactNode }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-1.5 ${full ? 'basis-full' : ''}`}>
-      <span className="text-[11px] font-medium text-muted">{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
-    </div>
+    <>
+      <span className={`text-[11px] font-medium whitespace-nowrap text-muted ${top ? 'self-start pt-1' : ''}`}>{label}</span>
+      <div className="min-w-0">{children}</div>
+    </>
   );
 }
 
-const selectCls = 'field h-8 w-auto! max-w-[13rem] rounded-md px-2 py-0 lg:text-[12px]!';
+const selectCls = 'field h-7 w-auto! max-w-[13rem] rounded-md px-2 py-0 lg:text-[12px]!';
 
 /** Style panel (opens above the toolbar): text, colour, line, thickness; labels and degree for wave counts. */
 function StyleRows({ d }: { d: Drawing }) {
@@ -630,11 +634,11 @@ function StyleRows({ d }: { d: Drawing }) {
   const kind: WaveKind = isWaveType(d.type) ? d.type : 'elliott';
   const isText = d.type === 'text';
   return (
-    <div className="flex max-w-[22rem] flex-wrap gap-x-4 gap-y-3">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
       {(isText || TEXT_ON.has(d.type)) && (
-        <Row label="ข้อความ" full>
+        <Row label="ข้อความ" top={isText}>
           <textarea
-            className="field min-h-8 w-full resize-y rounded-md px-2 py-1.5 text-[13px] leading-snug"
+            className="field block min-h-7 w-full resize-none rounded-md px-2 py-1 text-[16px] leading-snug lg:text-[12.5px]"
             rows={isText ? 2 : 1}
             aria-label="ข้อความบนกราฟ"
             value={d.text ?? ''}
@@ -655,15 +659,18 @@ function StyleRows({ d }: { d: Drawing }) {
           />
         </Row>
       )}
-      <Row label="สี" full>
-        {COLORS.map((c) => (
-          <button key={c} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-panel2" onClick={() => set({ color: c })} aria-label={`สี ${c}`} aria-pressed={d.color === c}>
-            <span className={`rounded-full transition-all ${d.color === c ? 'h-6 w-6 ring-2 ring-fg/90 ring-offset-2 ring-offset-panel' : 'h-5 w-5'}`} style={{ background: c }} />
-          </button>
-        ))}
+      <Row label="สี">
+        <div className="-mx-1 flex">
+          {COLORS.map((c) => (
+            <button key={c} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-panel2" onClick={() => set({ color: c })} aria-label={`สี ${c}`} aria-pressed={d.color === c}>
+              <span className={`rounded-full transition-all ${d.color === c ? 'h-4.5 w-4.5 ring-2 ring-fg/90 ring-offset-2 ring-offset-panel' : 'h-4.5 w-4.5'}`} style={{ background: c }} />
+            </button>
+          ))}
+        </div>
       </Row>
-      {!isText && (
-        <Row label="เส้น">
+      <Row label={isText ? 'ขนาด' : 'เส้น'}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!isText && (
           <Seg<Drawing['dash']>
             value={d.dash}
             onPick={(v) => set({ dash: v })}
@@ -671,12 +678,10 @@ function StyleRows({ d }: { d: Drawing }) {
               { v: undefined, aria: 'เส้นทึบ', label: <LineSample color="currentColor" /> },
               { v: 'dashed', aria: 'เส้นประ', label: <LineSample dash="dashed" color="currentColor" /> },
               { v: 'dotted', aria: 'เส้นจุด', label: <LineSample dash="dotted" color="currentColor" /> },
-              ...(wave ? [{ v: 'none' as const, aria: 'ไม่มีเส้น (เหลือแต่ป้ายคลื่น)', label: 'ไม่มีเส้น' }] : []),
+              ...(wave ? [{ v: 'none' as const, aria: 'ไม่มีเส้น (เหลือแต่ป้ายคลื่น)', label: 'ไม่มี' }] : []),
             ]}
           />
-        </Row>
-      )}
-      <Row label={isText ? 'ขนาด' : 'ความหนา'}>
+          )}
         <Seg<Drawing['width']>
           value={d.width}
           onPick={(v) => set({ width: v })}
@@ -694,11 +699,13 @@ function StyleRows({ d }: { d: Drawing }) {
                 ]
           }
         />
+        </div>
       </Row>
       {(d.type === 'fib' || d.type === 'fibext') && <FibLevels d={d} />}
       {wave && (
         <>
           <Row label="ป้าย">
+            <div className="flex items-center gap-1.5">
             <select
               className={selectCls}
               aria-label="รูปแบบป้ายคลื่น"
@@ -730,6 +737,7 @@ function StyleRows({ d }: { d: Drawing }) {
                 { v: true, aria: 'ไม่มีวงกลม', label: <span style={{ color: d.color }}>{waveLabel(kind, 1, d.labels)}</span> },
               ]}
             />
+            </div>
           </Row>
         </>
       )}

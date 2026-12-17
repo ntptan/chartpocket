@@ -1494,7 +1494,6 @@ export function ChartView() {
           {!desk && <MoodWindow className="pointer-events-auto order-4 ml-auto" />}
         </div>
       )}
-      {desk && !deskPanel && !placing && !selectedId && !assistNow && <MoodWindow className="absolute top-3 right-[80px] z-[7]" />}
       {(() => {
         // RSI levels off screen + "fit": same pill, lined up against the price axis (never on it, so the
         // axis price labels stay readable); the down chip shares the bottom row with the fit button
@@ -1526,12 +1525,15 @@ export function ChartView() {
         const fit = !autoFit && !placing && !selectedId;
         const down = edge('down');
         const up = edge('up');
+        // computer with the right panel folded: F&G / RSI card floats here, in one row with the up chip
+        const mood = desk && !deskPanel && chips;
         return (
           <>
             {/* mobile: under the chip row (F&G / hidden lines) that runs across the top */}
-            {up && (
-              <div className="absolute z-[6]" style={{ top: desk ? 8 : 50, right: axisW + 8 }}>
+            {(up || mood) && (
+              <div className="absolute z-[7] flex items-start gap-1.5" style={{ top: desk ? 8 : 50, right: axisW + 8 }}>
                 {up}
+                {mood && <MoodWindow />}
               </div>
             )}
             {(fit || down) && (

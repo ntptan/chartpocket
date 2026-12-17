@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { toast } from '../../store/uiStore';
+import { Icon } from '../common/Icon';
 
 let swReg: ServiceWorkerRegistration | undefined;
 let lastCheck = 0;
@@ -64,12 +65,22 @@ export function UpdateBanner() {
 
   if (!needRefresh) return null;
   return (
-    <div className="pb-safe fixed inset-x-0 bottom-0 z-50 flex items-center gap-2 bg-accent px-4 py-3 text-sm text-on-accent">
-      <span className="flex-1 font-medium">มีเวอร์ชันใหม่</span>
-      <button className="tap rounded-lg px-3 font-semibold" onClick={() => setNeedRefresh(false)}>
+    // a small card, not a full-width bar: above the bottom menu on a phone, bottom-right on a computer
+    <div
+      role="status"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+68px)] z-50 flex items-center gap-3 rounded-2xl bg-panel py-2.5 pr-2.5 pl-3 shadow-2xl ring-1 ring-line lg:inset-x-auto lg:right-5 lg:bottom-5 lg:w-[22rem]"
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent-ink">
+        <Icon name="refresh" size={18} />
+      </span>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block text-sm font-semibold">มีเวอร์ชันใหม่</span>
+        <span className="block text-xs text-muted">อัปเดตเพื่อใช้ฟีเจอร์ล่าสุด</span>
+      </span>
+      <button className="h-11 rounded-lg px-2.5 lg:h-9 text-xs font-medium text-muted hover:bg-panel2 hover:text-fg" onClick={() => setNeedRefresh(false)}>
         ไว้ทีหลัง
       </button>
-      <button className="tap rounded-lg bg-on-accent px-3 font-semibold text-accent" onClick={() => updateServiceWorker(true)}>
+      <button className="h-11 rounded-lg bg-accent lg:h-9 px-3.5 text-xs font-semibold text-on-accent hover:brightness-110" onClick={() => updateServiceWorker(true)}>
         อัปเดต
       </button>
     </div>
