@@ -49,7 +49,12 @@ function Dock({ status, children, details }: { status?: ReactNode; children?: Re
   return (
     <div className="pointer-events-none absolute inset-x-2 bottom-[66px] z-10 flex flex-col items-stretch gap-1.5 text-[12px] lg:bottom-9 lg:left-[58px] lg:right-[76px] lg:items-center">
       {panel && (
-        <div className="pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 p-3 shadow-xl ring-1 ring-line backdrop-blur lg:w-[min(34rem,100%)]">{panel}</div>
+        <div
+          // style: a small card sized to its controls (phone: above the colour button on the left); details: wide
+          className={`pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 shadow-xl ring-1 ring-line backdrop-blur ${styling ? 'w-fit self-start px-3.5 py-3 lg:self-center' : 'p-3 lg:w-[min(34rem,100%)]'}`}
+        >
+          {panel}
+        </div>
       )}
       <div className="pointer-events-auto flex min-h-11 min-w-0 flex-wrap items-center gap-1 rounded-xl bg-panel/97 px-1.5 py-1.5 shadow-lg ring-1 ring-line backdrop-blur lg:max-w-full lg:flex-nowrap lg:py-0">
         {lead}
@@ -533,7 +538,7 @@ function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; ari
           aria-label={it.aria}
           aria-pressed={it.v === value}
           title={it.aria}
-          className={`flex h-7 min-w-9 items-center justify-center rounded-[5px] px-2 text-[11.5px] font-medium ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted hover:text-fg'}`}
+          className={`flex h-7 min-w-10 items-center justify-center rounded-[5px] px-2 text-[11.5px] font-medium ${it.v === value ? 'bg-panel text-fg shadow ring-1 ring-line' : 'text-muted hover:text-fg'}`}
           onClick={() => onPick(it.v)}
         >
           {it.label}
@@ -543,13 +548,13 @@ function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; ari
   );
 }
 
-/** one labelled row of the style panel */
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** one labelled block of the style panel: caption above, controls below; `full` takes the whole row */
+function Row({ label, full, children }: { label: string; full?: boolean; children: ReactNode }) {
   return (
-    <>
-      <span className="text-[11px] font-semibold text-muted">{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
-    </>
+    <div className={`flex min-w-0 flex-col gap-1.5 ${full ? 'basis-full' : ''}`}>
+      <span className="text-[11px] font-medium text-muted">{label}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
+    </div>
   );
 }
 
@@ -564,9 +569,9 @@ function StyleRows({ d }: { d: Drawing }) {
   const deg = degreeOf(d.labels, d.noRing);
   const isText = d.type === 'text';
   return (
-    <div className="grid grid-cols-[4.5rem_1fr] items-center gap-x-3 gap-y-2.5">
+    <div className="flex max-w-[22rem] flex-wrap gap-x-4 gap-y-3">
       {(isText || TEXT_ON.has(d.type)) && (
-        <Row label="ข้อความ">
+        <Row label="ข้อความ" full>
           <textarea
             className="field min-h-8 w-full resize-y rounded-md px-2 py-1.5 text-[13px] leading-snug"
             rows={isText ? 2 : 1}
@@ -589,10 +594,10 @@ function StyleRows({ d }: { d: Drawing }) {
           />
         </Row>
       )}
-      <Row label="สี">
+      <Row label="สี" full>
         {COLORS.map((c) => (
-          <button key={c} className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-panel2" onClick={() => set({ color: c })} aria-label={`สี ${c}`} aria-pressed={d.color === c}>
-            <span className={`h-5 w-5 rounded-full ${d.color === c ? 'ring-2 ring-fg ring-offset-2 ring-offset-panel' : ''}`} style={{ background: c }} />
+          <button key={c} className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-panel2" onClick={() => set({ color: c })} aria-label={`สี ${c}`} aria-pressed={d.color === c}>
+            <span className={`rounded-full transition-all ${d.color === c ? 'h-6 w-6 ring-2 ring-fg/90 ring-offset-2 ring-offset-panel' : 'h-5 w-5'}`} style={{ background: c }} />
           </button>
         ))}
       </Row>

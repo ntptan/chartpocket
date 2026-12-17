@@ -231,7 +231,8 @@ export function DrawRail() {
               ))}
             </div>
           );
-        const cur = g.tools.includes(tool as DrawingType) ? (tool as DrawingType) : last[g.id] && g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0];
+        // waves: 1–5 is always the button (the others sit in its menu); other categories show the tool used last
+        const cur = g.tools.includes(tool as DrawingType) ? (tool as DrawingType) : g.id !== 'wave' && last[g.id] && g.tools.includes(last[g.id]) ? last[g.id] : g.tools[0];
         return (
           <div key={g.id} className="flex w-full items-center justify-center gap-px pl-1">
             <RailBtn
