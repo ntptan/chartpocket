@@ -67,7 +67,7 @@ function Spark({ hist }: { hist: FngPoint[] }) {
 function Row({ r, price }: { r: MtfRow; price: number | null }) {
   const cell = (key: 'os' | 'ob', p: number | null) => {
     const on = r.state === key;
-    const tone = key === 'os' ? 'text-up' : 'text-down';
+    const tone = key === 'os' ? 'text-os' : 'text-ob';
     if (p == null)
       return (
         <span className="text-muted" title="ต้องลงต่ำกว่า 0 ถึงจะถึง">
@@ -78,13 +78,13 @@ function Row({ r, price }: { r: MtfRow; price: number | null }) {
     return (
       <button
         // tap = set a price alert at this level
-        className={`min-w-0 rounded-md px-1.5 py-0.5 text-left leading-tight active:bg-panel2 lg:hover:ring-1 lg:hover:ring-line ${on ? (key === 'os' ? 'bg-up/15' : 'bg-down/15') : ''}`}
+        className={`min-w-0 rounded-md px-1.5 py-0.5 text-left leading-tight active:bg-panel2 lg:hover:ring-1 lg:hover:ring-line ${on ? (key === 'os' ? 'bg-os/15' : 'bg-ob/15') : ''}`}
         title={`${on ? 'อยู่ในเขตแล้ว · ราคานี้คือที่จะออกจากเขต' : 'ราคาที่จะเข้าเขต'} · แตะเพื่อตั้งเตือน`}
         aria-label={`ตั้งเตือนที่ ${fmtPrice(p)} (${mtfLabel(r.tf)} ${key === 'os' ? 'Oversold' : 'Overbought'})`}
         onClick={() => useUi.getState().open('alerts', { createPrice: p })}
       >
         <span className={`block truncate font-semibold ${on ? tone : 'text-fg'}`}>
-          {on && <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${key === 'os' ? 'bg-up' : 'bg-down'}`} />}
+          {on && <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${key === 'os' ? 'bg-os' : 'bg-ob'}`} />}
           {fmtPrice(p)}
         </span>
         <span className={`block text-[10px] ${on ? tone : 'text-muted'}`}>
@@ -96,7 +96,7 @@ function Row({ r, price }: { r: MtfRow; price: number | null }) {
   return (
     <>
       <span className="font-semibold text-fg">{mtfLabel(r.tf)}</span>
-      <span className={`font-semibold ${r.state === 'os' ? 'text-up' : r.state === 'ob' ? 'text-down' : 'text-fg'}`}>{Math.round(r.rsi)}</span>
+      <span className={`font-semibold ${r.state === 'os' ? 'text-os' : r.state === 'ob' ? 'text-ob' : 'text-fg'}`}>{Math.round(r.rsi)}</span>
       {cell('os', r.os)}
       {cell('ob', r.ob)}
     </>
@@ -157,8 +157,8 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
         )}
         {rows.length > 0 && (
           <span className={`flex items-center gap-1.5 ${zone ? 'border-l border-line pl-1.5' : ''}`}>
-            {osTf && <span className="text-up">Oversold {osTf}</span>}
-            {obTf && <span className="text-down">Overbought {obTf}</span>}
+            {osTf && <span className="text-os">Oversold {osTf}</span>}
+            {obTf && <span className="text-ob">Overbought {obTf}</span>}
             {!osTf && !obTf && <span className="text-muted">RSI ปกติทุก TF</span>}
           </span>
         )}
@@ -227,8 +227,8 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
           <div className="num grid grid-cols-[28px_30px_1fr_1fr] items-center gap-x-2 gap-y-1">
             <span />
             <span className="text-[10px] text-muted">RSI</span>
-            <span className="text-[10px] text-up">OS · Oversold ≤ {low}</span>
-            <span className="text-[10px] text-down">OB · Overbought ≥ {high}</span>
+            <span className="text-[10px] text-os" title="Oversold">OS · ≤ {low}</span>
+            <span className="text-[10px] text-ob" title="Overbought">OB · ≥ {high}</span>
             {rows.map((r) => (
               <Row key={r.tf} r={r} price={price} />
             ))}

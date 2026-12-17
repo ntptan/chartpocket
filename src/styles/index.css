@@ -22,6 +22,9 @@
   --color-on-accent: var(--on-accent);
   --color-up: var(--up);
   --color-down: var(--down);
+  /* RSI zones: own hues, not up/down, so they don't read as candles or the price line */
+  --color-os: var(--os);
+  --color-ob: var(--ob);
   --font-sans: "IBM Plex Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
@@ -38,6 +41,8 @@
   --on-accent: #1d1503;
   --up: #12996a;
   --down: #d6404f;
+  --os: #0891b2;
+  --ob: #c026d3;
 }
 .dark {
   --bg: #0c131e;
@@ -51,6 +56,8 @@
   --on-accent: #1d1503;
   --up: #2fbf87;
   --down: #f2626f;
+  --os: #22d3ee;
+  --ob: #e879f9;
 }
 
 html {

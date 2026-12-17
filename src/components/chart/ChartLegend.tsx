@@ -26,7 +26,7 @@ function MtfChips() {
   return (
     <>
       {rows.map((r) => (
-        <span key={r.tf} className={r.state === 'os' ? 'font-semibold text-up' : r.state === 'ob' ? 'font-semibold text-down' : 'text-muted'}>
+        <span key={r.tf} className={r.state === 'os' ? 'font-semibold text-os' : r.state === 'ob' ? 'font-semibold text-ob' : 'text-muted'}>
           {mtfLabel(r.tf)} <b className={r.state ? '' : 'text-fg'}>{Math.round(r.rsi)}</b>
         </span>
       ))}

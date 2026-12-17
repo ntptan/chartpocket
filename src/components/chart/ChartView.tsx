@@ -1232,7 +1232,8 @@ export function ChartView() {
     for (const lv of levels) {
       if (!named.has(lv.key)) continue;
       const r = mtfRows.find((x) => mtfLabel(x.tf) === lv.tf)!;
-      const rgb = lv.side === 'os' ? '#22c55e' : '#ef4444';
+      // same hues as --os / --ob (dark theme); canvas can't read CSS vars
+      const rgb = lv.side === 'os' ? '#22d3ee' : '#e879f9';
       // short Latin titles: long / Thai text drew as a wide empty box on iPhone and covered the candles
       const pct = px ? ` ${lv.price >= px ? '+' : '-'}${Math.abs((lv.price / px - 1) * 100).toFixed(1)}%` : '';
       want.set(lv.key, {
@@ -1496,16 +1497,19 @@ export function ChartView() {
           <button
             key={side}
             // a timeframe's RSI level is above / below the visible prices: tap to bring it into view
-            style={side === 'up' ? { top: 4 } : { top: Math.max(40, h - 30) }}
-            className={`absolute right-0.5 z-[6] flex h-7 min-w-[64px] items-center justify-center gap-0.5 rounded-md px-1 bg-panel/95 text-[11px] font-semibold tabular-nums shadow ring-1 ${lv.side === 'os' ? 'text-up ring-up/50' : 'text-down ring-down/50'}`}
+            // mobile: under the chip row (F&G / hidden lines) that runs across the top
+            style={side === 'up' ? { top: desk ? 4 : 46 } : { top: Math.max(desk ? 40 : 80, h - 30) }}
+            // opaque, so the axis numbers behind it don't show through; the extra ::before is the 44px touch area
+            className="absolute right-1 z-[6] flex h-6 items-center gap-1 rounded-full bg-panel pl-1.5 pr-2 text-[11px] font-semibold tabular-nums shadow-md ring-1 ring-line before:absolute before:-inset-2.5 before:content-[''] active:bg-panel2"
             aria-label={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ที่ ${fmtPrice(lv.price)}${pct != null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` : ''} อยู่นอกจอ แตะเพื่อดู`}
             title={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ${fmtPrice(lv.price)}`}
             onClick={() => showLevel(lv.price)}
           >
-            <span className={side === 'up' ? 'rotate-180' : ''}>
+            <span className={`${side === 'up' ? 'rotate-180' : ''} ${lv.side === 'os' ? 'text-os' : 'text-ob'}`}>
               <Icon name="chevron" size={11} />
             </span>
-            {lv.tf} {pct != null ? `${pct > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%` : ''}
+            <span className={lv.side === 'os' ? 'text-os' : 'text-ob'}>{lv.tf}</span>
+            {pct != null && <span className="font-medium text-muted">{`${pct > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span>}
           </button>
         );
       })}
@@ -1514,10 +1518,13 @@ export function ChartView() {
         <button
           // bottom of the price pane (hidden while a drawing is selected: its info strip sits there), above any indicator panes (RSI, MACD…)
           style={fitButtonStyle(chartRef.current)}
-          className="absolute right-[72px] z-[6] flex min-h-9 items-center gap-1 rounded-full bg-panel/95 px-3 text-xs font-semibold shadow-lg ring-1 ring-line active:bg-panel2"
+          className="absolute right-[72px] z-[6] flex h-8 items-center gap-1.5 rounded-full bg-panel pl-2.5 pr-3 text-[12px] font-medium shadow-md ring-1 ring-line before:absolute before:-inset-1.5 before:content-[''] active:bg-panel2 lg:hover:bg-panel2"
           onClick={fitPrice}
         >
-          <Icon name="refresh" size={14} /> พอดีจอ
+          <span className="text-muted">
+            <Icon name="refresh" size={13} />
+          </span>
+          พอดีจอ
         </button>
       )}
       {status === 'loading' && (
