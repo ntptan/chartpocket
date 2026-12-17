@@ -193,3 +193,4 @@
   - ตาราง RSI ใน MoodWindow: แตะราคา = `open('alerts', { createPrice })` · ดูหุ้น (US/SET) ไม่โหลด/ไม่แสดง Fear & Greed เหลือแค่ตาราง RSI
   - ป้ายคลื่นที่ใช้จุดร่วมกัน (นับซ้อน X กับ (0)) เลื่อนออกไปอีกชั้น (`labelSlots` ใน DrawingsPrimitive รีเซ็ตทุกเฟรม)
 - [x] v1.28.1 — คอม: การ์ดความกลัว & โลภ / RSI หลาย TF อยู่ล่างแผงขวา (`MoodWindow docked` ใน RightDock ใต้รายการติดตาม) — ลอยบนกราฟเฉพาะตอนยุบแผงขวา · F5 อยู่หน้าเดิม: `uiStore.tab` เก็บใน sessionStorage `cp-tab` (เปิดแอปใหม่ยังเริ่มที่พอร์ต)
+- [x] v1.29 — ข้อความบนเส้น/กรอบ: `TEXT_ON` (DrawingsPrimitive) trend/ray/arrow/channel/hline/vline/rect ใช้ `Drawing.text` เดิม (sync อยู่แล้ว) · `drawLabel`: เส้นเฉียง = กลางเส้นเอียงตามเส้น ไม่กลับหัว · hline = ขวาเหนือเส้น · vline = แนวตั้งอ่านล่างขึ้นบน · rect = กลางด้านบนในกรอบ · หลายบรรทัดได้ · พิมพ์ใน StylePanel (ปุ่มรูปแบบ / ดับเบิลคลิกเส้น) — autofocus เฉพาะเครื่องมือข้อความ

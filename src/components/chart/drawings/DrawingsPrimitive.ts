@@ -407,7 +407,9 @@ class Renderer implements IPrimitivePaneRenderer {
           ctx.fillText(`${lv} (${fmt(price)})`, left + 4, y - 3);
         }
       }
-    } else if (xy.length === 1 && xy[0].x != null) {
+    }
+    if (d.text && TEXT_ON.has(d.type)) drawLabel(ctx, W, d, xy);
+    if (xy.length === 1 && xy[0].x != null && d.type !== 'hline' && d.type !== 'vline' && d.type !== 'text') {
       // first point of a two-point drawing
       ctx.beginPath();
       ctx.arc(xy[0].x, xy[0].y as number, 4, 0, Math.PI * 2);
@@ -432,6 +434,57 @@ class Renderer implements IPrimitivePaneRenderer {
     }
     ctx.restore();
   }
+}
+
+/** drawings that can carry a text label (typed in the style panel), like the text option of a pro chart app */
+export const TEXT_ON = new Set<Drawing['type']>(['trend', 'ray', 'arrow', 'channel', 'hline', 'vline', 'rect']);
+
+/** label above a line (turned along it, kept upright) / at the right of a horizontal line / along a vertical one / inside the top of a box */
+function drawLabel(ctx: CanvasRenderingContext2D, W: number, d: Drawing, xy: { x: number | null; y: number | null }[]) {
+  const lines = d.text!.split('\n');
+  const p = xy as { x: number; y: number }[];
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+  ctx.font = '600 12px system-ui, sans-serif';
+  ctx.lineJoin = 'round';
+  const lh = 15;
+  let ox = 0;
+  let oy = 0;
+  let ang = 0;
+  ctx.textAlign = 'center';
+  if (d.type === 'hline') {
+    ox = W - 12;
+    oy = p[0].y;
+    ctx.textAlign = 'right';
+  } else if (d.type === 'vline') {
+    if (p[0].x == null) return ctx.restore();
+    ox = p[0].x;
+    oy = 12;
+    ang = -Math.PI / 2; // reads bottom-up, ending at the top
+    ctx.textAlign = 'right';
+  } else if (d.type === 'rect') {
+    if (p.length < 2 || p[1].x == null) return ctx.restore();
+    ox = (p[0].x + p[1].x) / 2;
+    oy = Math.min(p[0].y, p[1].y) + 6 + lh * lines.length; // inside, top
+  } else {
+    if (p.length < 2 || p[1].x == null) return ctx.restore();
+    ox = (p[0].x + p[1].x) / 2;
+    oy = (p[0].y + p[1].y) / 2;
+    ang = Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x);
+    if (Math.abs(ang) > Math.PI / 2) ang += Math.PI; // never upside down
+  }
+  ctx.translate(ox, oy);
+  ctx.rotate(ang);
+  lines.forEach((ln, i) => {
+    const y = -6 - (lines.length - 1 - i) * lh;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(15,23,42,0.85)';
+    ctx.strokeText(ln, 0, y);
+    ctx.fillStyle = d.color;
+    ctx.fillText(ln, 0, y);
+  });
+  ctx.restore();
 }
 
 const POS_UP = '#22c55e';

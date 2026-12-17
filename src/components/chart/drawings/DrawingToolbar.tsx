@@ -28,6 +28,7 @@ import { fmtPrice } from '../../../lib/format';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 import { useSettings } from '../../../store/settingsStore';
 import type { Candle, Drawing } from '../../../types';
+import { TEXT_ON } from './DrawingsPrimitive';
 
 /**
  * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the
@@ -505,14 +506,14 @@ function StylePanel({ d }: { d: Drawing }) {
   const deg = degreeOf(d.labels, d.noRing);
   return (
     <Dock>
-      {d.type === 'text' && (
+      {(d.type === 'text' || TEXT_ON.has(d.type)) && (
         <textarea
           className="field min-h-8 w-full resize-y rounded-lg px-2 py-1 text-[13px] lg:w-64"
           rows={1}
           aria-label="ข้อความบนกราฟ"
           value={d.text ?? ''}
           // computer: type straight away; a phone waits for a tap (no keyboard popping up by itself)
-          autoFocus={window.matchMedia('(pointer: fine)').matches}
+          autoFocus={d.type === 'text' && window.matchMedia('(pointer: fine)').matches}
           onFocus={(e) => {
             st.checkpoint([d.id]);
             e.currentTarget.select();
@@ -524,7 +525,7 @@ function StylePanel({ d }: { d: Drawing }) {
               st.setStyling(false);
             }
           }}
-          placeholder="พิมพ์ข้อความ (Enter = ขึ้นบรรทัดใหม่)"
+          placeholder={d.type === 'text' ? 'พิมพ์ข้อความ (Enter = ขึ้นบรรทัดใหม่)' : 'ข้อความบนเส้น (ไม่ใส่ก็ได้)'}
         />
       )}
       <div className="flex items-center">
