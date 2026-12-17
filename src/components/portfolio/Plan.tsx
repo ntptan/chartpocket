@@ -3,12 +3,11 @@ import { useSettings } from '../../store/settingsStore';
 import { useDca } from '../../store/dcaStore';
 import { useMoney, usePortfolioView, useUsdThb } from '../../lib/hooks/usePortfolioView';
 import { monthsToGoal, projectDividends, requiredMonthly, symbolYear } from '../../lib/portfolio/plan';
-import { fmtDateTh, fmtMoney, fmtMonthTh, pnlClass } from '../../lib/format';
+import { fmtDateTh, fmtMoney, fmtMonthTh, pnlClass, todayIso } from '../../lib/format';
 import { shortName } from '../../lib/data/symbols';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const monthsUntil = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
   const d = new Date();
@@ -172,11 +171,12 @@ export function GoalCard({ compact = false }: { compact?: boolean }) {
 export function DividendCalendar() {
   const { res, usdTrades } = usePortfolioView();
   const money = useMoney();
+  const tz = useSettings((s) => s.timezone);
   const list = useMemo(() => {
     const held: Record<string, number> = {};
     for (const [s, h] of Object.entries(res.holdings)) held[s] = h.qty;
-    return projectDividends(usdTrades, held, today(), 12);
-  }, [usdTrades, res]);
+    return projectDividends(usdTrades, held, todayIso(tz), 12);
+  }, [usdTrades, res, tz]);
   if (!list.length)
     return <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">บันทึกปันผลของหุ้นที่ถืออย่างน้อย 2 ครั้ง แอปจะคาดรอบจ่ายครั้งถัดไปให้</p>;
   const months = new Map<string, typeof list>();

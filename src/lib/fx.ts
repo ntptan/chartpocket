@@ -1,5 +1,6 @@
 // THB per 1 USD, daily reference rates (ECB via frankfurter.app). Cached forever per date.
 const KEY = 'cp-fx-usdthb';
+const LATEST = 'cp-fx-latest';
 
 function load(): Record<string, number> {
   try {
@@ -34,13 +35,18 @@ export const fx: FxProvider = {
     }
   },
   async latest() {
+    // offline / API down: the last rate we saw beats none (else THB plans and Thai stocks count as 0)
+    const saved = Number(localStorage.getItem(LATEST)) || null;
     try {
       const r = await fetch('https://api.frankfurter.app/latest?from=USD&to=THB');
-      if (!r.ok) return null;
+      if (!r.ok) return saved;
       const j = (await r.json()) as { rates?: { THB?: number } };
-      return j.rates?.THB ?? null;
+      const v = j.rates?.THB;
+      if (!v) return saved;
+      localStorage.setItem(LATEST, String(v));
+      return v;
     } catch {
-      return null;
+      return saved;
     }
   },
 };

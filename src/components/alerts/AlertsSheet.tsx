@@ -359,7 +359,8 @@ function draftFrom(a: Alert): Draft {
     repeat: a.repeat,
     cooldownMin: a.cooldownMin ?? 30,
     marketHoursOnly: a.marketHoursOnly ?? true,
-    expires: a.expiresAt ? new Date(a.expiresAt).toISOString().slice(0, 10) : '',
+    // local date: the expiry is saved as 23:59:59 local, which is the next day in UTC west of Greenwich
+    expires: a.expiresAt ? new Date(a.expiresAt).toLocaleDateString('en-CA') : '',
     note: a.note ?? '',
     drawingId: a.drawingId,
   };

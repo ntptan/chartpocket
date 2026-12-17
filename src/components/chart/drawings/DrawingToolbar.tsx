@@ -584,6 +584,10 @@ function FibLevels({ d }: { d: Drawing }) {
     const sorted = [...new Set(next)].sort((a, b) => a - b);
     const same = sorted.length === defaults.length && sorted.every((x, i) => x === defaults[i]);
     restyle(d, { levels: same ? undefined : sorted });
+    // a level taken off the drawing takes its alert with it (else it fires at a line you can't see)
+    const al = useAlerts.getState();
+    for (const a of al.alerts)
+      if (a.drawingId === d.id && !a.deletedAt && a.params.level != null && !sorted.includes(a.params.level)) al.remove(a.id);
   };
   const add = () => {
     const v = Number(draft.replace(',', '.'));

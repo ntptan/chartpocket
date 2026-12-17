@@ -6,7 +6,7 @@ import { useSettings } from '../../store/settingsStore';
 import { useAlerts } from '../../store/alertStore';
 import { tradeStats, yearlySummary } from '../../lib/portfolio';
 import { averageIn, qtyToReachAvg } from '../../lib/portfolio/calc';
-import { fmtDateTh, fmtMoney, fmtMonthTh, fmtPct, fmtPrice, fmtQty, pnlClass } from '../../lib/format';
+import { fmtDateTh, fmtMoney, fmtMonthTh, fmtPct, fmtPrice, fmtQty, pnlClass, todayIso } from '../../lib/format';
 import { shortName } from '../../lib/data/symbols';
 import { guessMapping, mapRows, parseCsv, tradeKey, tradesToCsv, TRADE_FIELDS, type TradeField } from '../../lib/csv';
 import { ALLOC_COLORS, CATEGORY_LABEL, useMoney, usePortfolioView, useUsdThb, type Category, type HoldingView } from '../../lib/hooks/usePortfolioView';
@@ -703,7 +703,7 @@ export function CsvTools() {
     const blob = new Blob([tradesToCsv(trades)], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `chartpocket-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `chartpocket-trades-${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };

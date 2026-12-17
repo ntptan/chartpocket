@@ -2,6 +2,7 @@ import { useChart } from '../../store/chartStore';
 import { useEffect, useRef, useState } from 'react';
 import type { SymbolInfo } from '../../types';
 import { searchAll } from '../../lib/data/providers';
+import { info } from '../../lib/data/symbols';
 import { useSettings } from '../../store/settingsStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
@@ -10,7 +11,8 @@ import { Icon } from '../common/Icon';
 import { setSlot } from '../chart/MiniChart';
 
 /** Search box + results list, reusable inside other forms. */
-export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean }) {
+/** `first`: ids listed on top while the box is empty (e.g. stocks you hold, when selling) */
+export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean; first?: string[] }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SymbolInfo[]>([]);
   const [err, setErr] = useState('');
@@ -26,13 +28,15 @@ export function SymbolPicker({ onPick, autoFocus = false }: { onPick: (s: Symbol
       searchAll(q)
         .then(({ results, errors }) => {
           if (n !== seq.current) return;
-          setRes(results);
+          const top = q.trim() ? [] : (first ?? []).map((id) => results.find((r) => r.id === id) ?? info(id));
+          setRes([...top, ...results.filter((r) => !top.some((t) => t.id === r.id))]);
           setErr(errors[0] ?? '');
         })
         .catch((e: Error) => n === seq.current && setErr(e.message))
         .finally(() => n === seq.current && setBusy(false));
     }, 250);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `first` is fixed for the picker's life
   }, [q]);
 
   return (

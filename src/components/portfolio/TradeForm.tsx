@@ -110,6 +110,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   if (picking)
     return (
       <SymbolPicker
+        first={type === 'sell' || type === 'dividend' || type === 'split' ? Object.entries(computePortfolio(trades).holdings).filter(([, h]) => h.qty > 0).map(([id]) => id) : undefined}
         onPick={(s) => {
           setSymbol(s.id);
           setPicking(false);
