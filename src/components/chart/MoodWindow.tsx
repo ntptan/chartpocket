@@ -227,8 +227,8 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
           <div className="num grid grid-cols-[28px_30px_1fr_1fr] items-center gap-x-2 gap-y-1">
             <span />
             <span className="text-[10px] text-muted">RSI</span>
-            <span className="text-[10px] text-up">Oversold ≤ {low}</span>
-            <span className="text-[10px] text-down">Overbought ≥ {high}</span>
+            <span className="text-[10px] text-up">OS · Oversold ≤ {low}</span>
+            <span className="text-[10px] text-down">OB · Overbought ≥ {high}</span>
             {rows.map((r) => (
               <Row key={r.tf} r={r} price={price} />
             ))}

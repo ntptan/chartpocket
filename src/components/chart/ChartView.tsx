@@ -1233,16 +1233,15 @@ export function ChartView() {
       if (!named.has(lv.key)) continue;
       const r = mtfRows.find((x) => mtfLabel(x.tf) === lv.tf)!;
       const rgb = lv.side === 'os' ? '#22c55e' : '#ef4444';
-      const name = lv.side === 'os' ? 'Oversold' : 'Overbought';
-      const pct = px ? ` ${lv.price >= px ? '+' : '−'}${Math.abs((lv.price / px - 1) * 100).toFixed(1)}%` : '';
+      // short Latin titles: long / Thai text drew as a wide empty box on iPhone and covered the candles
+      const pct = px ? ` ${lv.price >= px ? '+' : '-'}${Math.abs((lv.price / px - 1) * 100).toFixed(1)}%` : '';
       want.set(lv.key, {
         price: lv.price,
         color: lv.on ? rgb : rgb + 'a6',
         lineStyle: lv.on ? LineStyle.Solid : LineStyle.Dashed,
         lineWidth: lv.on ? 2 : 1,
         axisLabelVisible: true,
-        // the axis label is the price, so the title reads as "<tf> <what happens> at"
-        title: lv.on ? `${lv.tf} อยู่ใน ${name} (RSI ${Math.round(r.rsi)}) · ออกเขตที่` : `${lv.tf} เข้า ${name}${pct} ที่`,
+        title: lv.on ? `${lv.tf} ${lv.side.toUpperCase()} ${Math.round(r.rsi)}` : `${lv.tf} ${lv.side.toUpperCase()}${pct}`,
       });
     }
     for (const [k, l] of m.lines)
