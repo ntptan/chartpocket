@@ -1034,7 +1034,7 @@ export function ChartView() {
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    let drag: { id: string; handle: number | null; start: DrawingPoint; orig: DrawingPoint[]; moved: boolean; pid: number } | null = null;
+    let drag: { id: string; handle: number | null; start: DrawingPoint; orig: DrawingPoint[]; moved: boolean; pid: number; done?: boolean } | null = null;
     const local = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -1100,8 +1100,11 @@ export function ChartView() {
       st.openStyle();
     };
     const move = (e: PointerEvent) => {
-      if (!drag) return hover(e);
+      // released (drag is cleared a tick later): a move right after the click must not keep dragging
+      if (!drag || drag.done) return hover(e);
       if (e.pointerId !== drag.pid) return;
+      // mouse button let go somewhere we never heard about (outside the window): end the drag
+      if (e.pointerType === 'mouse' && !(e.buttons & 1)) return up(e);
       e.stopPropagation();
       const { x, y } = local(e);
       const geo = primRef.current?.geo;
@@ -1144,7 +1147,8 @@ export function ChartView() {
       useDrawings.getState().update(d.id, { points: pts }, { silent: true });
     };
     const up = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.pid) return;
+      if (!drag || drag.done || e.pointerId !== drag.pid) return;
+      drag.done = true;
       e.stopPropagation();
       const d = useDrawings.getState().drawings.find((z) => z.id === drag!.id);
       // keep a linked alert on its line
