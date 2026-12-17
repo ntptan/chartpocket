@@ -18,35 +18,47 @@ const ZONES: [number, number, string][] = [
   [76, 100, FNG_COLOR.xgreed],
 ];
 
-/** point on the half circle for a 0–100 value (0 = left, 100 = right) */
-const at = (v: number, r: number) => {
-  const a = Math.PI * (1 - v / 100);
-  return [60 + r * Math.cos(a), 60 - r * Math.sin(a)];
-};
-
-function Gauge({ value }: { value: number }) {
-  const [nx, ny] = at(value, 38);
+/** 0–100 bar split into the five zones, the current zone bright, a knob at the value */
+function Scale({ value }: { value: number }) {
+  const z = fngZone(value);
   return (
-    <svg viewBox="0 0 120 66" className="h-[66px] w-[120px]" aria-hidden>
-      {ZONES.map(([a, b, c]) => {
-        const [x1, y1] = at(a + 0.8, 50);
-        const [x2, y2] = at(b - 0.8, 50);
-        return <path key={a} d={`M${x1} ${y1} A50 50 0 0 1 ${x2} ${y2}`} stroke={c} strokeWidth={9} fill="none" opacity={fngZone(value) === fngZone((a + b) / 2) ? 1 : 0.35} />;
-      })}
-      <line x1={60} y1={60} x2={nx} y2={ny} stroke="var(--fg)" strokeWidth={2.5} strokeLinecap="round" />
-      <circle cx={60} cy={60} r={4} fill="var(--fg)" />
-    </svg>
+    <div className="mt-2.5 mb-1" aria-hidden>
+      <div className="relative flex h-1.5 gap-0.5">
+        {ZONES.map(([a, b, c]) => (
+          <span key={a} className="rounded-full" style={{ flex: b - a, background: c, opacity: fngZone((a + b) / 2) === z ? 1 : 0.28 }} />
+        ))}
+      <span
+        className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel shadow"
+        style={{ left: `${Math.min(98, Math.max(2, value))}%`, background: FNG_COLOR[z] }}
+      />
+      </div>
+      <div className="mt-1.5 flex justify-between text-[10px] text-muted">
+        <span>กลัว</span>
+        <span>โลภ</span>
+      </div>
+    </div>
   );
 }
 
+/** last 30 days: line + soft fill, coloured from fear (bottom, red) to greed (top, green) */
 function Spark({ hist }: { hist: FngPoint[] }) {
   const pts = [...hist].reverse();
   if (pts.length < 2) return null;
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * 236).toFixed(1)} ${(30 - (p.value / 100) * 28).toFixed(1)}`).join(' ');
+  const W = 240;
+  const y = (v: number) => 38 - (v / 100) * 36;
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * W).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
   return (
-    <svg viewBox="0 0 236 32" className="h-8 w-full" aria-hidden>
-      <line x1={0} x2={236} y1={30 - 0.5 * 28} y2={30 - 0.5 * 28} stroke="var(--line)" strokeDasharray="3 3" />
-      <path d={d} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeLinejoin="round" />
+    <svg viewBox={`0 0 ${W} 40`} preserveAspectRatio="none" className="h-10 w-full" aria-hidden>
+      <defs>
+        <linearGradient id="fng-g" x1="0" y1="0" x2="0" y2="40" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor={FNG_COLOR.xgreed} />
+          <stop offset="0.5" stopColor={FNG_COLOR.neutral} />
+          <stop offset="1" stopColor={FNG_COLOR.xfear} />
+        </linearGradient>
+      </defs>
+      <line x1={0} x2={W} y1={y(50)} y2={y(50)} stroke="var(--line)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+      <path d={`${d} L${W} 40 L0 40 Z`} fill="url(#fng-g)" opacity={0.12} />
+      <path d={d} fill="none" stroke="url(#fng-g)" strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -169,18 +181,16 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
       </header>
       {now != null && zone ? (
         <>
-          <div className="flex items-end gap-2">
-            <Gauge value={now} />
-            <div className="pb-1">
-              <div className="num text-[26px] leading-none font-semibold" style={{ color: FNG_COLOR[zone] }}>
-                {now}
-              </div>
-              <div className="mt-1 font-semibold" style={{ color: FNG_COLOR[zone] }}>
-                {FNG_TH[zone]}
-              </div>
-            </div>
+          <div className="flex items-baseline gap-2">
+            <span className="num text-[30px] leading-none font-semibold" style={{ color: FNG_COLOR[zone] }}>
+              {now}
+            </span>
+            <span className="text-[14px] font-semibold" style={{ color: FNG_COLOR[zone] }}>
+              {FNG_TH[zone]}
+            </span>
           </div>
-          <div className="mt-2 grid grid-cols-3 gap-1 text-center">
+          <Scale value={now} />
+          <div className="mt-2 grid grid-cols-3 divide-x divide-line text-center">
             {(
               [
                 ['เมื่อวาน', 1],
@@ -190,19 +200,23 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
             ).map(([l, d]) => {
               const v = fngAgo(hist!, d);
               return (
-                <div key={d} className="rounded-lg bg-panel2 py-1">
-                  <div className="text-[10px] text-muted">{l}</div>
-                  <div className="num font-semibold" style={{ color: v == null ? undefined : FNG_COLOR[fngZone(v)] }}>
+                <div key={d}>
+                  <div className="text-[10.5px] text-muted">{l}</div>
+                  <div className="num text-[14px] font-semibold" style={{ color: v == null ? undefined : FNG_COLOR[fngZone(v)] }}>
                     {v ?? '–'}
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="mt-1.5">
+          <div className="mt-2">
             <Spark hist={hist!} />
+            <div className="flex justify-between text-[10px] text-muted">
+              <span>30 วันก่อน</span>
+              <span>วันนี้</span>
+            </div>
           </div>
-          <p className="text-[11px] leading-snug text-muted">กลัวมาก = คนเทขาย มักเป็นช่วงสะสม · โลภมาก = ระวังย่อ</p>
+          <p className="mt-1 text-[11px] leading-snug text-muted">กลัวมาก = คนเทขาย มักเป็นช่วงสะสม · โลภมาก = ระวังย่อ</p>
         </>
       ) : crypto ? (
         <p className="py-2 text-muted">โหลดดัชนีไม่ได้ตอนนี้</p>

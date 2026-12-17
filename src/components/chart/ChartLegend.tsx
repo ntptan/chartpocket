@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { COMPARE_COLORS } from '../../lib/compare';
 import { useChart, INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
@@ -50,7 +51,9 @@ function Btn({ icon, label, onClick }: { icon: string; label: string; onClick: (
 export function ChartLegend() {
   const symbol = useChart((s) => s.symbol);
   const tf = useChart((s) => s.tf);
-  const indicators = useChart((s) => s.indicators);
+  const all = useChart((s) => s.indicators);
+  // lower-pane indicators (RSI, MACD…) carry their own label in their pane; here only when hidden (to show them again)
+  const indicators = useMemo(() => all.filter((c) => !INDICATOR_DEFAULTS[c.kind].pane || !c.visible), [all]);
   const hover = useHover((s) => s.bar);
   const last = useLast((s) => s.bar);
   const vals = useLegend((s) => s.ind);

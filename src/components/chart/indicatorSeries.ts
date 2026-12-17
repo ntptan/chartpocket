@@ -1,15 +1,50 @@
 // Creates and updates lightweight-charts series for each indicator config.
 import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts';
 import type { Candle, IndicatorConfig, LinePoint } from '../../types';
-import { atr, bollinger, ema, macd, rsi, sma, stochRsi, supertrend, vwap } from '../../lib/indicators';
+import { atr, bollinger, divergences, ema, macd, rsi, sma, stochRsi, supertrend, vwap } from '../../lib/indicators';
 import { INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { nyParts } from '../../lib/data/marketClock';
 
 type Line = { time: UTCTimestamp; value: number; color?: string };
+type Pt = Line | { time: UTCTimestamp };
 
 interface Built {
   series: ISeriesApi<SeriesType>[];
-  compute: (c: Candle[]) => Line[][];
+  compute: (c: Candle[]) => Pt[][];
+  /** series from this index on are redrawn whole when they change (divergence lines), not just their last point */
+  full?: number;
+}
+
+const BULL = '#22c55e';
+const BEAR = '#ef4444';
+const LANES = 3;
+
+/**
+ * Divergence lines on the oscillator (series `osc` of the built set) — only there, so RSI + MACD + Stoch don't stack lines on the price.
+ * A line series joins every point, so each segment goes in a "lane" series with a gap (whitespace) before the next one.
+ */
+function withDiv(chart: IChartApi, b: Built, pane: number, osc: number): Built {
+  const opts = (width: 1 | 2) => ({ lineWidth: width, lineStyle: LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false });
+  const lanesS = Array.from({ length: LANES }, () => chart.addSeries(LineSeries, opts(2), pane));
+  return {
+    series: [...b.series, ...lanesS],
+    full: b.series.length,
+    compute: (c) => {
+      const base = b.compute(c);
+      const byTime = new Map((base[osc] as Line[]).map((x) => [x.time as number, x.value]));
+      const o = c.map((k) => byTime.get(k.time) ?? null);
+      const lanes: { end: number; osc: Pt[] }[] = Array.from({ length: LANES }, () => ({ end: -2, osc: [] }));
+      for (const d of divergences(c.map((k) => k.low), c.map((k) => k.high), o)) {
+        const lane = lanes.find((l) => l.end + 1 < d.from);
+        if (!lane) continue; // shortcut: more than 3 overlapping divergences, the extra ones are not drawn
+        const color = d.kind === 'bull' ? BULL : BEAR;
+        if (lane.end >= 0) lane.osc.push({ time: T(c[lane.end + 1].time) });
+        for (const i of [d.from, d.to]) lane.osc.push({ time: T(c[i].time), value: o[i] as number, color });
+        lane.end = d.to;
+      }
+      return [...base, ...lanes.map((l) => l.osc)];
+    },
+  };
 }
 
 const T = (t: number) => t as UTCTimestamp;
@@ -51,19 +86,20 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
       return { series: [line(chart, cfg.color, 0, 2, 'VWAP')], compute: (c) => [lp(vwap(c, key))] };
     }
     case 'rsi': {
-      const s = line(chart, cfg.color, pane, 2, `RSI ${p.period}`);
+      const s = line(chart, cfg.color, pane, 2);
       s.createPriceLine({ price: 70, color: '#64748b', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '' });
       s.createPriceLine({ price: 30, color: '#64748b', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '' });
-      return { series: [s], compute: (c) => [lp(rsi(c, p.period))] };
+      const b: Built = { series: [s], compute: (c) => [lp(rsi(c, p.period))] };
+      return cfg.noDiv ? b : withDiv(chart, b, pane, 0);
     }
     case 'rsimtf':
       // price lines from other timeframes: drawn by ChartView (useRsiMtf), nothing per bar here
       return { series: [], compute: () => [] };
     case 'macd': {
       const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
-      const m = line(chart, '#38bdf8', pane, 2, `MACD ${p.fast},${p.slow},${p.signal}`);
+      const m = line(chart, '#38bdf8', pane, 2);
       const sg = line(chart, '#f97316', pane, 2);
-      return {
+      const b: Built = {
         series: [h, m, sg],
         compute: (c) => {
           const r = macd(c, p.fast, p.slow, p.signal);
@@ -76,6 +112,7 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
           ];
         },
       };
+      return cfg.noDiv ? b : withDiv(chart, b, pane, 1);
     }
     case 'supertrend': {
       // one line, coloured per point: green under price in an uptrend, red above it in a downtrend
@@ -92,13 +129,13 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
       };
     }
     case 'atr':
-      return { series: [line(chart, cfg.color, pane, 2, `ATR ${p.period}`)], compute: (c) => [lp(atr(c, p.period))] };
+      return { series: [line(chart, cfg.color, pane, 2)], compute: (c) => [lp(atr(c, p.period))] };
     case 'stochrsi': {
-      const k = line(chart, '#38bdf8', pane, 2, `StochRSI ${p.k},${p.d},${p.rsi},${p.stoch}`);
+      const k = line(chart, '#38bdf8', pane, 2);
       const d = line(chart, '#f97316', pane, 2);
       k.createPriceLine({ price: 80, color: '#64748b', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '' });
       k.createPriceLine({ price: 20, color: '#64748b', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '' });
-      return {
+      const b: Built = {
         series: [k, d],
         compute: (c) => {
           const r = stochRsi(c, p.rsi, p.stoch, p.k, p.d);
@@ -108,6 +145,7 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
           ];
         },
       };
+      return cfg.noDiv ? b : withDiv(chart, b, pane, 0);
     }
   }
 }
@@ -169,7 +207,14 @@ export class IndicatorLayer {
     for (const b of this.built) {
       const data = b.compute(candles);
       b.series.forEach((s, i) => {
-        const last = data[i]?.[data[i].length - 1];
+        const d = data[i] ?? [];
+        const last = d[d.length - 1];
+        if (b.full !== undefined && i >= b.full) {
+          // divergence lane: redraw only when a segment was added / moved (its last point is not the live bar)
+          const cur = s.data();
+          if (cur.length !== d.length || cur[cur.length - 1]?.time !== last?.time) s.setData(d);
+          return;
+        }
         if (last) s.update(last);
       });
     }

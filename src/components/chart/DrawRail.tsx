@@ -95,6 +95,7 @@ function RailBtn({
   onClick,
   onMenu,
   tone,
+  soft,
 }: {
   icon: string;
   label: string;
@@ -103,6 +104,8 @@ function RailBtn({
   /** right-click or press-and-hold: open the category menu */
   onMenu?: (el: HTMLElement) => void;
   tone?: 'accent' | 'down';
+  /** a setting that stays on (magnet): a light tint, not the solid colour of the tool in use */
+  soft?: boolean;
 }) {
   // the rail scrolls, which would clip a tooltip inside it: draw the tooltip at <body>, beside the button
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
@@ -130,7 +133,7 @@ function RailBtn({
         onMenu(e.currentTarget);
       }}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${
-        on ? 'bg-accent text-on-accent' : tone === 'accent' ? 'text-accent-ink hover:bg-accent/15' : tone === 'down' ? 'text-muted hover:bg-down/10 hover:text-down' : 'text-muted hover:bg-panel2 hover:text-fg'
+        on ? (soft ? 'bg-accent/15 text-accent-ink' : 'bg-accent text-on-accent') : tone === 'accent' ? 'text-accent-ink hover:bg-accent/15' : tone === 'down' ? 'text-muted hover:bg-down/10 hover:text-down' : 'text-muted hover:bg-panel2 hover:text-fg'
       }`}
       onClick={() => {
         // the press-and-hold already opened the menu
@@ -239,7 +242,7 @@ export function DrawRail() {
         />
       )}
       <div className="my-1 h-px w-7 bg-line" />
-      <RailBtn icon="magnet" label={magnet ? 'แม่เหล็ก: เปิด' : 'แม่เหล็ก: ปิด'} on={magnet} onClick={() => st.setMagnet(!magnet)} />
+      <RailBtn icon="magnet" label={magnet ? 'แม่เหล็ก: เปิด' : 'แม่เหล็ก: ปิด'} on={magnet} soft onClick={() => st.setMagnet(!magnet)} />
       <div className="mt-auto flex flex-col items-center gap-1">
         <RailBtn icon="undo" label="ย้อนกลับ (Ctrl+Z)" onClick={() => st.undo(symbol)} />
         <RailBtn icon={hidden ? 'eyeOff' : 'eye'} label={hidden ? 'แสดงเส้น' : 'ซ่อนเส้น'} onClick={() => st.setHidden(!hidden)} />

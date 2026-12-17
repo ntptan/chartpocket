@@ -174,6 +174,8 @@ export interface IndicatorConfig {
   params: Record<string, number>;
   color: string;
   visible: boolean;
+  /** RSI / MACD / Stoch RSI: hide the automatic divergence lines (shown by default) */
+  noDiv?: boolean;
 }
 
 export interface LinePoint {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChartType, IndicatorConfig } from '../../types';
 import { INDICATOR_DEFAULTS, useChart, type IndicatorDef } from '../../store/chartStore';
 import { toast, useUi } from '../../store/uiStore';
-import { BottomSheet } from '../layout/BottomSheet';
+import { BottomSheet, Switch } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
 import { COLORS } from '../chart/drawings/DrawingToolbar';
 import { Glyph } from './Glyph';
@@ -133,6 +133,14 @@ function Editor({ cfg, onDone }: { cfg: IndicatorConfig; onDone: () => void }) {
             <Stepper key={k} label={PARAM_LABEL[k] ?? k} value={p[k]} step={STEP[k] ?? 1} onChange={(v) => apply({ ...p, [k]: v })} />
           ))}
         </div>
+      )}
+      {(cfg.kind === 'rsi' || cfg.kind === 'macd' || cfg.kind === 'stochrsi') && (
+        <Switch
+          label="เส้น Divergence"
+          hint="ราคาทำจุดต่ำใหม่แต่อินดิเคเตอร์ไม่ทำ (เขียว) / จุดสูงใหม่แต่อินดิเคเตอร์ไม่ทำ (แดง) — ขึ้นหลังจุดกลับตัวผ่านไป 5 แท่ง"
+          on={!cfg.noDiv}
+          set={(v) => st.updateIndicator(cfg.id, { noDiv: !v })}
+        />
       )}
       {!def.pane && cfg.kind !== 'supertrend' && (
         <div className="no-scrollbar -mx-1 flex overflow-x-auto">
