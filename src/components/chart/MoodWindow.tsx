@@ -5,7 +5,7 @@ import { fmtPrice } from '../../lib/format';
 import { useSettings } from '../../store/settingsStore';
 import { Icon } from '../common/Icon';
 import { useLast } from './ChartView';
-import { mtfLabel, useRsiMtf } from './rsiMtf';
+import { mtfLabel, useRsiMtf, type MtfRow } from './rsiMtf';
 
 const ZONES: [number, number, string][] = [
   [0, 25, FNG_COLOR.xfear],
@@ -48,12 +48,50 @@ function Spark({ hist }: { hist: FngPoint[] }) {
   );
 }
 
+/** one timeframe: RSI, then the oversold and overbought prices (filled when price is in that zone) */
+function Row({ r, price }: { r: MtfRow; price: number | null }) {
+  const cell = (key: 'os' | 'ob', p: number | null) => {
+    const on = r.state === key;
+    const tone = key === 'os' ? 'text-up' : 'text-down';
+    if (p == null)
+      return (
+        <span className="text-muted" title="ต้องลงต่ำกว่า 0 ถึงจะถึง">
+          ไกลมาก
+        </span>
+      );
+    const dist = price ? ((p - price) / price) * 100 : null;
+    return (
+      <span
+        className={`min-w-0 rounded-md px-1.5 py-0.5 leading-tight ${on ? (key === 'os' ? 'bg-up/15' : 'bg-down/15') : ''}`}
+        title={on ? 'อยู่ในเขตแล้ว · ราคานี้คือที่จะออกจากเขต' : 'ราคาที่จะเข้าเขต'}
+      >
+        <span className={`block truncate font-semibold ${on ? tone : 'text-fg'}`}>
+          {on && <span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${key === 'os' ? 'bg-up' : 'bg-down'}`} />}
+          {fmtPrice(p)}
+        </span>
+        <span className={`block text-[10px] ${on ? tone : 'text-muted'}`}>
+          {on ? 'ออกจากเขตที่' : dist != null ? `${dist >= 0 ? '+' : ''}${dist.toFixed(1)}%` : ''}
+        </span>
+      </span>
+    );
+  };
+  return (
+    <>
+      <span className="font-semibold text-fg">{mtfLabel(r.tf)}</span>
+      <span className={`font-semibold ${r.state === 'os' ? 'text-up' : r.state === 'ob' ? 'text-down' : 'text-fg'}`}>{Math.round(r.rsi)}</span>
+      {cell('os', r.os)}
+      {cell('ob', r.ob)}
+    </>
+  );
+}
+
 export function MoodWindow({ className = '' }: { className?: string }) {
   const show = useSettings((s) => s.showMood);
   const [open, setOpen] = useState(false);
   const [hist, setHist] = useState<FngPoint[] | null>(null);
   const rows = useRsiMtf((s) => s.rows);
-  const level = useRsiMtf((s) => s.level);
+  const low = useRsiMtf((s) => s.low);
+  const high = useRsiMtf((s) => s.high);
   const price = useLast((s) => s.price);
 
   useEffect(() => {
@@ -74,7 +112,9 @@ export function MoodWindow({ className = '' }: { className?: string }) {
   if (!show) return null;
   const now = hist?.[0]?.value;
   const zone = now != null ? fngZone(now) : null;
-  const overN = rows.filter((r) => r.over).length;
+  const tfs = (k: 'os' | 'ob') => rows.filter((r) => r.state === k).map((r) => mtfLabel(r.tf)).join(' ');
+  const osTf = tfs('os');
+  const obTf = tfs('ob');
   if (now == null && !rows.length) return null;
 
   if (!open)
@@ -95,8 +135,10 @@ export function MoodWindow({ className = '' }: { className?: string }) {
           </>
         )}
         {rows.length > 0 && (
-          <span className={`${zone ? 'border-l border-line pl-1.5' : ''} ${overN ? 'text-up' : 'text-muted'}`}>
-            {overN ? `Oversold ${rows.filter((r) => r.over).map((r) => mtfLabel(r.tf)).join(' ')}` : 'ไม่มี TF Oversold'}
+          <span className={`flex items-center gap-1.5 ${zone ? 'border-l border-line pl-1.5' : ''}`}>
+            {osTf && <span className="text-up">Oversold {osTf}</span>}
+            {obTf && <span className="text-down">Overbought {obTf}</span>}
+            {!osTf && !obTf && <span className="text-muted">RSI ปกติทุก TF</span>}
           </span>
         )}
       </button>
@@ -158,32 +200,17 @@ export function MoodWindow({ className = '' }: { className?: string }) {
       )}
       {rows.length > 0 && (
         <div className="mt-3 border-t border-line pt-2">
-          <h4 className="mb-1 font-semibold text-fg">
-            RSI หลาย TF <span className="font-normal text-muted">· Oversold เมื่อ ≤ {level}</span>
-          </h4>
-          <ul className="space-y-0.5">
-            {rows.map((r) => {
-              const dist = price && r.price != null ? ((r.price - price) / price) * 100 : null;
-              return (
-                <li key={r.tf} className="num flex items-center gap-2 py-0.5">
-                  <span className="w-7 font-semibold text-fg">{mtfLabel(r.tf)}</span>
-                  <span className={`w-8 font-semibold ${r.over ? 'text-up' : 'text-fg'}`}>{Math.round(r.rsi)}</span>
-                  {r.price == null ? (
-                    <span className="text-muted">ยังห่างเขตมาก</span>
-                  ) : r.over ? (
-                    <span className="flex min-w-0 items-center gap-1 whitespace-nowrap text-up">
-                      <span className="h-1.5 w-1.5 rounded-full bg-up" /> Oversold · ออกที่ {fmtPrice(r.price)}
-                    </span>
-                  ) : (
-                    <span className="whitespace-nowrap text-muted">
-                      เข้าที่ {fmtPrice(r.price)}
-                      {dist != null && ` (${dist.toFixed(1)}%)`}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <h4 className="mb-1 font-semibold text-fg">RSI หลาย TF</h4>
+          <div className="num grid grid-cols-[28px_30px_1fr_1fr] items-center gap-x-2 gap-y-1">
+            <span />
+            <span className="text-[10px] text-muted">RSI</span>
+            <span className="text-[10px] text-up">Oversold ≤ {low}</span>
+            <span className="text-[10px] text-down">Overbought ≥ {high}</span>
+            {rows.map((r) => (
+              <Row key={r.tf} r={r} price={price} />
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] leading-snug text-muted">ราคาที่ RSI ของ TF นั้นถึงระดับ · อยู่ในเขตแล้ว = ราคาที่จะออกจากเขต</p>
         </div>
       )}
     </section>

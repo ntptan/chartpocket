@@ -1,8 +1,8 @@
-// "RSI หลาย TF": for 4h / 1D / 1W / 1M, the price where RSI reaches the oversold level,
-// and whether that timeframe is oversold right now. ChartView draws the rows as price lines.
+// "RSI หลาย TF": for 4h / 1D / 1W / 1M, the prices where RSI reaches the oversold and overbought levels,
+// and whether that timeframe is in either zone right now. ChartView draws the rows as price lines.
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { rsiLevelPrice, rsiValues } from '../../lib/indicators';
+import { rsiZone, type RsiZone } from '../../lib/indicators';
 import { providerFor } from '../../lib/data/providers';
 import type { Candle, IndicatorConfig, Timeframe } from '../../types';
 import { useLast } from './ChartView';
@@ -10,32 +10,16 @@ import { useLast } from './ChartView';
 export const MTF_TFS: Timeframe[] = ['4h', '1d', '1w', '1M'];
 export const mtfLabel = (t: Timeframe) => (t === '1d' ? '1D' : t === '1w' ? '1W' : t);
 
-export interface MtfRow {
+export interface MtfRow extends RsiZone {
   tf: Timeframe;
-  /** close that puts this timeframe's RSI at the level (null = would need a price under 0) */
-  price: number | null;
-  /** RSI now, with the live price as the forming bar's close */
-  rsi: number;
-  /** RSI now at or under the level */
-  over: boolean;
 }
 
-export const useRsiMtf = create<{ rows: MtfRow[]; level: number; set: (rows: MtfRow[], level: number) => void }>((set) => ({
+export const useRsiMtf = create<{ rows: MtfRow[]; low: number; high: number; set: (rows: MtfRow[], low: number, high: number) => void }>((set) => ({
   rows: [],
-  level: 30,
-  set: (rows, level) => set({ rows, level }),
+  low: 30,
+  high: 70,
+  set: (rows, low, high) => set({ rows, low, high }),
 }));
-
-/** one timeframe's row from its closes (last = forming bar) and the live price */
-export function mtfRow(tf: Timeframe, closes: number[], live: number | null, period: number, level: number): MtfRow | null {
-  if (closes.length < period + 2) return null;
-  const c = live != null ? [...closes.slice(0, -1), live] : closes;
-  const price = rsiLevelPrice(c, period, level);
-  const r = rsiValues(c, period);
-  const rsi = r[r.length - 1];
-  if (rsi == null) return null;
-  return { tf, price, rsi, over: rsi <= level };
-}
 
 const cache = new Map<string, { at: number; rows: Candle[] }>();
 const FRESH = 5 * 60_000;
@@ -43,17 +27,22 @@ const FRESH = 5 * 60_000;
 /** loads the four timeframes (cached 5 min) and keeps the rows current with the live price */
 export function useRsiMtfData(symbol: string, cfg: IndicatorConfig | undefined) {
   const period = cfg?.params.period ?? 14;
-  const level = cfg?.params.level ?? 30;
+  const low = cfg?.params.level ?? 30;
+  const high = cfg?.params.upper ?? 70;
   const on = !!cfg?.visible;
   useEffect(() => {
     const st = useRsiMtf.getState();
-    if (!on) return st.set([], level);
+    if (!on) return st.set([], low, high);
     let cancelled = false;
     const data = new Map<Timeframe, number[]>();
     const compute = () => {
       const live = useLast.getState().price;
-      const rows = MTF_TFS.map((tf) => (data.has(tf) ? mtfRow(tf, data.get(tf)!, live, period, level) : null)).filter((r): r is MtfRow => !!r);
-      if (!cancelled) useRsiMtf.getState().set(rows, level);
+      const rows: MtfRow[] = [];
+      for (const tf of MTF_TFS) {
+        const z = data.has(tf) ? rsiZone(data.get(tf)!, live, period, low, high) : null;
+        if (z) rows.push({ ...z, tf });
+      }
+      if (!cancelled) useRsiMtf.getState().set(rows, low, high);
     };
     const load = () =>
       MTF_TFS.forEach((tf) => {
@@ -73,7 +62,7 @@ export function useRsiMtfData(symbol: string, cfg: IndicatorConfig | undefined) 
           })
           .catch(() => undefined);
       });
-    st.set([], level);
+    st.set([], low, high);
     load();
     // bars close over time: reload every 5 min; the live price moves RSI in between
     const timer = setInterval(load, FRESH);
@@ -88,5 +77,5 @@ export function useRsiMtfData(symbol: string, cfg: IndicatorConfig | undefined) 
       clearInterval(timer);
       unsub();
     };
-  }, [symbol, on, period, level]);
+  }, [symbol, on, period, low, high]);
 }

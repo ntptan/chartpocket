@@ -22,7 +22,8 @@ const PARAM_LABEL: Record<string, string> = {
   stoch: 'ความยาว Stoch',
   k: 'ทำให้เรียบ %K',
   d: 'ทำให้เรียบ %D',
-  level: 'ระดับ RSI',
+  level: 'Oversold ≤',
+  upper: 'Overbought ≥',
 };
 const STEP: Record<string, number> = { mult: 0.5 };
 
@@ -102,10 +103,11 @@ function Stepper({ label, value, step, onChange }: { label: string; value: strin
 
 /** Changes apply as you edit; no separate save step. */
 function Editor({ cfg, onDone }: { cfg: IndicatorConfig; onDone: () => void }) {
-  const [p, setP] = useState<Record<string, string>>(Object.fromEntries(Object.entries(cfg.params).map(([k, v]) => [k, String(v)])));
+  // params added to a kind later (e.g. RSI หลาย TF's overbought) get their default
+  const [p, setP] = useState<Record<string, string>>(Object.fromEntries(Object.entries(fullParams(cfg.kind, cfg.params)).map(([k, v]) => [k, String(v)])));
   const def = INDICATOR_DEFAULTS[cfg.kind];
   const quick = QUICK[cfg.kind];
-  const keys = Object.keys(cfg.params);
+  const keys = Object.keys(p);
   const st = useChart.getState();
 
   const apply = (next: Record<string, string>) => {

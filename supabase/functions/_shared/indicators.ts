@@ -101,6 +101,25 @@ export function rsiLevelPrice(closes: number[], period: number, level: number): 
   return x > 0 && Number.isFinite(x) ? x : null;
 }
 
+export interface RsiZone {
+  rsi: number;
+  /** close where RSI reaches the oversold level (null = would need a price under 0) */
+  os: number | null;
+  /** close where RSI reaches the overbought level */
+  ob: number | null;
+  state: 'os' | 'ob' | null;
+}
+
+/** RSI now (live price as the forming close) + the prices of both levels, for one timeframe */
+export function rsiZone(closes: number[], live: number | null, period: number, low: number, high: number): RsiZone | null {
+  if (closes.length < period + 2) return null;
+  const c = live != null ? [...closes.slice(0, -1), live] : closes;
+  const r = rsiValues(c, period);
+  const rsi = r[r.length - 1];
+  if (rsi == null) return null;
+  return { rsi, os: rsiLevelPrice(c, period, low), ob: rsiLevelPrice(c, period, high), state: rsi <= low ? 'os' : rsi >= high ? 'ob' : null };
+}
+
 export function rsi(candles: Candle[], period = 14): LinePoint[] {
   return zip(candles, rsiValues(candles.map((c) => c.close), period));
 }

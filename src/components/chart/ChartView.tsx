@@ -1172,26 +1172,36 @@ export function ChartView() {
       m.series = s;
     }
     if (!s) return;
-    const show = mtfCfg?.visible ? mtfRows.filter((r) => r.price != null) : [];
-    const color = mtfCfg?.color ?? '#22c55e';
-    const level = mtfCfg?.params.level ?? 30;
-    for (const [tf, l] of m.lines)
-      if (!show.some((r) => r.tf === tf)) {
-        s.removePriceLine(l);
-        m.lines.delete(tf);
+    // per timeframe: the oversold line under price (green) and the overbought line over it (red);
+    // in a zone the line is solid and marks where price leaves it
+    const want = new Map<string, Parameters<ISeriesApi<SeriesType>['createPriceLine']>[0]>();
+    if (mtfCfg?.visible)
+      for (const r of mtfRows) {
+        const tf = mtfLabel(r.tf);
+        const add = (key: 'os' | 'ob', price: number | null, rgb: string, name: string, lvl: number) => {
+          if (price == null) return;
+          const on = r.state === key;
+          want.set(`${r.tf}|${key}`, {
+            price,
+            color: on ? rgb : rgb + 'a6',
+            lineStyle: on ? LineStyle.Solid : LineStyle.Dashed,
+            lineWidth: on ? 2 : 1,
+            axisLabelVisible: true,
+            title: on ? `${tf} ${name} · RSI ${Math.round(r.rsi)}` : `${tf} RSI ${lvl}`,
+          });
+        };
+        add('os', r.os, '#22c55e', 'Oversold', mtfCfg.params.level ?? 30);
+        add('ob', r.ob, '#ef4444', 'Overbought', mtfCfg.params.upper ?? 70);
       }
-    for (const r of show) {
-      const opts = {
-        price: r.price!,
-        color: r.over ? '#22c55e' : color + 'b3',
-        lineStyle: r.over ? LineStyle.Solid : LineStyle.Dashed,
-        lineWidth: (r.over ? 2 : 1) as 1 | 2,
-        axisLabelVisible: true,
-        title: r.over ? `${mtfLabel(r.tf)} Oversold · RSI ${Math.round(r.rsi)}` : `${mtfLabel(r.tf)} RSI ${level}`,
-      };
-      const l = m.lines.get(r.tf);
+    for (const [k, l] of m.lines)
+      if (!want.has(k)) {
+        s.removePriceLine(l);
+        m.lines.delete(k);
+      }
+    for (const [k, opts] of want) {
+      const l = m.lines.get(k);
       if (l) l.applyOptions(opts);
-      else m.lines.set(r.tf, s.createPriceLine(opts));
+      else m.lines.set(k, s.createPriceLine(opts));
     }
   }, [mtfRows, mtfCfg, dataVersion]);
 

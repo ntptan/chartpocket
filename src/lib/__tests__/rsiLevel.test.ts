@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rsiLevelPrice, rsiValues } from '../indicators';
+import { rsiLevelPrice, rsiValues, rsiZone } from '../indicators';
 
 const series = (n: number, f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
 
@@ -28,5 +28,20 @@ describe('rsiLevelPrice (price where the forming bar puts RSI at a level)', () =
     expect(rsiLevelPrice(series(10, (i) => i + 1), 14, 30)).toBeNull();
     // only gains so far: RSI 70 needs a drop that would go below zero? no — but RSI 30 from a steep rally needs a price < 0
     expect(rsiLevelPrice(series(40, (i) => 1 + i * 100), 14, 1)).toBeNull();
+  });
+});
+
+describe('rsiZone (oversold + overbought for one timeframe)', () => {
+  const closes = series(80, (i) => 100 + 10 * Math.sin(i / 5) + i * 0.1);
+  it('gives both levels and the state, using the live price as the forming close', () => {
+    const z = rsiZone(closes, null, 14, 30, 70)!;
+    expect(z.os!).toBeLessThan(z.ob!);
+    expect(z.state).toBe(z.rsi <= 30 ? 'os' : z.rsi >= 70 ? 'ob' : null);
+    expect(rsiZone(closes, z.os! * 0.99, 14, 30, 70)!.state).toBe('os');
+    expect(rsiZone(closes, z.ob! * 1.01, 14, 30, 70)!.state).toBe('ob');
+    expect(rsiZone(closes, (z.os! + z.ob!) / 2, 14, 30, 70)!.state).toBeNull();
+  });
+  it('null with too few bars', () => {
+    expect(rsiZone(series(10, (i) => i + 1), null, 14, 30, 70)).toBeNull();
   });
 });
