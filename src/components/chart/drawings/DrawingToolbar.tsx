@@ -74,14 +74,20 @@ function Dock({
           {panel}
         </div>
       )}
-      <div className="pointer-events-auto flex min-h-11 min-w-0 flex-wrap items-center gap-1 rounded-xl bg-panel/97 px-1.5 py-1.5 shadow-lg ring-1 ring-line backdrop-blur lg:max-w-full lg:flex-nowrap lg:py-0">
+      <div
+        // plain line (nothing to report): no empty middle; the style button says what it is, "เสร็จ" sits at the end
+        data-plain={!status && !children ? '' : undefined}
+        className="group/bar pointer-events-auto flex min-h-11 min-w-0 flex-wrap items-center gap-1 rounded-xl bg-panel/97 px-1.5 py-1.5 shadow-lg ring-1 ring-line backdrop-blur lg:max-w-full lg:flex-nowrap lg:py-0"
+      >
         {lead}
         {(status || children) && <Sep />}
-        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap lg:flex-none">
-          {status}
-          {/* mobile: actions of the count get their own line instead of hiding behind a scroll */}
-          {children && <div className="flex items-center gap-1.5 max-lg:hidden">{children}</div>}
-        </div>
+        {(status || children) && (
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto whitespace-nowrap lg:flex-none">
+            {status}
+            {/* mobile: actions of the count get their own line instead of hiding behind a scroll */}
+            {children && <div className="flex items-center gap-1.5 max-lg:hidden">{children}</div>}
+          </div>
+        )}
         {details && (
           <button
             className={`act-sm act-icon ${open && !styling ? 'bg-fg/10 text-fg' : detailsOn ? 'text-yellow-500 hover:bg-panel2' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
@@ -864,13 +870,14 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
   const icon = 'act-sm act-icon text-muted hover:bg-panel2 hover:text-fg';
   const lead = (
     <button
-      className={`act-sm act-icon ${styling ? 'bg-accent/15' : 'hover:bg-panel2'}`}
+      className={`act-sm act-icon gap-1.5 group-data-plain/bar:w-auto group-data-plain/bar:px-2 ${styling ? 'bg-accent/15' : 'hover:bg-panel2'}`}
       aria-label="สีและรูปแบบเส้น"
       title={TEXT_ON.has(d.type) ? 'สี / รูปแบบ / ข้อความ' : 'สีและรูปแบบ'}
       aria-expanded={styling}
       onClick={() => setStyling(!styling)}
     >
-      <span className="h-4.5 w-4.5 rounded-full ring-2 ring-fg/15" style={{ background: d.color }} />
+      <span className="h-4.5 w-4.5 shrink-0 rounded-full ring-2 ring-fg/15" style={{ background: d.color }} />
+      <span className="hidden pr-1 text-xs font-medium text-fg group-data-plain/bar:inline">รูปแบบ</span>
     </button>
   );
   const actions = (
@@ -908,7 +915,7 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
       <button className={`${icon} !text-down`} aria-label="ลบ" title="ลบ" onClick={() => setAsk(true)}>
         <Icon name="trash" size={16} />
       </button>
-      <button className="act-sm ml-0.5 bg-accent px-3.5 text-on-accent" title="เสร็จ (Esc)" onClick={() => st.select(null)}>
+      <button className="act-sm ml-0.5 bg-accent px-3.5 text-on-accent group-data-plain/bar:ml-auto" title="เสร็จ (Esc)" onClick={() => st.select(null)}>
         เสร็จ
       </button>
     </>
