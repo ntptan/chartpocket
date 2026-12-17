@@ -18,6 +18,7 @@ import {
   WAVE_LABELS,
   waveBreak,
   waveLabel,
+  waveRunOn,
   type ComboPart,
   type WaveBreak,
   type WaveKind,
@@ -180,10 +181,14 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
     if (!sug) return;
     const i = (sug.i + 1) % sug.list.length;
     const n = sug.list[i];
-    useDrawings.getState().update(d.id, { type: n.kind, variant: undefined, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
+    useDrawings.getState().update(d.id, { type: n.kind, variant: n.variant, points: n.points.map((p) => ({ time: p.time, price: p.price })) });
     useDrawings.getState().setSuggestions({ ...sug, i });
   };
   const br = broken ? brokenParts(d, broken) : null;
+  // the last wave went on past its point: it isn't over yet
+  const runOn = broken ? null : waveRunOn(kind, d.points, bars(), opts);
+  const runLabel = runOn ? waveLabel(kind, n - 1, d.labels) : '';
+  const moveRun = () => runOn && st.update(d.id, { points: [...d.points.slice(0, n - 1), { time: runOn.time, price: runOn.price }] });
   const reasons = sug?.list[sug.i]?.reasons ?? [];
   const diagHint = !broken && (w.canBeDiagonal || opts.diagonal);
   const conf = w.confidence === 'high' ? 'สูง' : w.confidence === 'mid' ? 'กลาง' : 'ต่ำ';
@@ -260,6 +265,12 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
       )}
       {sug && <p>ร่างจากแอป ลากจุดเพื่อปรับได้{reasons.length > 0 && <span className="text-accent-ink"> · + {reasons.join(' · ')}</span>}</p>}
       {br && <p>{br.why}</p>}
+      {runOn && (
+        <p className="flex items-baseline gap-1.5 text-yellow-500">
+          <Dot c="bg-yellow-500 -translate-y-px" />
+          ราคาไปเลยจุด {runLabel} แล้ว ({fmtPrice(runOn.price)}) — คลื่น {runLabel} น่าจะยังไม่จบ ย้ายจุดไปปลายใหม่ แล้วเป้ากับจุดนับผิดจะคำนวณใหม่
+        </p>
+      )}
       {!broken &&
         w.issues.map((i) => (
           <p key={i.wave} className="flex items-baseline gap-1.5 text-down">
@@ -320,6 +331,11 @@ function WaveInfo({ d, bars }: { d: Drawing; bars: () => Candle[] }) {
         </span>
       )}
       {br?.actions}
+      {runOn && (
+        <button className="act-sm bg-yellow-500/15 text-yellow-500" onClick={moveRun} title={`คลื่น ${runLabel} ยังวิ่งต่อ — ย้ายจุดไปปลายใหม่`}>
+          {runLabel} ยังวิ่ง · ย้ายไป <span className="num">{fmtPrice(runOn.price)}</span>
+        </button>
+      )}
       {opts.diagonal && !broken && (
         <Seg<'leading' | 'ending' | undefined>
           value={d.role}

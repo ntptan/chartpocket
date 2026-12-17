@@ -29,8 +29,8 @@ import { useReplay } from '../../store/replayStore';
 import { lineOf, useDrawings, waveColor } from '../../store/drawingStore';
 import { defaultPosition } from '../../lib/position';
 import { WaveAssist } from './drawings/WaveAssist';
-import { suggestWaves } from '../../lib/elliott/suggest';
-import { isWaveType } from '../../lib/elliott';
+import { suggestionParts, suggestWaves } from '../../lib/elliott/suggest';
+import { isWaveType, pivotSide } from '../../lib/elliott';
 import { useAlerts } from '../../store/alertStore';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -722,22 +722,27 @@ export function ChartView() {
   // the option "help me count" is showing: a dashed draft, drawn last so its targets are the ones on screen
   const assistNow = useDrawings((s) => s.assist);
   const preview = useMemo(() => {
-    if (!assistNow || typeof assistNow !== 'object') return null;
-    const n = assistNow.list[assistNow.i];
-    return {
-      id: '_assist',
+    if (!assistNow || typeof assistNow !== 'object') return [];
+    const color = useDrawings.getState().color;
+    // the picked count last (it is the one whose targets show); a nested count's big count / the count before it under it
+    return suggestionParts(assistNow.list[assistNow.i]).map((p, k, all) => ({
+      id: k === all.length - 1 ? '_assist' : `_assist${k}`,
       symbol,
-      type: n.kind,
-      points: n.points.map((p) => ({ time: p.time, price: p.price })),
-      color: waveColor(n.kind, useDrawings.getState().color),
+      type: p.kind,
+      variant: p.variant,
+      labels: p.labels,
+      noRing: p.noRing,
+      width: p.width,
+      points: p.points,
+      color: waveColor(p.kind, color),
       dash: 'dashed' as const,
-      updatedAt: Number.MAX_SAFE_INTEGER,
-    };
+      updatedAt: Number.MAX_SAFE_INTEGER - (all.length - 1 - k),
+    }));
   }, [assistNow, symbol]);
   useEffect(() => {
     const own = drawings.filter((d) => d.symbol === symbol && !d.deletedAt);
     primRef.current?.setState({
-      drawings: preview ? [...own, preview] : own,
+      drawings: preview.length ? [...own, ...preview] : own,
       pending,
       pendingType: tool,
       selectedId,
@@ -834,7 +839,8 @@ export function ChartView() {
       }
       return lo;
     };
-    const a = idx(assistPick.points[0].time);
+    // the whole picture: a nested count's big count / the count before it start earlier
+    const a = idx(Math.min(...suggestionParts(assistPick).map((p) => p.points[0].time)));
     const b = Math.max(idx(assistPick.points[assistPick.points.length - 1].time), c.length - 1);
     const span = Math.max(b - a, 10);
     const desk = window.innerWidth >= 1024;
@@ -1008,8 +1014,15 @@ export function ChartView() {
       if (!geo || !d) return;
       let pts: DrawingPoint[];
       if (drag.handle != null) {
-        const pt = geo.toPoint(x, y, useDrawings.getState().magnet);
+        const mag = useDrawings.getState().magnet;
+        let pt = geo.toPoint(x, y, mag);
         if (!pt) return;
+        // a wave point dragged near a swing: onto its high / low (side from the neighbouring point)
+        if (mag && isWaveType(d.type)) {
+          const o = drag.orig;
+          const h = drag.handle;
+          pt = geo.toPivot(x, y, pivotSide(geo.toPoint(x, y, false)?.price ?? pt.price, o[h - 1]?.price, o[h + 1]?.price)) ?? pt;
+        }
         if (d.type === 'long' || d.type === 'short') {
           // entry moves on its own; the stop and the target share the box's right edge
           const o = drag.orig;
@@ -1175,6 +1188,13 @@ export function ChartView() {
         if (c === 0) return { time: a.time, price: pt.price };
         return pt;
       }
+    }
+    // wave points sit on a swing high or low: snap to the most extreme bar nearby
+    if (magnet && st.tool && isWaveType(st.tool)) {
+      const at = geo.toPoint(x, y, false);
+      const prev = st.pending.at(-1)?.price;
+      const pv = at ? geo.toPivot(x, y, pivotSide(at.price, prev)) : null;
+      if (pv) return pv;
     }
     return geo.toPoint(x, y, magnet);
   }, []);

@@ -756,3 +756,55 @@ export function waveBreak(
   }
   return time == null || !extreme ? null : { level: w.invalid, time, extreme };
 }
+
+/**
+ * Which extreme a wave point sits on, from where it is next to its neighbour in the count:
+ * above it = a high (1), below = a low (-1), no neighbour yet = unknown (0).
+ */
+export function pivotSide(at: number, prev?: number, next?: number): 1 | -1 | 0 {
+  const n = prev ?? next;
+  if (n == null || at === n) return 0;
+  return at > n ? 1 : -1;
+}
+
+/** the bar within `radius` of `i` with the highest high (side 1) or lowest low (side -1): where a wave point belongs */
+export function snapPivot(bars: { high: number; low: number }[], i: number, side: 1 | -1, radius = 2): number {
+  let best = -1;
+  for (let j = Math.max(0, i - radius); j <= Math.min(bars.length - 1, i + radius); j++) {
+    if (best < 0 || (side > 0 ? bars[j].high > bars[best].high : bars[j].low < bars[best].low)) best = j;
+  }
+  return best;
+}
+
+export interface WaveRunOn {
+  /** label of the last point, the wave that has gone further */
+  label: string;
+  /** the new extreme since that point */
+  time: number;
+  price: number;
+}
+
+/**
+ * The last wave went on past its point (a higher high after an up wave, a lower low after a down wave)
+ * without breaking the count: that wave is most likely not over, and its point belongs at the new extreme.
+ */
+export function waveRunOn(
+  kind: WaveKind,
+  points: { time: number; price: number }[],
+  bars: { time: number; high: number; low: number }[],
+  opts: WaveOptions = {},
+): WaveRunOn | null {
+  const n = points.length;
+  if (n < 2 || waveBreak(kind, points, bars, opts)) return null;
+  const last = points[n - 1];
+  const dir = last.price > points[n - 2].price ? 1 : -1;
+  const leg = Math.abs(last.price - points[n - 2].price);
+  let ext: { time: number; price: number } | null = null;
+  for (const b of bars) {
+    if (b.time <= last.time) continue;
+    const p = dir > 0 ? b.high : b.low;
+    if (dir * (p - (ext?.price ?? last.price)) > 0) ext = { time: b.time, price: p };
+  }
+  if (!ext || dir * (ext.price - last.price) <= leg * 0.002) return null;
+  return { label: WAVE_LABELS[kind][n - 1], ...ext };
+}

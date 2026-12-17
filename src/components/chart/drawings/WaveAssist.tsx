@@ -2,8 +2,8 @@ import { useDrawings, type AssistScope } from '../../../store/drawingStore';
 import { useChart } from '../../../store/chartStore';
 import { useSettings } from '../../../store/settingsStore';
 import { toast } from '../../../store/uiStore';
-import { analyzeWaves, PATTERN_TH, waveLabel } from '../../../lib/elliott';
-import type { WaveSuggestion } from '../../../lib/elliott/suggest';
+import { analyzeWaves, waveName } from '../../../lib/elliott';
+import { CLEAR_QUALITY, whereNow, type WaveSuggestion } from '../../../lib/elliott/suggest';
 import { fmtPrice, vibrate } from '../../../lib/format';
 import { TIMEFRAMES, type Timeframe } from '../../../types';
 import { Icon } from '../../common/Icon';
@@ -16,31 +16,21 @@ const SCOPES: [AssistScope, string, string][] = [
 
 const tfName = (t: Timeframe) => (t === '1d' ? '1D' : t === '1w' ? '1W' : t);
 
-/** Where the market is in this count, in words: "1–5 ขาขึ้น · กำลังอยู่คลื่น 4" */
-export function whereNow(s: WaveSuggestion): { title: string; now: string } {
-  const n = s.points.length;
-  const up = s.points[1].price > s.points[0].price;
-  if (s.kind === 'elliott')
-    return {
-      title: `คลื่น 1–5 ${up ? 'ขาขึ้น' : 'ขาลง'}`,
-      now: n === 6 ? 'ครบ 5 คลื่นแล้ว · รอปรับฐาน A–B–C' : `กำลังอยู่ในคลื่น ${n}`,
-    };
-  return {
-    title: `ปรับฐาน A–B–C ${up ? 'ขึ้น' : 'ลง'}`,
-    now: n === 4 ? 'ครบ A–B–C แล้ว · รอกลับตัว' : `กำลังอยู่ในคลื่น ${n === 2 ? 'B' : 'C'}`,
-  };
-}
+const KIND_SHORT = { elliott: '1–2–3', abc: 'A–B–C', triangle: 'Triangle', wxy: 'W–X–Y' } as const;
 
 function Option({ s }: { s: WaveSuggestion }) {
   const tz = useSettings((x) => x.timezone);
+  const st = useDrawings.getState();
   const w = analyzeWaves(
     s.kind,
     s.points.map((p) => p.price),
+    { diagonal: s.variant === 'diagonal' },
   );
   const strong = w.targets.find((t) => t.strong);
   const { title, now } = whereNow(s);
   const day = (t: number) => new Date(t * 1000).toLocaleDateString('th-TH', { timeZone: tz, day: 'numeric', month: 'short' });
-  const conf = w.confidence;
+  const first = (s.parent ?? s.prior ?? s).points[0].time;
+  const conf = s.conf;
   return (
     <div>
       <div className="flex items-start gap-2">
@@ -52,17 +42,23 @@ function Option({ s }: { s: WaveSuggestion }) {
           className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
             conf === 'high' ? 'bg-up/15 text-up' : conf === 'mid' ? 'bg-yellow-500/15 text-yellow-500' : 'bg-panel2 text-muted'
           }`}
+          title={`คะแนนรวม ${Math.round(s.quality * 100)}/100 จากอัตราส่วน ระยะเวลา คลื่นย่อย และความชัดหลายขนาด`}
         >
           น่าจะเป็น{conf === 'high' ? 'สูง' : conf === 'mid' ? 'กลาง' : 'ต่ำ'}
         </span>
       </div>
       <p className="num mt-1 text-[12px] text-muted">
-        {PATTERN_TH[w.pattern]} · {day(s.points[0].time)} – {day(s.points[s.points.length - 1].time)} ·{' '}
-        {s.points.map((_, i) => waveLabel(s.kind, i)).join(' ')}
+        {s.parent && `${waveName(s.parent.kind, analyzeWaves(s.parent.kind, s.parent.points.map((p) => p.price), { diagonal: s.parent.variant === 'diagonal' }), { diagonal: s.parent.variant === 'diagonal' })} › ย่อย `}
+        {waveName(s.kind, w, { diagonal: s.variant === 'diagonal' })} · {day(first)} – {day(s.points[s.points.length - 1].time)}
       </p>
+      {(s.parent ? s.parentAlt : s.alt) && (
+        <button className="act-sm mt-1.5 bg-fg/10 text-fg" onClick={() => st.flipAssistKind()} title="จุดชุดเดียวกันอ่านได้สองแบบ — นี่คือจุดที่การนับ Elliott กำกวมที่สุด">
+          อ่าน{s.parent ? 'คลื่นใหญ่' : ''}เป็น {KIND_SHORT[(s.parent ? s.parentAlt : s.alt)!]} แทน
+        </button>
+      )}
       {strong && (
         <p className="mt-1.5 text-[13px]">
-          <span className="text-muted">{w.next === 'กลับตัว' ? 'เป้ากลับตัว' : `เป้าคลื่น ${w.next}`} ที่พบบ่อย </span>
+          <span className="text-muted">{w.next === 'กลับตัว' ? 'เป้ากลับตัว' : w.next === 'พุ่งออก' ? 'เป้าพุ่งออก' : `เป้าคลื่น ${s.parent ? `(${w.next})` : w.next}`} ที่พบบ่อย </span>
           <b className="num">{fmtPrice(strong.price)}</b>
           {w.invalid != null && (
             <span className="text-muted">
@@ -72,7 +68,18 @@ function Option({ s }: { s: WaveSuggestion }) {
           )}
         </p>
       )}
-      {s.reasons.length > 0 && <p className="mt-1 text-[12px] text-up">เหตุผลเสริม: {s.reasons.join(' · ')}</p>}
+      {s.reasons.length > 0 && (
+        <p className="mt-1 flex items-baseline gap-1.5 text-[12px] text-up">
+          <span className="inline-block h-1.5 w-1.5 shrink-0 -translate-y-px rounded-full bg-up" aria-hidden />
+          {s.reasons.slice(0, 3).join(' · ')}
+        </p>
+      )}
+      {s.doubts.length > 0 && (
+        <p className="mt-0.5 flex items-baseline gap-1.5 text-[12px] text-yellow-500">
+          <span className="inline-block h-1.5 w-1.5 shrink-0 -translate-y-px rounded-full bg-yellow-500" aria-hidden />
+          {s.doubts.slice(0, 2).join(' · ')}
+        </p>
+      )}
     </div>
   );
 }
@@ -149,6 +156,11 @@ export function WaveAssist() {
         </div>
       ) : (
         <>
+          {list[0].quality < CLEAR_QUALITY && (
+            <p className="mt-2 rounded-lg bg-yellow-500/10 px-2.5 py-1.5 text-[12px] text-yellow-500">
+              <b>ยังไม่เห็นรูปคลื่นชัด</b> — ราคาช่วงนี้ไม่ค่อยเป็นโครงสร้าง Elliott ร่างด้านล่างเป็นแค่ความเป็นไปได้ ลองค้นไกลขึ้นหรือดู timeframe ใหญ่ขึ้น
+            </p>
+          )}
           <div className="mt-2 rounded-lg bg-panel2/60 p-2.5">
             <Option s={list[i]} />
           </div>
@@ -167,7 +179,7 @@ export function WaveAssist() {
               ))}
             </div>
           )}
-          <p className="mt-1.5 hidden text-[11px] text-muted lg:block">เส้นประบนกราฟคือร่าง ยังไม่บันทึก · เรียงจากเข้ากับอัตราส่วน Fibonacci มากสุด</p>
+          <p className="mt-1.5 hidden text-[11px] text-muted lg:block">เส้นประบนกราฟคือร่าง ยังไม่บันทึก · เรียงตามคะแนนรวม: อัตราส่วน Fibonacci, ระยะเวลา, คลื่นย่อย</p>
           <div className="mt-2 flex items-center gap-1.5">
             {list.length > 1 && (
               <button className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-panel2 hover:bg-line" aria-label="แบบก่อนหน้า" onClick={() => go(-1)}>

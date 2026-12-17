@@ -43,11 +43,11 @@ describe('suggestWaves', () => {
     expect(best.points.map((p) => p.index)).toEqual([0, 6, 12, 18, 24, 30]);
   });
 
-  it('never suggests a count that breaks a rule', () => {
+  it('never suggests a count that breaks a rule (wave 4 into wave 1 only as a diagonal)', () => {
     // wave 4 dips into wave 1 territory
     const bars = path([100, 120, 108, 140, 115, 150]);
-    for (const s of suggestWaves(bars)) {
-      if (s.kind === 'elliott' && s.points.length > 4) expect(s.points[4].price).toBeGreaterThan(s.points[1].price);
+    for (const s of suggestWaves(bars, 10)) {
+      if (s.kind === 'elliott' && s.points.length > 4 && s.variant !== 'diagonal') expect(s.points[4].price).toBeGreaterThan(s.points[1].price);
     }
   });
 
@@ -78,7 +78,9 @@ describe('suggestWaves', () => {
     const later = path([150, 115], 6)
       .slice(1)
       .map((b, i) => ({ ...b, time: bars[bars.length - 1].time + (i + 1) * 60 }));
-    const has0123 = (list: ReturnType<typeof suggestWaves>) => list.some((s) => s.kind === 'elliott' && s.points.length === 4);
+    // 0-1-2-3 may come as the other reading of 0-A-B-C
+    const has0123 = (list: ReturnType<typeof suggestWaves>) =>
+      list.some((s) => s.points.length === 4 && (s.kind === 'elliott' || s.alt === 'elliott') && !s.parent && !s.prior);
     expect(has0123(suggestWaves(bars))).toBe(true);
     expect(has0123(suggestWaves(bars, 3, later))).toBe(false);
   });

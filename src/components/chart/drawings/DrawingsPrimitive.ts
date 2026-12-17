@@ -13,7 +13,7 @@ import type {
 } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../../types';
-import { analyzeWaves, drawingWaveOpts, endWave, waveName, isCorrective, isWaveType, KIND_TAG, waveBreak, waveChannel, waveLabel, type WaveKind } from '../../../lib/elliott';
+import { analyzeWaves, drawingWaveOpts, endWave, waveName, isCorrective, snapPivot, isWaveType, KIND_TAG, waveBreak, waveChannel, waveLabel, waveRunOn, type WaveKind } from '../../../lib/elliott';
 import { channelOffset, fibExtLevels } from '../../../lib/drawGeom';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 
@@ -106,6 +106,30 @@ export class Geometry {
       }
     }
     return { time, price: p };
+  }
+
+  /**
+   * Wave points: the high (side 1) or low (side -1) of the most extreme bar within 2 bars of x, when the
+   * pointer is near it (side 0 = whichever of the bar's high / low is closer). null = place normally.
+   */
+  toPivot(x: number, y: number, side: 1 | -1 | 0): DrawingPoint | null {
+    const c = this.candles();
+    const l = this.chart.timeScale().coordinateToLogical(x);
+    if (l == null || !c.length) return null;
+    const i = Math.round(l);
+    if (i < 0 || i >= c.length) return null;
+    let s = side;
+    if (s === 0) {
+      const hy = this.y(c[i].high);
+      const ly = this.y(c[i].low);
+      if (hy == null || ly == null) return null;
+      s = Math.abs(hy - y) <= Math.abs(ly - y) ? 1 : -1;
+    }
+    const j = snapPivot(c, i, s);
+    const price = s > 0 ? c[j].high : c[j].low;
+    const py = this.y(price);
+    if (py == null || Math.abs(py - y) > 56) return null;
+    return { time: c[j].time, price };
   }
 }
 
@@ -595,6 +619,27 @@ function drawWaves(
     ctx.stroke();
   }
   ctx.restore();
+
+  // the last wave went on past its point: a faint dotted leg on to the new extreme, with an open ring there
+  const run = (focus || selected) && !broken && bars.length ? waveRunOn(kind, d.points, bars, opts) : null;
+  const rx = run ? g.x(run.time) : null;
+  const ry = run ? g.y(run.price) : null;
+  if (run && rx != null && ry != null) {
+    const end = xy[xy.length - 1];
+    ctx.save();
+    ctx.strokeStyle = '#eab308';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(end.x, end.y);
+    ctx.lineTo(rx, ry);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // ratio of each leg beside its middle, on a dark pill so candles don't hide it
   ctx.font = `${selected ? 600 : 500} 10px system-ui, sans-serif`;

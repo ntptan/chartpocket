@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Drawing, DrawingPoint, DrawingType } from '../types';
 import { uid } from '../lib/format';
-import type { WaveSuggestion } from '../lib/elliott/suggest';
+import { suggestionParts, type WaveSuggestion } from '../lib/elliott/suggest';
 import { applyEntry, record, type HistEntry } from '../lib/drawHistory';
 
 /** Corrections (A-B-C, triangle, W-X-Y) get their own color, so they never blend into a 1-5 count drawn over them. */
@@ -69,6 +69,8 @@ interface DrawingState {
   assistScope: AssistScope;
   setAssist: (a: DrawingState['assist']) => void;
   pickAssist: (i: number) => void;
+  /** read the option on screen the other way (0-1-2-3 ↔ 0-A-B-C) */
+  flipAssistKind: () => void;
   /** keep the option on screen as a real drawing (selected, with the others still a tap away) */
   acceptAssist: (symbol: string) => Drawing | null;
   /** other counts for a suggested drawing, to flip through */
@@ -162,20 +164,44 @@ export const useDrawings = create<DrawingState>()(
       assistScope: 'screen',
       setAssist: (assist) => set({ assist }),
       pickAssist: (i) => set((s) => (s.assist && typeof s.assist === 'object' ? { assist: { ...s.assist, i } } : {})),
+      flipAssistKind: () =>
+        set((s) => {
+          if (!s.assist || typeof s.assist !== 'object') return {};
+          const a = s.assist;
+          const cur = a.list[a.i];
+          // a nested count: the big count is the one read the other way
+          const next =
+            cur.parent && cur.parentAlt
+              ? { ...cur, parent: { ...cur.parent, kind: cur.parentAlt, variant: undefined }, parentAlt: cur.parent.kind }
+              : cur.alt
+                ? { ...cur, kind: cur.alt, alt: cur.kind, variant: undefined }
+                : null;
+          if (!next) return {};
+          const list = a.list.map((x, k) => (k === a.i ? next : x));
+          return { assist: { ...a, list } };
+        }),
       acceptAssist: (symbol) => {
         const a = get().assist;
         if (!a || typeof a !== 'object') return null;
-        const n = a.list[a.i];
-        const d: Drawing = {
+        // nested / 1-5 + A-B-C: every count in the picture becomes a drawing; the one picked is selected
+        const made: Drawing[] = suggestionParts(a.list[a.i]).map((p, k) => ({
           id: uid(),
           symbol,
-          type: n.kind,
-          points: n.points.map((p) => ({ time: p.time, price: p.price })),
-          color: waveColor(n.kind, get().color),
-          updatedAt: Date.now(),
-        };
-        hist([d.id], symbol);
-        set((s) => ({ drawings: [...s.drawings, d], selectedId: d.id, assist: null, suggestions: { id: d.id, list: a.list, i: a.i } }));
+          type: p.kind,
+          ...(p.variant ? { variant: p.variant } : {}),
+          ...(p.labels ? { labels: p.labels } : {}),
+          ...(p.noRing ? { noRing: true } : {}),
+          ...(p.width ? { width: p.width } : {}),
+          points: p.points,
+          color: waveColor(p.kind, get().color),
+          updatedAt: Date.now() + k,
+        }));
+        const d = made[made.length - 1];
+        hist(
+          made.map((x) => x.id),
+          symbol,
+        );
+        set((s) => ({ drawings: [...s.drawings, ...made], selectedId: d.id, assist: null, suggestions: { id: d.id, list: a.list, i: a.i } }));
         return d;
       },
       suggestions: null,
