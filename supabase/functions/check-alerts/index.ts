@@ -59,10 +59,23 @@ const ticker = (s: string) => s.slice(s.indexOf(':') + 1);
 
 async function binanceQuotes(symbols: string[]): Promise<Record<string, Quote>> {
   if (!symbols.length) return {};
-  const q = encodeURIComponent(JSON.stringify(symbols.map(ticker)));
-  const r = await fetch(`${BINANCE}/api/v3/ticker/24hr?symbols=${q}&type=MINI`);
-  if (!r.ok) throw new Error(`binance ${r.status}`);
-  const rows = (await r.json()) as { symbol: string; lastPrice: string; openPrice: string }[];
+  type T = { symbol: string; lastPrice: string; openPrice: string };
+  const get = async (syms: string[]): Promise<T[]> => {
+    const q = encodeURIComponent(JSON.stringify(syms.map(ticker)));
+    const r = await fetch(`${BINANCE}/api/v3/ticker/24hr?symbols=${q}&type=MINI`);
+    if (!r.ok) throw new Error(`binance ${r.status}`);
+    return (await r.json()) as T[];
+  };
+  let rows: T[];
+  try {
+    rows = await get(symbols);
+  } catch (e) {
+    // one delisted / unknown pair makes Binance refuse the whole batch: ask one by one so the rest still work
+    if (symbols.length === 1) throw e;
+    const each = await Promise.allSettled(symbols.map((s) => get([s])));
+    rows = each.flatMap((x) => (x.status === 'fulfilled' ? x.value : []));
+    if (!rows.length) throw e;
+  }
   return Object.fromEntries(rows.map((x) => [`BINANCE:${x.symbol}`, { price: +x.lastPrice, ref: +x.openPrice }]));
 }
 
@@ -278,8 +291,21 @@ async function run(): Promise<Record<string, unknown>> {
   const portfolioUsers = new Set(alerts.filter((a) => a.type === 'avg_cost' || a.type === 'portfolio').map((a) => a.user_id));
   const tradesByUser: Record<string, PTrade[]> = {};
   if (portfolioUsers.size) {
-    const { data: trades } = await db.from('trades').select('*').in('user_id', [...portfolioUsers]).is('deleted_at', null);
-    for (const t of trades ?? []) {
+    // page through: one request returns at most 1000 rows, and a cut-off list would give a wrong average cost
+    // deno-lint-ignore no-explicit-any
+    const trades: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('trades').select('*').in('user_id', [...portfolioUsers]).is('deleted_at', null).order('id').range(from, from + 999);
+      if (error) {
+        // no portfolio rather than a partial one: avg-cost / portfolio alerts just wait for the next run
+        console.error('trades', error.message);
+        trades.length = 0;
+        break;
+      }
+      trades.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    for (const t of trades) {
       (tradesByUser[t.user_id] ??= []).push({
         id: t.id,
         symbol: t.symbol,

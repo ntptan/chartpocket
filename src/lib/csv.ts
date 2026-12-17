@@ -35,7 +35,8 @@ export function parseCsv(text: string): string[][] {
 
 const esc = (v: unknown) => {
   const s = v == null ? '' : String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // ; and tab too: the importer splits on them as well
+  return /[",;\t\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export const TRADE_FIELDS = ['symbol', 'type', 'date', 'time', 'qty', 'price', 'fee', 'tax', 'fxRate', 'account', 'note', 'tags'] as const;
@@ -100,17 +101,31 @@ const TYPE_ALIASES: Record<string, TradeType> = {
   commission: 'fee',
 };
 
-function toDate(v: string): string | null {
+const DMY = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/;
+
+/** YYYY-MM-DD, or null when it is not a real date. `us` = the file writes MM/DD/YYYY. */
+export function toDate(v: string, us = false): string | null {
   const s = v.trim();
+  let y: number, mo: number, d: number;
   let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
-  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); // DD/MM/YYYY
-  if (m) {
-    let y = +m[3];
-    if (y > 2400) y -= 543; // Buddhist year
-    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else {
+    m = s.match(DMY);
+    if (!m) return null;
+    [y, mo, d] = us ? [+m[3], +m[1], +m[2]] : [+m[3], +m[2], +m[1]];
   }
-  return null;
+  if (y > 2400) y -= 543; // Buddhist year
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null; // 2025-25-12, 31/02…
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** A file is MM/DD/YYYY (US brokers) when some date's second part is over 12; otherwise DD/MM/YYYY. */
+export function usDates(dates: string[]): boolean {
+  return dates.some((v) => {
+    const m = v.trim().match(DMY);
+    return !!m && +m[2] > 12;
+  });
 }
 
 const toNum = (v: string | undefined) => {
@@ -126,6 +141,7 @@ export interface ImportRow {
 }
 
 export function mapRows(rows: string[][], map: Partial<Record<TradeField, number>>, defaultMarket: 'US' | 'SET' | 'BINANCE'): ImportRow[] {
+  const us = map.date !== undefined && usDates(rows.map((r) => r[map.date!] ?? ''));
   return rows.map((r, i) => {
     const get = (f: TradeField) => (map[f] === undefined ? undefined : (r[map[f]!] ?? '').trim());
     const line = i + 2;
@@ -136,7 +152,7 @@ export function mapRows(rows: string[][], map: Partial<Record<TradeField, number
     const symbol = up.includes(':') ? up : up.endsWith('.BK') ? `SET:${up.slice(0, -3)}` : `${defaultMarket}:${up}`;
     const type = TYPE_ALIASES[(get('type') ?? 'buy').toLowerCase()];
     if (!type) return { line, error: `ไม่รู้จักประเภท "${get('type')}"` };
-    const date = toDate(get('date') ?? '');
+    const date = toDate(get('date') ?? '', us);
     if (!date) return { line, error: 'วันที่ไม่ถูกต้อง' };
     let qty = toNum(get('qty')) ?? 0;
     const price = toNum(get('price')) ?? 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guessMapping, mapRows, parseCsv, tradeKey, tradesToCsv } from '../../csv';
+import { guessMapping, mapRows, parseCsv, toDate, tradeKey, tradesToCsv, usDates } from '../../csv';
 import type { Trade } from '../../../types';
 
 describe('csv', () => {
@@ -38,5 +38,31 @@ describe('csv', () => {
     const out = mapRows(rows.slice(1), guessMapping(rows[0]), 'US');
     expect(out[0].trade).toMatchObject({ symbol: 'US:AAPL', type: 'buy', date: '2026-01-15', qty: 2, price: 1200.5 });
     expect(out[1].error).toMatch(/ไม่รู้จักประเภท/);
+  });
+});
+
+describe('csv dates', () => {
+  it('rejects dates that do not exist', () => {
+    expect(toDate('2025-25-12')).toBeNull();
+    expect(toDate('31/02/2025')).toBeNull();
+    expect(toDate('25/12/2568')).toBe('2025-12-25');
+  });
+
+  it('reads a US file (MM/DD/YYYY) as US for every row', () => {
+    const rows = [
+      ['AAPL', 'buy', '03/04/2025', '1', '100'],
+      ['AAPL', 'buy', '12/25/2025', '1', '100'],
+    ];
+    const out = mapRows(rows, { symbol: 0, type: 1, date: 2, qty: 3, price: 4 }, 'US');
+    expect(out.map((r) => r.trade?.date)).toEqual(['2025-03-04', '2025-12-25']);
+    expect(usDates(['03/04/2025', '05/06/2025'])).toBe(false); // ambiguous → DD/MM
+  });
+
+  it('keeps a note with ; in its own column on export → import', () => {
+    const t: Trade = { id: '1', symbol: 'US:NVDA', type: 'buy', date: '2026-01-02', qty: 1, price: 1, fee: 0, note: 'dip; again', source: 'manual', createdAt: 0, updatedAt: 0 };
+    const rows = parseCsv(tradesToCsv([t]));
+    const out = mapRows(rows.slice(1), guessMapping(rows[0]), 'US');
+    expect(out[0].trade?.note).toBe('dip; again');
+    expect(out[0].trade?.tags).toBeUndefined();
   });
 });
