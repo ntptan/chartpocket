@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alignCompare } from '../compare';
+import { alignCompare, closeAt, mergeBar } from '../compare';
 
 const row = (time: number, close: number) => ({ time, open: close, high: close, low: close, close, volume: 0 });
 
@@ -17,5 +17,24 @@ describe('alignCompare', () => {
   it('main bars before the other symbol has data get nothing (no extra times on the chart)', () => {
     expect(alignCompare([100, 200], [row(150, 5)])).toEqual([{ time: 200, value: 5 }]);
     expect(alignCompare([100], [])).toEqual([]);
+  });
+});
+
+describe('mergeBar / closeAt (live compare)', () => {
+  it('replaces the forming bar, appends a new one, ignores older', () => {
+    const rows = [{ time: 1, close: 10 }, { time: 2, close: 11 }];
+    expect(mergeBar(rows, { time: 2, close: 12 })).toBe(true);
+    expect(rows).toEqual([{ time: 1, close: 10 }, { time: 2, close: 12 }]);
+    expect(mergeBar(rows, { time: 3, close: 13 })).toBe(true);
+    expect(rows.length).toBe(3);
+    expect(mergeBar(rows, { time: 1, close: 99 })).toBe(false);
+    expect(rows[0].close).toBe(10);
+  });
+  it('takes the latest close at or before the main bar', () => {
+    const rows = [{ time: 1, close: 10 }, { time: 3, close: 13 }];
+    expect(closeAt(rows, 0)).toBeNull();
+    expect(closeAt(rows, 2)).toBe(10);
+    expect(closeAt(rows, 3)).toBe(13);
+    expect(closeAt(rows, 9)).toBe(13);
   });
 });

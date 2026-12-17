@@ -50,7 +50,7 @@ import { chartCtl, useLegend } from './chartCtl';
 import { ChartLegend } from './ChartLegend';
 import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
-import { alignCompare, COMPARE_COLORS } from '../../lib/compare';
+import { alignCompare, closeAt, COMPARE_COLORS, mergeBar } from '../../lib/compare';
 
 /**
  * Price-scale margins while a drawing is selected: on a phone, room for the drawing's strip at the bottom.
@@ -382,6 +382,7 @@ export function ChartView() {
     const { upColor: up, downColor: down } = useSettings.getState();
     volRef.current?.update({ time: T(last.time), value: last.volume, color: (last.close >= last.open ? up : down) + '66' });
     indRef.current?.update(c);
+    cmpLastRef.current();
     useLast.getState().set(last.close, useLast.getState().ref);
     useLast.getState().setBars(c);
     if (!useHover.getState().bar && indRef.current) useLegend.getState().set(indRef.current.values());
@@ -587,25 +588,68 @@ export function ChartView() {
   // ---------- compare: other symbols as % lines on the same axis ----------
   const cmpRows = useRef(new Map<string, Candle[]>());
   const cmpSeries = useRef(new Map<string, ISeriesApi<'Line'>>());
+  /** when each cached series was last fresh (fetch or live tick) — stale ones are fetched again */
+  const cmpAt = useRef(new Map<string, number>());
   const [cmpTick, setCmpTick] = useState(0);
+  /** the compare point on the main chart's last bar: follows live ticks of either side */
+  const cmpLast = useCallback((sym?: string) => {
+    const c = candlesRef.current;
+    const t = c[c.length - 1]?.time;
+    if (t == null || fullRef.current) return;
+    for (const [s, ser] of cmpSeries.current) {
+      if (sym && s !== sym) continue;
+      const rows = cmpRows.current.get(`${s}|${tfRef.current}`);
+      const v = rows && closeAt(rows, t);
+      if (v == null || !ser.data().length) continue;
+      try {
+        ser.update({ time: T(t), value: v });
+      } catch {
+        /* older than the series' last point: the next full redraw fixes it */
+      }
+    }
+  }, []);
+  const cmpLastRef = useRef(cmpLast);
   useEffect(() => {
     let cancelled = false;
+    const unsubs: (() => void)[] = [];
     for (const sym of compare) {
       const k = `${sym}|${tf}`;
-      if (cmpRows.current.has(k)) continue;
-      providerFor(sym)
+      const provider = providerFor(sym);
+      const live = () => {
+        if (cancelled) return;
+        unsubs.push(
+          provider.subscribeCandles(sym, tf, (c) => {
+            const rows = cmpRows.current.get(k);
+            if (cancelled || !rows) return;
+            const added = rows.length && c.time > rows[rows.length - 1].time;
+            if (!mergeBar(rows, c)) return;
+            cmpAt.current.set(k, Date.now());
+            if (added) setCmpTick((n) => n + 1);
+            else cmpLast(sym);
+          }),
+        );
+      };
+      // cached and fresh: no refetch; otherwise bars missed while away would leave a gap
+      if (cmpRows.current.has(k) && Date.now() - (cmpAt.current.get(k) ?? 0) < 60_000) {
+        live();
+        continue;
+      }
+      provider
         .getCandles(sym, tf, { limit: 1000 })
         .then((rows) => {
           if (cancelled) return;
           cmpRows.current.set(k, rows);
+          cmpAt.current.set(k, Date.now());
           setCmpTick((n) => n + 1);
+          live();
         })
-        .catch(() => toast(`โหลดกราฟ ${shortName(sym)} มาเทียบไม่ได้`, 'error', 2500));
+        .catch(() => !cancelled && toast(`โหลดกราฟ ${shortName(sym)} มาเทียบไม่ได้`, 'error', 2500));
     }
     return () => {
       cancelled = true;
+      unsubs.forEach((u) => u());
     };
-  }, [compare, tf]);
+  }, [compare, tf, cmpLast]);
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;

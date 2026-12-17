@@ -14,3 +14,18 @@ export function alignCompare(mainTimes: number[], other: Pick<Candle, 'time' | '
 
 export const COMPARE_COLORS = ['#f472b6', '#a3e635', '#fb923c'];
 export const MAX_COMPARE = 3;
+
+/** live bar into a compare series' rows: same time = replace, newer = append. false = older, ignored */
+export function mergeBar<C extends { time: number }>(rows: C[], c: C): boolean {
+  const last = rows[rows.length - 1];
+  if (last && c.time === last.time) rows[rows.length - 1] = c;
+  else if (!last || c.time > last.time) rows.push(c);
+  else return false;
+  return true;
+}
+
+/** close of the compare symbol at a main bar time (latest bar at or before it) */
+export function closeAt(rows: Pick<Candle, 'time' | 'close'>[], t: number): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].time <= t) return rows[i].close;
+  return null;
+}
