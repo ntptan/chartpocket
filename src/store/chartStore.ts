@@ -47,6 +47,9 @@ interface ChartState {
   removeIndicator: (id: string) => void;
   /** move an indicator pane (RSI, MACD…) one pane up (-1) or down (+1) */
   movePane: (id: string, dir: -1 | 1) => void;
+  /** indicator pane height as a share of the main pane (id → ratio), kept after the user drags a pane border */
+  paneRatio: Record<string, number>;
+  setPaneRatio: (r: Record<string, number>) => void;
   /** other symbols drawn over this one as % lines */
   compare: string[];
   addCompare: (s: string) => void;
@@ -116,6 +119,10 @@ export const useChart = create<ChartState>()(
           return t ? { indicators: t.items.map((i) => ({ ...i, id: uid() })) } : {};
         }),
       removeTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id), prefsAt: Date.now() })),
+      paneRatio: {},
+      // keep only indicators that still exist
+      setPaneRatio: (r) =>
+        set((s) => ({ paneRatio: Object.fromEntries(Object.entries({ ...s.paneRatio, ...r }).filter(([id]) => s.indicators.some((c) => c.id === id))) })),
       prefsAt: 0,
       replacePrefs: (p, at) =>
         set((s) => ({

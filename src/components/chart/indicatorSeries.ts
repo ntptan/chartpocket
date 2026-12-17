@@ -115,23 +115,43 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
 export class IndicatorLayer {
   private built: (Built & { id: string })[] = [];
   private lastLen = 0;
+  /** indicator id of each lower pane, top to bottom */
+  private paneIds: string[] = [];
+  /** stretch factors set by the last rebuild, to tell a user drag from the defaults */
+  private applied: number[] = [];
 
   constructor(private chart: IChartApi) {}
 
-  rebuild(configs: IndicatorConfig[], candles: Candle[], isUs: boolean): void {
+  rebuild(configs: IndicatorConfig[], candles: Candle[], isUs: boolean, ratio: Record<string, number> = {}): void {
     this.clear();
     let pane = 1;
     for (const cfg of configs) {
       if (!cfg.visible) continue;
       const isPane = INDICATOR_DEFAULTS[cfg.kind].pane;
       this.built.push({ ...buildOne(this.chart, cfg, isPane ? pane : 0, isUs), id: cfg.id });
-      if (isPane) pane++;
+      if (isPane) {
+        this.paneIds.push(cfg.id);
+        pane++;
+      }
     }
-    // main pane gets most of the space; each indicator pane a fixed share
+    // main pane gets most of the space; each indicator pane a fixed share, or the size the user dragged it to
     const panes = this.chart.panes();
-    panes[0]?.setStretchFactor(panes.length > 2 ? 2.2 : 3);
-    for (let i = 1; i < panes.length; i++) panes[i].setStretchFactor(1);
+    const main = panes.length > 2 ? 2.2 : 3;
+    panes[0]?.setStretchFactor(main);
+    for (let i = 1; i < panes.length; i++) {
+      const r = ratio[this.paneIds[i - 1]];
+      panes[i].setStretchFactor(r > 0 ? r * main : 1);
+    }
+    this.applied = panes.map((p) => p.getStretchFactor());
     this.setAll(candles);
+  }
+
+  /** each indicator pane's size as a share of the main pane — empty unless the user dragged a pane border since the last rebuild */
+  ratios(): Record<string, number> {
+    const panes = this.chart.panes();
+    if (panes.length < 2 || panes.every((p, i) => Math.abs(p.getStretchFactor() - (this.applied[i] ?? 0)) < 1e-6)) return {};
+    const main = panes[0]?.getStretchFactor() || 1;
+    return Object.fromEntries(this.paneIds.map((id, i) => [id, (panes[i + 1]?.getStretchFactor() ?? 0) / main]).filter(([, r]) => (r as number) > 0));
   }
 
   setAll(candles: Candle[]): void {
@@ -176,6 +196,7 @@ export class IndicatorLayer {
   clear(): void {
     for (const b of this.built) b.series.forEach((s) => this.chart.removeSeries(s));
     this.built = [];
+    this.paneIds = [];
     const panes = this.chart.panes();
     for (let i = panes.length - 1; i >= 1; i--) {
       try {

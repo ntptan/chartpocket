@@ -579,10 +579,20 @@ export function ChartView() {
   const [paneVer, setPaneVer] = useState(0);
   useEffect(() => {
     if (status !== 'ok') return;
-    indRef.current?.rebuild(indicators, candlesRef.current, isUS(symbol));
+    indRef.current?.rebuild(indicators, candlesRef.current, isUS(symbol), useChart.getState().paneRatio);
     useLegend.getState().set(indRef.current?.values() ?? {});
     setPaneVer((v) => v + 1);
   }, [indicators, status, symbol, tf]);
+  // remember pane heights after the user drags a border between panes (kept across symbol / tf / reload)
+  useEffect(() => {
+    const save = () => {
+      const r = indRef.current?.ratios() ?? {};
+      const old = useChart.getState().paneRatio;
+      if (Object.entries(r).some(([id, v]) => Math.abs(v - (old[id] ?? 0)) > 0.01)) useChart.getState().setPaneRatio(r);
+    };
+    window.addEventListener('pointerup', save);
+    return () => window.removeEventListener('pointerup', save);
+  }, []);
   const indOff = useMemo(() => indicators.filter((c) => !c.visible).length, [indicators]);
   useEffect(() => {
     if (indRef.current && !useHover.getState().bar) useLegend.getState().set(indRef.current.values());
