@@ -1487,46 +1487,63 @@ export function ChartView() {
         </div>
       )}
       {desk && !deskPanel && !placing && !selectedId && !assistNow && <MoodWindow className="absolute top-3 right-[80px] z-[7]" />}
-      {!placing && !selectedId && !assistNow && (['up', 'down'] as const).map((side) => {
-        const lv = mtfEdge[side];
-        if (!lv) return null;
-        const last = useLast.getState().price;
-        const pct = last ? ((lv.price - last) / last) * 100 : null;
-        const h = chartRef.current?.panes()[0]?.getHeight() ?? 0;
+      {(() => {
+        // RSI levels off screen + "fit": same pill, lined up against the price axis (never on it, so the
+        // axis price labels stay readable); the down chip shares the bottom row with the fit button
+        const axisW = chartRef.current?.priceScale('right').width() ?? 64;
+        const chips = !placing && !selectedId && !assistNow;
+        const pill =
+          "flex h-8 items-center gap-1 rounded-full bg-panel px-2.5 text-[12px] font-semibold tabular-nums shadow-md ring-1 ring-line before:absolute before:-inset-1.5 before:content-[''] relative active:bg-panel2 lg:hover:bg-panel2";
+        const edge = (side: 'up' | 'down') => {
+          const lv = mtfEdge[side];
+          if (!chips || !lv) return null;
+          const last = useLast.getState().price;
+          const pct = last ? ((lv.price - last) / last) * 100 : null;
+          const tone = lv.side === 'os' ? 'text-os' : 'text-ob';
+          return (
+            <button
+              className={pill}
+              aria-label={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ที่ ${fmtPrice(lv.price)}${pct != null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` : ''} อยู่นอกจอ แตะเพื่อดู`}
+              title={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ${fmtPrice(lv.price)}`}
+              onClick={() => showLevel(lv.price)}
+            >
+              <span className={`${side === 'up' ? 'rotate-180' : ''} ${tone}`}>
+                <Icon name="chevron" size={12} />
+              </span>
+              <span className={tone}>{lv.tf}</span>
+              {pct != null && <span className="font-medium text-muted">{`${pct > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span>}
+            </button>
+          );
+        };
+        const fit = !autoFit && !placing && !selectedId;
+        const down = edge('down');
+        const up = edge('up');
         return (
-          <button
-            key={side}
-            // a timeframe's RSI level is above / below the visible prices: tap to bring it into view
-            // mobile: under the chip row (F&G / hidden lines) that runs across the top
-            style={side === 'up' ? { top: desk ? 4 : 46 } : { top: Math.max(desk ? 40 : 80, h - 30) }}
-            // opaque, so the axis numbers behind it don't show through; the extra ::before is the 44px touch area
-            className="absolute right-1 z-[6] flex h-6 items-center gap-1 rounded-full bg-panel pl-1.5 pr-2 text-[11px] font-semibold tabular-nums shadow-md ring-1 ring-line before:absolute before:-inset-2.5 before:content-[''] active:bg-panel2"
-            aria-label={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ที่ ${fmtPrice(lv.price)}${pct != null ? ` (${pct > 0 ? '+' : ''}${pct.toFixed(1)}%)` : ''} อยู่นอกจอ แตะเพื่อดู`}
-            title={`${lv.tf} ${lv.side === 'os' ? 'Oversold' : 'Overbought'} ${fmtPrice(lv.price)}`}
-            onClick={() => showLevel(lv.price)}
-          >
-            <span className={`${side === 'up' ? 'rotate-180' : ''} ${lv.side === 'os' ? 'text-os' : 'text-ob'}`}>
-              <Icon name="chevron" size={11} />
-            </span>
-            <span className={lv.side === 'os' ? 'text-os' : 'text-ob'}>{lv.tf}</span>
-            {pct != null && <span className="font-medium text-muted">{`${pct > 0 ? '+' : ''}${Math.abs(pct) >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span>}
-          </button>
+          <>
+            {/* mobile: under the chip row (F&G / hidden lines) that runs across the top */}
+            {up && (
+              <div className="absolute z-[6]" style={{ top: desk ? 8 : 50, right: axisW + 8 }}>
+                {up}
+              </div>
+            )}
+            {(fit || down) && (
+              // bottom of the price pane, above any indicator panes (hidden while a drawing is selected: its strip sits there)
+              <div className="absolute z-[6] flex items-center gap-1.5" style={{ ...fitButtonStyle(chartRef.current), right: axisW + 8 }}>
+                {fit && (
+                  <button className={`${pill} font-medium`} onClick={fitPrice}>
+                    <span className="text-muted">
+                      <Icon name="refresh" size={13} />
+                    </span>
+                    พอดีจอ
+                  </button>
+                )}
+                {down}
+              </div>
+            )}
+          </>
         );
-      })}
+      })()}
       {!placing && <PaneControls chart={chartRef.current} host={host.current} version={paneVer} />}
-      {!autoFit && !placing && !selectedId && (
-        <button
-          // bottom of the price pane (hidden while a drawing is selected: its info strip sits there), above any indicator panes (RSI, MACD…)
-          style={fitButtonStyle(chartRef.current)}
-          className="absolute right-[72px] z-[6] flex h-8 items-center gap-1.5 rounded-full bg-panel pl-2.5 pr-3 text-[12px] font-medium shadow-md ring-1 ring-line before:absolute before:-inset-1.5 before:content-[''] active:bg-panel2 lg:hover:bg-panel2"
-          onClick={fitPrice}
-        >
-          <span className="text-muted">
-            <Icon name="refresh" size={13} />
-          </span>
-          พอดีจอ
-        </button>
-      )}
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted">กำลังโหลด…</div>
       )}
