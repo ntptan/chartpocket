@@ -41,6 +41,7 @@ describe('shortcutFor', () => {
     expect(k('s', { altKey: true })).toEqual({ kind: 'tool', tool: 'short' });
     expect(k('n', { altKey: true })).toEqual({ kind: 'tool', tool: 'text' });
     expect(k('p', { altKey: true })).toEqual({ kind: 'tool', tool: 'channel' });
+    expect(k('b', { altKey: true })).toEqual({ kind: 'tool', tool: 'brush' });
     expect(k('h')).toBeNull();
     expect(k('j', { altKey: true })).toBeNull();
   });

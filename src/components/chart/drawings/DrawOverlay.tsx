@@ -26,6 +26,8 @@ interface Props {
   onPlace: (x: number, y: number, mods?: DrawMods) => void;
   onHover: (x: number | null, y: number | null, mods?: DrawMods) => void;
   onCancel: () => void;
+  /** brush: the finished stroke in pixels */
+  onStroke: (pts: { x: number; y: number }[]) => void;
   hint?: string;
 }
 
@@ -33,7 +35,7 @@ interface Props {
  * Captures touches while a drawing tool is active, so placing points never pans the chart.
  * Touch down → magnifier follows the finger → lift to place the point.
  */
-export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }: Props) {
+export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, onStroke, hint }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mag = useRef<HTMLCanvasElement>(null);
   const shot = useRef<HTMLCanvasElement | null>(null);
@@ -43,6 +45,8 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   const desk = useDesktop();
   // mouse press-drag-release draws a two-point line in one go
   const pressAt = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  // brush: the stroke being drawn (pixels)
+  const [stroke, setStroke] = useState<{ x: number; y: number }[] | null>(null);
 
   const local = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -53,6 +57,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
+    if (useDrawings.getState().tool === 'brush') return setStroke([local(e)]);
     // a mouse is precise already: no magnifier, the point goes where it is clicked
     const mouse = e.pointerType === 'mouse';
     shot.current = mouse ? null : (chart()?.takeScreenshot() ?? null);
@@ -63,6 +68,11 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
   };
   const move = (e: React.PointerEvent) => {
     const p = local(e);
+    if (stroke) {
+      const l = stroke[stroke.length - 1];
+      if (Math.hypot(p.x - l.x, p.y - l.y) >= 3) setStroke([...stroke, p]);
+      return;
+    }
     const mods = modsOf(e);
     // mouse: the line follows the pointer even before a click
     if (!pos) {
@@ -79,6 +89,14 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
     onHover(p.x, p.y, mods);
   };
   const up = (e: React.PointerEvent) => {
+    if (stroke) {
+      setStroke(null);
+      // shortcut: long strokes keep every nth point (max ~400), enough for a hand-drawn mark
+      const n = Math.ceil(stroke.length / 400);
+      const pts = stroke.filter((_, i) => i % n === 0 || i === stroke.length - 1);
+      if (pts.length >= 2) onStroke(pts);
+      return;
+    }
     if (!pos) return;
     const p = local(e);
     setPos(null);
@@ -127,6 +145,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
 
   const need = tool ? NEEDED_POINTS[tool] : 1;
   const magnet = useDrawings((s) => s.magnet);
+  const color = useDrawings((s) => s.color);
   const wave = tool && isWaveType(tool) ? tool : null;
   const tap = desk ? 'คลิก' : 'แตะ';
   const msg =
@@ -139,6 +158,10 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
         ? `${tap}จุด ${'ABC'[pending.length]}${pending.length === 0 ? ' (ต้นคลื่น)' : pending.length === 1 ? ' (ปลายคลื่น)' : ' (จุดย่อตัว)'}`
         : tool === 'channel' && pending.length === 2
           ? `${tap}ความกว้างของช่อง`
+          : tool === 'brush'
+            ? desk
+              ? 'กดเมาส์ค้างแล้วลากเพื่อวาด'
+              : 'ลากนิ้วเพื่อวาด'
           : tool === 'text' && pending.length === 0
             ? `${tap}ตรงที่จะเขียน`
       : pending.length === 0
@@ -150,7 +173,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
             ? 'คลิกจุดแรก หรือกดลากค้าง'
             : 'แตะจุดแรก'
         : `${tap}จุดที่สอง`);
-  const keysTip = desk && need === 2 && !wave ? 'Shift ล็อกมุม · Ctrl สลับแม่เหล็ก' : desk ? 'Ctrl สลับแม่เหล็ก' : null;
+  const keysTip = tool === 'brush' ? null : desk && need === 2 && !wave ? 'Shift ล็อกมุม · Ctrl สลับแม่เหล็ก' : desk ? 'Ctrl สลับแม่เหล็ก' : null;
   const canFinish = !!wave && pending.length >= WAVE_MIN_POINTS[wave];
   const price = pos ? priceAt(pos.y) : null;
   const magTop = pos ? Math.max(4, pos.y - LIFT - MAG) : 0;
@@ -176,7 +199,10 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
         move(e);
       }}
       onPointerUp={up}
-      onPointerCancel={() => setPos(null)}
+      onPointerCancel={() => {
+        setPos(null);
+        setStroke(null);
+      }}
       onPointerLeave={(e) => {
         if (!pos && e.pointerType === 'mouse') {
           last.current = null;
@@ -184,7 +210,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
         }
       }}
     >
-      <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity lg:top-2 ${pos && !pos.mouse ? 'opacity-0' : ''}`}>
+      <div className={`pointer-events-none absolute inset-x-0 top-[62px] flex justify-center transition-opacity lg:top-2 ${(pos && !pos.mouse) || stroke ? 'opacity-0' : ''}`}>
         <div className={`flex items-center gap-2 rounded-full bg-panel/95 py-1.5 pl-3.5 text-sm shadow-lg ring-1 ring-line lg:pointer-events-auto lg:pr-1.5 ${canFinish ? 'pointer-events-auto pr-1.5' : 'pr-3.5'}`}>
           {label && <span className="font-semibold text-accent-ink">{label}</span>}
           <span>{msg}</span>
@@ -223,7 +249,7 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
 
       {/* tool dock: switch tools, magnet and cancel without reopening the sheet */}
       <div
-        className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity lg:hidden ${pos ? 'pointer-events-none opacity-0' : ''}`}
+        className={`absolute inset-x-2 top-2 flex items-center rounded-2xl bg-panel/95 p-1 shadow-xl ring-1 ring-line transition-opacity lg:hidden ${pos || stroke ? 'pointer-events-none opacity-0' : ''}`}
         {...guard}
       >
         {tool ? (
@@ -261,6 +287,11 @@ export function DrawOverlay({ chart, priceAt, onPlace, onHover, onCancel, hint }
           <canvas ref={mag} style={{ width: MAG, height: MAG }} className="rounded-full shadow-xl ring-2 ring-accent" />
           {price != null && <div className="num mt-1 text-center text-xs font-semibold">{fmtPrice(price)}</div>}
         </div>
+      )}
+      {stroke && (
+        <svg className="pointer-events-none absolute inset-0 h-full w-full">
+          <polyline points={stroke.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       )}
     </div>
   );

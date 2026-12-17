@@ -21,6 +21,7 @@ export const TOOL_KEYS: Record<string, DrawingType> = {
   p: 'channel',
   g: 'fibext',
   s: 'short',
+  b: 'brush',
 };
 
 export type Shortcut =
@@ -60,6 +61,7 @@ export const SHORTCUT_HELP: [string, string][] = [
   ['Alt+I / X', 'วาด Triangle A–E / คลื่นผสม W–X–Y'],
   ['Alt+L / S', 'แผนซื้อ (Long) / แผนขาย (Short)'],
   ['Alt+N / W / P / G', 'ข้อความ / ลูกศร / ช่องขนาน / Fib ต่อขยาย'],
+  ['Alt+B', 'ปากกา วาดอิสระ'],
   ['Alt+A', 'ตั้งเตือนที่ราคาปัจจุบัน'],
   ['.', 'พอดีจอ (ราคา + เวลา)'],
   ['Shift+F', 'เต็มจอ'],

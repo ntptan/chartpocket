@@ -49,8 +49,8 @@ function Dock({ status, children, details }: { status?: ReactNode; children?: Re
     <div className="pointer-events-none absolute inset-x-2 bottom-[66px] z-10 flex flex-col items-stretch gap-1.5 text-[12px] lg:bottom-9 lg:left-[58px] lg:right-[76px] lg:items-center">
       {panel && (
         <div
-          // style: a small card sized to its controls (phone: above the colour button on the left); details: wide
-          className={`pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 shadow-xl ring-1 ring-line backdrop-blur ${styling ? 'w-fit self-start px-3.5 py-3 lg:self-center' : 'p-3 lg:w-[min(34rem,100%)]'}`}
+          // style: a small card sized to its controls (centred over the bar); details: wide
+          className={`pointer-events-auto max-h-[45dvh] overflow-y-auto rounded-xl bg-panel/97 shadow-xl ring-1 ring-line backdrop-blur ${styling ? 'w-fit self-center px-3.5 py-3' : 'p-3 lg:w-[min(34rem,100%)]'}`}
         >
           {panel}
         </div>

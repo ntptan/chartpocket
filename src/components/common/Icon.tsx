@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   layout4: 'M4 4h16v16H4zM12 4v16M4 12h16',
   compare: 'M3 17l5-6 4 3 4-6 5 4M3 20h18M16 4h5v5',
   text: 'M5 7V5h14v2M12 5v14M9 19h6',
+  brush: 'M4 18c2-3 4-1 6-4s1-7 4-8 4 2 2 5-5 4-3 7 4 1 5-1',
   arrow: 'M5 19L19 5M19 5h-7M19 5v7',
   channel: 'M3 14L17 4M7 20L21 10',
   fibext: 'M3 20l6-12 5 6M14 16h7M14 11h7M14 6h7',

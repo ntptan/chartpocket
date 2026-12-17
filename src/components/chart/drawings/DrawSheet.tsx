@@ -31,6 +31,7 @@ export const TOOLS: {
   },
   { type: 'vline', label: 'แนวตั้ง', icon: 'vline', hint: 'มาร์กวันหรือเวลา' },
   { type: 'rect', label: 'กรอบโซน', icon: 'rect', hint: 'โซนราคาสะสม' },
+  { type: 'brush', label: 'ปากกา', icon: 'brush', hint: 'วาดอิสระด้วยนิ้ว / เมาส์' },
   { type: 'fib', label: 'Fibonacci', icon: 'fib', hint: 'หาจุดย่อตัว' },
   {
     type: 'elliott',
@@ -64,7 +65,7 @@ export const TOOL_GROUPS: { id: string; label: string; tools: DrawingType[] }[] 
   { id: 'fib', label: 'Fibonacci', tools: ['fib', 'fibext'] },
   { id: 'wave', label: 'คลื่น Elliott', tools: ['elliott', 'abc', 'triangle', 'wxy'] },
   { id: 'plan', label: 'แผนเทรด & วัดระยะ', tools: ['long', 'short', 'measure', 'prange'] },
-  { id: 'note', label: 'กรอบ & ข้อความ', tools: ['rect', 'text'] },
+  { id: 'note', label: 'กรอบ & ข้อความ', tools: ['rect', 'text', 'brush'] },
 ];
 
 export function describe(d: Drawing): string {
@@ -107,6 +108,10 @@ export function describe(d: Drawing): string {
       const strong = w.targets.find((t) => t.strong);
       const head = w.issues.length ? `ผิดกฎ ${w.issues.length} ข้อ` : `${waveName(d.type, w, opts)} · นับถึง ${last}`;
       return strong ? `${head} · เป้า ${w.next} ${fmtPrice(strong.price)}` : head;
+    }
+    case 'brush': {
+      const ps = d.points.map((p) => p.price);
+      return `${fmtPrice(Math.min(...ps))} – ${fmtPrice(Math.max(...ps))}`;
     }
     default:
       return `${fmtPrice(a.price)} → ${fmtPrice(b.price)}`;

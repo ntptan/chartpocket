@@ -1418,6 +1418,13 @@ export function ChartView() {
     [pointAt],
   );
 
+  const onStroke = useCallback((px: { x: number; y: number }[]) => {
+    const geo = primRef.current?.geo;
+    const pts = px.map((p) => geo?.toFree(p.x, p.y)).filter((p): p is DrawingPoint => !!p);
+    if (pts.length < 2) return;
+    useDrawings.getState().addPoint(useChart.getState().symbol, pts[0], pts);
+  }, []);
+
   const onHover = useCallback(
     (x: number | null, y: number | null, mods?: DrawMods) => {
       const pt = x == null || y == null ? null : pointAt(x, y, mods);
@@ -1436,6 +1443,7 @@ export function ChartView() {
           chart={() => chartRef.current}
           priceAt={(y) => (mainRef.current?.coordinateToPrice(y) as number | null) ?? null}
           onPlace={onPlace}
+          onStroke={onStroke}
           onHover={onHover}
           onCancel={() => useDrawings.getState().setTool(null)}
         />

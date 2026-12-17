@@ -83,6 +83,28 @@ export class Geometry {
     return a == null || b == null ? null : b - a;
   }
 
+  /** freehand: the exact spot, time between bars kept (toPoint snaps to a bar) */
+  toFree(x: number, y: number): DrawingPoint | null {
+    const c = this.candles();
+    const ts = this.chart.timeScale();
+    const i0 = ts.coordinateToLogical(x);
+    const x0 = i0 == null ? null : ts.logicalToCoordinate(i0);
+    const price = this.series.coordinateToPrice(y);
+    if (i0 == null || x0 == null || price == null || !c.length) return null;
+    // coordinateToLogical rounds to a bar: add the part between bars back
+    const l = i0 + (x - x0) / ts.options().barSpacing;
+    const step = this.tfSec();
+    const last = c.length - 1;
+    let time: number;
+    if (l >= last) time = c[last].time + (l - last) * step;
+    else if (l <= 0) time = c[0].time + l * step;
+    else {
+      const i = Math.floor(l);
+      time = c[i].time + (c[i + 1].time - c[i].time) * (l - i);
+    }
+    return { time, price: price as number };
+  }
+
   toPoint(x: number, y: number, magnet = false): DrawingPoint | null {
     const c = this.candles();
     const l = this.chart.timeScale().coordinateToLogical(x);
@@ -213,6 +235,7 @@ class Renderer implements IPrimitivePaneRenderer {
   private drawOne(ctx: CanvasRenderingContext2D, W: number, d: Drawing, selected: boolean, hovered = false) {
     const g = this.src.geo!;
     const xy = d.points.map((p) => ({ x: g.x(p.time), y: g.y(p.price) }));
+    if (d.type === 'brush') return drawBrush(ctx, d, xy, selected, hovered);
     if (xy.some((p) => p.y == null)) return;
     ctx.save();
     ctx.strokeStyle = d.color;
@@ -474,6 +497,33 @@ class Renderer implements IPrimitivePaneRenderer {
     }
     ctx.restore();
   }
+}
+
+/** freehand stroke: no handles (too many points), a dashed box around it when selected */
+function drawBrush(ctx: CanvasRenderingContext2D, d: Drawing, xy: { x: number | null; y: number | null }[], selected: boolean, hovered: boolean) {
+  const q = xy.filter((p): p is { x: number; y: number } => p.x != null && p.y != null);
+  if (q.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = d.color;
+  ctx.lineWidth = (d.width === 1 ? 1.5 : d.width === 3 ? 4 : 2.5) + (selected || hovered ? 0.8 : 0);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash(dashOf(d));
+  ctx.beginPath();
+  ctx.moveTo(q[0].x, q[0].y);
+  for (let i = 1; i < q.length; i++) ctx.lineTo(q[i].x, q[i].y);
+  ctx.stroke();
+  if (selected) {
+    const xs = q.map((p) => p.x);
+    const ys = q.map((p) => p.y);
+    const l = Math.min(...xs) - 6;
+    const t = Math.min(...ys) - 6;
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(l, t, Math.max(...xs) + 6 - l, Math.max(...ys) + 6 - t);
+  }
+  ctx.restore();
 }
 
 /** drawings that can carry a text label (typed in the style panel), like the text option of a pro chart app */
@@ -968,7 +1018,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const s = this.state;
     if (s.hidden) return null;
     const id = s.selectedId ?? s.hoverId;
-    return s.drawings.find((d) => d.id === id && !d.off) ?? null;
+    return s.drawings.find((d) => d.id === id && !d.off && d.type !== 'brush') ?? null;
   }
 
   /** price-axis labels: every horizontal line's price, plus the points of the selected drawing */
@@ -1019,6 +1069,14 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         x: d.type === 'hline' ? width / 2 : g.x(p.time),
         y: g.y(p.price),
       }));
+      if (d.type === 'brush') {
+        for (let i = 1; i < xy.length; i++) {
+          const p = xy[i - 1];
+          const q = xy[i];
+          if (p.x != null && p.y != null && q.x != null && q.y != null && segDist(x, y, p.x, p.y, q.x, q.y) < TOL) return { id: d.id, handle: null };
+        }
+        continue;
+      }
       if (d.id === this.state.selectedId || (handlesOf && d.id === handlesOf)) {
         const h = xy.findIndex((p) => p.x != null && p.y != null && Math.hypot(p.x - x, p.y - y) < 22);
         if (h >= 0) return { id: d.id, handle: h };
