@@ -1225,21 +1225,24 @@ export function ChartView() {
     // in a zone the line is solid and marks where price leaves it
     const want = new Map<string, Parameters<ISeriesApi<SeriesType>['createPriceLine']>[0]>();
     const levels = mtfLevels(mtfCfg?.visible ? mtfRows : []);
-    // 8 lines would bury the price axis: only in-zone levels and the nearest one each side get a label
-    const named = labelledLevels(levels, useLast.getState().price ?? null);
-    const lvlOf = { os: mtfCfg?.params.level ?? 30, ob: mtfCfg?.params.upper ?? 70 };
+    // 8 lines would bury the price axis: only in-zone levels and the nearest one each side are drawn
+    // (the full list is in MoodWindow); unlabelled lines only confused people
+    const px = useLast.getState().price ?? null;
+    const named = labelledLevels(levels, px);
     for (const lv of levels) {
+      if (!named.has(lv.key)) continue;
       const r = mtfRows.find((x) => mtfLabel(x.tf) === lv.tf)!;
       const rgb = lv.side === 'os' ? '#22c55e' : '#ef4444';
       const name = lv.side === 'os' ? 'Oversold' : 'Overbought';
-      const show = named.has(lv.key);
+      const pct = px ? ` ${lv.price >= px ? '+' : '−'}${Math.abs((lv.price / px - 1) * 100).toFixed(1)}%` : '';
       want.set(lv.key, {
         price: lv.price,
-        color: lv.on ? rgb : rgb + (show ? 'a6' : '59'),
+        color: lv.on ? rgb : rgb + 'a6',
         lineStyle: lv.on ? LineStyle.Solid : LineStyle.Dashed,
         lineWidth: lv.on ? 2 : 1,
-        axisLabelVisible: show,
-        title: !show ? '' : lv.on ? `${lv.tf} ${name} · RSI ${Math.round(r.rsi)}` : `${lv.tf} RSI ${lvlOf[lv.side]}`,
+        axisLabelVisible: true,
+        // the axis label is the price, so the title reads as "<tf> <what happens> at"
+        title: lv.on ? `${lv.tf} อยู่ใน ${name} (RSI ${Math.round(r.rsi)}) · ออกเขตที่` : `${lv.tf} เข้า ${name}${pct} ที่`,
       });
     }
     for (const [k, l] of m.lines)
