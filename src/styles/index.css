@@ -208,11 +208,11 @@ textarea {
 }
 /* smaller still, for the slim strip of a selected drawing (bottom of the chart) */
 @utility act-sm {
-  @apply inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full px-2.5 text-[11.5px] font-semibold whitespace-nowrap transition-opacity active:opacity-70 lg:h-7;
+  @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium whitespace-nowrap transition-colors active:opacity-70;
 }
-/* icon-only act-sm: round */
+/* icon-only act-sm: square, same height */
 @utility act-icon {
-  @apply w-8 px-0 lg:w-7;
+  @apply w-8 px-0;
 }
 /* buttons stacked in a panel's right column share one width */
 @utility act-side {
