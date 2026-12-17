@@ -22,6 +22,7 @@ const PARAM_LABEL: Record<string, string> = {
   stoch: 'ความยาว Stoch',
   k: 'ทำให้เรียบ %K',
   d: 'ทำให้เรียบ %D',
+  level: 'ระดับ RSI',
 };
 const STEP: Record<string, number> = { mult: 0.5 };
 

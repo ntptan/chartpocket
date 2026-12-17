@@ -399,6 +399,9 @@ export function SettingsPage() {
             <Toggle label="จุดซื้อ/ขายบนกราฟ" on={s.showTradeMarkers} set={(v) => s.set({ showTradeMarkers: v })} />
           </div>
           <div className="py-1">
+            <Toggle label="หน้าต่าง Fear & Greed บนกราฟ" on={s.showMood} set={(v) => s.set({ showMood: v })} />
+          </div>
+          <div className="py-1">
             <Toggle label="เส้นราคาทุนบนกราฟ" on={s.showAvgCostLine} set={(v) => s.set({ showAvgCostLine: v })} />
           </div>
           <div className="py-3">

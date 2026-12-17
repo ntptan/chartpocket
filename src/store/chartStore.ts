@@ -21,6 +21,7 @@ export const INDICATOR_DEFAULTS: Record<IndicatorConfig['kind'], IndicatorDef> =
   supertrend: { params: { period: 10, mult: 3 }, color: '#22c55e', label: 'Supertrend', pane: false, group: 'trend', desc: 'เขียว = ขาขึ้น แดง = ขาลง ใช้เป็นจุดตัดขาดทุนได้' },
   vwap: { params: {}, color: '#f472b6', label: 'VWAP', pane: false, group: 'trend', desc: 'ราคาเฉลี่ยถ่วงปริมาณของวัน (เหมาะกับกราฟรายนาที/ชั่วโมง)' },
   rsi: { params: { period: 14 }, color: '#c084fc', label: 'RSI', pane: true, group: 'momentum', desc: 'แรงซื้อขาย เกิน 70 = ร้อนแรง ต่ำกว่า 30 = ถูกขายมาก' },
+  rsimtf: { params: { period: 14, level: 30 }, color: '#22c55e', label: 'RSI หลาย TF', pane: false, group: 'momentum', desc: 'เส้นราคาที่ RSI ของ 4h / 1D / 1W / 1M เข้าเขตขายมาก (oversold) บอกว่าเป็นของ TF ไหน' },
   macd: { params: { fast: 12, slow: 26, signal: 9 }, color: '#38bdf8', label: 'MACD', pane: true, group: 'momentum', desc: 'เส้นตัดกันบอกโมเมนตัมเปลี่ยน แท่งเขียว/แดงคือแรงส่ง' },
   stochrsi: { params: { rsi: 14, stoch: 14, k: 3, d: 3 }, color: '#38bdf8', label: 'Stoch RSI', pane: true, group: 'momentum', desc: 'RSI แบบไวขึ้น เกิน 80 / ต่ำกว่า 20 = สุดทาง' },
   bb: { params: { period: 20, mult: 2 }, color: '#a78bfa', label: 'Bollinger Bands', pane: false, group: 'volatility', desc: 'กรอบความผันผวน ราคาชนขอบบน/ล่างบ่อยตอนเหวี่ยงแรง' },

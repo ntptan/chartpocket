@@ -56,6 +56,9 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
       s.createPriceLine({ price: 30, color: '#64748b', lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: '' });
       return { series: [s], compute: (c) => [lp(rsi(c, p.period))] };
     }
+    case 'rsimtf':
+      // price lines from other timeframes: drawn by ChartView (useRsiMtf), nothing per bar here
+      return { series: [], compute: () => [] };
     case 'macd': {
       const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
       const m = line(chart, '#38bdf8', pane, 2, `MACD ${p.fast},${p.slow},${p.signal}`);

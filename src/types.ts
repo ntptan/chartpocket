@@ -170,7 +170,7 @@ export interface Holding {
 
 export interface IndicatorConfig {
   id: string;
-  kind: 'sma' | 'ema' | 'bb' | 'vwap' | 'supertrend' | 'rsi' | 'macd' | 'stochrsi' | 'atr';
+  kind: 'sma' | 'ema' | 'bb' | 'vwap' | 'supertrend' | 'rsi' | 'rsimtf' | 'macd' | 'stochrsi' | 'atr';
   params: Record<string, number>;
   color: string;
   visible: boolean;

@@ -50,6 +50,8 @@ import { chartCtl, useLegend } from './chartCtl';
 import { ChartLegend } from './ChartLegend';
 import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
+import { mtfLabel, useRsiMtf, useRsiMtfData } from './rsiMtf';
+import { MoodWindow } from './MoodWindow';
 import { alignCompare, closeAt, COMPARE_COLORS, mergeBar } from '../../lib/compare';
 
 /**
@@ -1150,6 +1152,49 @@ export function ChartView() {
     }
   }, [alerts, trades, symbol, showAvg, dataVersion]);
 
+  // ---------- RSI หลาย TF: price where each timeframe turns oversold ----------
+  const mtfCfg = indicators.find((c) => c.kind === 'rsimtf');
+  useRsiMtfData(symbol, mtfCfg);
+  const mtfRows = useRsiMtf((s) => s.rows);
+  const mtfLines = useRef<{ series: ISeriesApi<SeriesType> | null; lines: Map<string, IPriceLine> }>({ series: null, lines: new Map() });
+  useEffect(() => {
+    const s = mainRef.current;
+    const m = mtfLines.current;
+    if (m.series !== s) {
+      if (m.series)
+        for (const l of m.lines.values())
+          try {
+            m.series.removePriceLine(l);
+          } catch {
+            /* series already removed (chart type changed) */
+          }
+      m.lines.clear();
+      m.series = s;
+    }
+    if (!s) return;
+    const show = mtfCfg?.visible ? mtfRows.filter((r) => r.price != null) : [];
+    const color = mtfCfg?.color ?? '#22c55e';
+    const level = mtfCfg?.params.level ?? 30;
+    for (const [tf, l] of m.lines)
+      if (!show.some((r) => r.tf === tf)) {
+        s.removePriceLine(l);
+        m.lines.delete(tf);
+      }
+    for (const r of show) {
+      const opts = {
+        price: r.price!,
+        color: r.over ? '#22c55e' : color + 'b3',
+        lineStyle: r.over ? LineStyle.Solid : LineStyle.Dashed,
+        lineWidth: (r.over ? 2 : 1) as 1 | 2,
+        axisLabelVisible: true,
+        title: r.over ? `${mtfLabel(r.tf)} Oversold · RSI ${Math.round(r.rsi)}` : `${mtfLabel(r.tf)} RSI ${level}`,
+      };
+      const l = m.lines.get(r.tf);
+      if (l) l.applyOptions(opts);
+      else m.lines.set(r.tf, s.createPriceLine(opts));
+    }
+  }, [mtfRows, mtfCfg, dataVersion]);
+
   // ---------- trade markers ----------
   useEffect(() => {
     const m = markersRef.current;
@@ -1327,6 +1372,11 @@ export function ChartView() {
         </button>
       )}
       </div>
+      {!placing && !selectedId && !assistNow && (
+        <MoodWindow
+          className={`absolute right-[72px] z-[7] lg:right-[80px] ${(indOff > 0 || offWave?.side === 'right') ? 'top-[60px] lg:top-3' : 'top-3'}`}
+        />
+      )}
       {!placing && <PaneControls chart={chartRef.current} host={host.current} version={paneVer} />}
       {!autoFit && !placing && !selectedId && (
         <button

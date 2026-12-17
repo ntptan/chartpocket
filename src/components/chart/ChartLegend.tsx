@@ -6,6 +6,7 @@ import { marketLabel, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
 import { useHover, useLast } from './ChartView';
 import { useLegend } from './chartCtl';
+import { mtfLabel, useRsiMtf } from './rsiMtf';
 import type { IndicatorConfig, Timeframe } from '../../types';
 
 export const tfLabel = (t: Timeframe) => (t === '1d' ? '1D' : t === '1w' ? '1W' : t);
@@ -17,6 +18,20 @@ export function indicatorName(c: IndicatorConfig): string {
 }
 
 const fmtV = (v: number | null) => (v == null ? '–' : Math.abs(v) >= 1000 ? v.toFixed(2) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toPrecision(3));
+
+/** "RSI หลาย TF" row: each timeframe's RSI, oversold ones in green */
+function MtfChips() {
+  const rows = useRsiMtf((s) => s.rows);
+  return (
+    <>
+      {rows.map((r) => (
+        <span key={r.tf} className={r.over ? 'font-semibold text-up' : 'text-muted'}>
+          {mtfLabel(r.tf)} <b className={r.over ? '' : 'text-fg'}>{Math.round(r.rsi)}</b>
+        </span>
+      ))}
+    </>
+  );
+}
 
 function Btn({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
   return (
@@ -101,7 +116,9 @@ export function ChartLegend() {
               >
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
                 <span className="text-fg">{indicatorName(c)}</span>
+                {c.visible && c.kind === 'rsimtf' && <MtfChips />}
                 {c.visible &&
+                  c.kind !== 'rsimtf' &&
                   (vals[c.id] ?? []).map((v, i) => (
                     <span key={i} className="font-semibold" style={{ color: c.color }}>
                       {fmtV(v)}

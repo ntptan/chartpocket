@@ -63,6 +63,42 @@ function toRsi(g: number, l: number): number {
   return 100 - 100 / (1 + g / l);
 }
 
+/**
+ * Reverse RSI: the close of the last (forming) bar that would put Wilder's RSI exactly at `level`.
+ * Uses only the bars before it, so the price stays put while the bar forms. null = not enough bars / below 0.
+ */
+export function rsiLevelPrice(closes: number[], period: number, level: number): number | null {
+  const n = closes.length - 1; // the forming bar
+  if (n <= period || level <= 0 || level >= 100) return null;
+  let g = 0;
+  let l = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d > 0) g += d;
+    else l -= d;
+  }
+  g /= period;
+  l /= period;
+  for (let i = period + 1; i < n; i++) {
+    const d = closes[i] - closes[i - 1];
+    g = (g * (period - 1) + Math.max(d, 0)) / period;
+    l = (l * (period - 1) + Math.max(-d, 0)) / period;
+  }
+  const prev = closes[n - 1];
+  const rs = level / (100 - level);
+  const k = period - 1;
+  // falling into it: gains decay, the drop adds to losses
+  const drop = (period * (g * k / period)) / rs - l * k;
+  let x: number;
+  if (drop >= 0) x = prev - drop;
+  else {
+    // rising into it: losses decay, the rise adds to gains
+    const rise = period * rs * (l * k / period) - g * k;
+    x = prev + Math.max(rise, 0);
+  }
+  return x > 0 && Number.isFinite(x) ? x : null;
+}
+
 export function rsi(candles: Candle[], period = 14): LinePoint[] {
   return zip(candles, rsiValues(candles.map((c) => c.close), period));
 }

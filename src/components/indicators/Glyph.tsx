@@ -26,6 +26,10 @@ const LINES: Record<Kind, { d: string; c?: string; dash?: boolean; w?: number }[
     { d: 'M2 32 H18 V27 H34 V22 H44', c: '#22c55e' },
     { d: 'M48 5 H62', c: '#ef4444' },
   ],
+  rsimtf: [
+    { d: 'M2 26 H62', c: '#22c55e', dash: true, w: 1.25 },
+    { d: 'M2 31 H62', c: '#22c55e', w: 1.75 },
+  ],
   vwap: [{ d: 'M2 22 C18 21 40 17 62 15', dash: true }],
   bb: [
     { d: 'M2 21 C16 13 36 9 62 3', w: 1.25 },

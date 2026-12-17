@@ -31,6 +31,8 @@ export interface SettingsState {
   deskLayout: 1 | 2 | 4;
   deskSlots: DeskSlot[];
   showTradeMarkers: boolean;
+  /** chart: Fear & Greed / RSI-by-timeframe window */
+  showMood: boolean;
   showAvgCostLine: boolean;
   sound: boolean;
   /** "HH:mm" or '' */
@@ -73,6 +75,7 @@ export const useSettings = create<SettingsState>()(
         { symbol: null, tf: '1h' },
       ],
       showTradeMarkers: true,
+      showMood: true,
       showAvgCostLine: true,
       sound: true,
       quietStart: '',
