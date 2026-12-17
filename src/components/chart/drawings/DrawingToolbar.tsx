@@ -10,8 +10,6 @@ import {
   waveName,
   comboIssue,
   COMBO_TH,
-  DEGREES,
-  degreeOf,
   endWave,
   PATTERN_TH,
   WAVE_LABEL_STYLES,
@@ -28,7 +26,8 @@ import { fmtPrice } from '../../../lib/format';
 import { positionOutcome, positionStats, type PositionKind } from '../../../lib/position';
 import { useSettings } from '../../../store/settingsStore';
 import type { Candle, Drawing } from '../../../types';
-import { TEXT_ON } from './DrawingsPrimitive';
+import { FIB_LEVELS, TEXT_ON } from './DrawingsPrimitive';
+import { FIB_EXT_LEVELS } from '../../../lib/drawGeom';
 
 /**
  * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the
@@ -548,6 +547,69 @@ function Seg<T>({ items, value, onPick }: { items: { v: T; label: ReactNode; ari
   );
 }
 
+// the levels offered as chips; any custom one the user added shows up too
+const FIB_CHOICES = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.618, 3.618, 4.236];
+
+/** Fibonacci levels: tap a chip to show / hide it, type your own, back to the defaults */
+function FibLevels({ d }: { d: Drawing }) {
+  const defaults = d.type === 'fib' ? FIB_LEVELS : FIB_EXT_LEVELS;
+  const cur = d.levels ?? defaults;
+  const [draft, setDraft] = useState('');
+  const save = (next: number[]) => {
+    const sorted = [...new Set(next)].sort((a, b) => a - b);
+    const same = sorted.length === defaults.length && sorted.every((x, i) => x === defaults[i]);
+    useDrawings.getState().update(d.id, { levels: same ? undefined : sorted });
+  };
+  const add = () => {
+    const v = Number(draft.replace(',', '.'));
+    // a level is a ratio of the move: keep it to something that still lands near the chart
+    if (!draft.trim() || !Number.isFinite(v) || Math.abs(v) > 10) return toast('ใส่ตัวเลขระหว่าง -10 ถึง 10 เช่น 1.414');
+    save([...cur, Math.round(v * 1000) / 1000]);
+    setDraft('');
+  };
+  const choices = [...new Set([...FIB_CHOICES, ...cur])].sort((a, b) => a - b);
+  return (
+    <Row label="ระดับ Fibonacci" full>
+      {choices.map((v) => {
+        const on = cur.includes(v);
+        return (
+          <button
+            key={v}
+            aria-pressed={on}
+            // keep one level at least, or the drawing would vanish
+            onClick={() => (on ? cur.length > 1 && save(cur.filter((x) => x !== v)) : save([...cur, v]))}
+            className={`h-7 min-w-11 rounded-md px-1.5 text-[11.5px] font-medium tabular-nums ${on ? 'bg-accent/20 text-accent-ink ring-1 ring-accent/40' : 'text-muted ring-1 ring-line hover:text-fg'}`}
+          >
+            {v}
+          </button>
+        );
+      })}
+      <div className="mt-1 flex basis-full items-center gap-1.5">
+        <input
+          className="field h-8 w-24 rounded-md px-2 text-[13px] tabular-nums"
+          inputMode="decimal"
+          placeholder="เช่น 1.13"
+          aria-label="เพิ่มระดับเอง"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') add();
+          }}
+        />
+        <button className="act-sm bg-panel2 text-fg" onClick={add}>
+          เพิ่มระดับ
+        </button>
+        {d.levels && (
+          <button className="act-sm text-muted hover:text-fg" onClick={() => useDrawings.getState().update(d.id, { levels: undefined })}>
+            ค่าเริ่มต้น
+          </button>
+        )}
+      </div>
+    </Row>
+  );
+}
+
 /** one labelled block of the style panel: caption above, controls below; `full` takes the whole row */
 function Row({ label, full, children }: { label: string; full?: boolean; children: ReactNode }) {
   return (
@@ -566,7 +628,6 @@ function StyleRows({ d }: { d: Drawing }) {
   const set = (p: Partial<Drawing>) => st.update(d.id, p);
   const wave = isWaveType(d.type);
   const kind: WaveKind = isWaveType(d.type) ? d.type : 'elliott';
-  const deg = degreeOf(d.labels, d.noRing);
   const isText = d.type === 'text';
   return (
     <div className="flex max-w-[22rem] flex-wrap gap-x-4 gap-y-3">
@@ -634,27 +695,9 @@ function StyleRows({ d }: { d: Drawing }) {
           }
         />
       </Row>
+      {(d.type === 'fib' || d.type === 'fibext') && <FibLevels d={d} />}
       {wave && (
         <>
-          <Row label="ระดับ">
-            <select
-              className={selectCls}
-              aria-label="ระดับคลื่น (degree)"
-              value={deg}
-              onChange={(e) => {
-                const x = DEGREES[Number(e.target.value)];
-                if (x) set({ labels: x.labels === 'num' ? undefined : x.labels, noRing: x.ring ? undefined : true });
-              }}
-            >
-              {deg < 0 && <option value={-1}>กำหนดเอง</option>}
-              {DEGREES.map((x, i) => (
-                <option key={x.en} value={i}>
-                  {x.en} {waveLabel('elliott', 1, x.labels)} {waveLabel('abc', 1, x.labels)}
-                  {x.ring ? ' วง' : ''} — {x.th}
-                </option>
-              ))}
-            </select>
-          </Row>
           <Row label="ป้าย">
             <select
               className={selectCls}

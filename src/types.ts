@@ -71,6 +71,8 @@ export interface Drawing {
   noRing?: boolean;
   /** text tool: what it says */
   text?: string;
+  /** Fibonacci / Fib extension: the levels to draw, picked by the user (the tool's defaults when missing) */
+  levels?: number[];
   updatedAt: number;
   deletedAt?: number;
 }

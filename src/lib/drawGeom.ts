@@ -18,7 +18,7 @@ export function channelOffset(a: P, b: P, c: P): number {
 export const FIB_EXT_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
 
 /** trend-based extension: from C, the A→B move times each level */
-export function fibExtLevels(a: P, b: P, c: P): { level: number; price: number }[] {
+export function fibExtLevels(a: P, b: P, c: P, levels: number[] = FIB_EXT_LEVELS): { level: number; price: number }[] {
   const move = b.price - a.price;
-  return FIB_EXT_LEVELS.map((level) => ({ level, price: c.price + move * level }));
+  return levels.map((level) => ({ level, price: c.price + move * level }));
 }

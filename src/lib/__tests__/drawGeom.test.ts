@@ -16,6 +16,8 @@ describe('drawGeom', () => {
   it('fib extension: levels measured from C by the A→B move', () => {
     const lv = fibExtLevels({ time: 0, price: 100 }, { time: 1, price: 150 }, { time: 2, price: 120 });
     expect(lv.map((l) => l.level)).toEqual(FIB_EXT_LEVELS);
+    // user-picked levels replace the defaults
+    expect(fibExtLevels(a, b, { time: 200, price: 150 }, [1.414])).toEqual([{ level: 1.414, price: 291.4 }]);
     expect(lv.find((l) => l.level === 1)!.price).toBe(170);
     expect(lv.find((l) => l.level === 1.618)!.price).toBeCloseTo(200.9);
     expect(lv.find((l) => l.level === 0)!.price).toBe(120);

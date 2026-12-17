@@ -320,7 +320,7 @@ class Renderer implements IPrimitivePaneRenderer {
         if (d.points.length >= 3) {
           const c = xy[2] as { x: number; y: number };
           const right = Math.max(c.x + 40, W - 60);
-          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2])) {
+          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2], d.levels)) {
             const y = g.y(lv.price);
             if (y == null) continue;
             ctx.globalAlpha = lv.level === 1 || lv.level === 1.618 ? 1 : 0.7;
@@ -436,7 +436,7 @@ class Renderer implements IPrimitivePaneRenderer {
         ctx.stroke();
         ctx.setLineDash(dash);
         ctx.globalAlpha = 1;
-        for (const lv of FIB_LEVELS) {
+        for (const lv of d.levels ?? FIB_LEVELS) {
           const price = p1 + (p0 - p1) * lv;
           const y = g.y(price);
           if (y == null) continue;
@@ -1056,7 +1056,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
             }
           }
         } else if (q.length >= 3) {
-          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2])) {
+          for (const lv of fibExtLevels(d.points[0], d.points[1], d.points[2], d.levels)) {
             const ly = g.y(lv.price);
             if (ly != null && x >= q[2].x && x <= Math.max(q[2].x + 40, width - 60) && Math.abs(ly - y) < TOL / 2) return { id: d.id, handle: null };
           }
