@@ -1465,7 +1465,11 @@ export function ChartView() {
       {/* chips over the chart: one row that wraps (phone: left to right, the market window last on the right ·
           computer: centred at the top, the legend being top-left, the market window top-right on its own) */}
       {!placing && !selectedId && !assistNow && (
-        <div className="pointer-events-none absolute top-2 right-[68px] left-2 z-[6] flex flex-wrap items-start gap-1.5 lg:inset-x-0 lg:top-3 lg:justify-center lg:gap-2">
+        <div
+          className="pointer-events-none absolute top-2 left-2 z-[6] flex flex-wrap items-start gap-1.5 lg:inset-x-0 lg:top-3 lg:justify-center lg:gap-2"
+          // phone: stop short of the price axis, however wide its labels are (6-digit prices)
+          style={desk ? undefined : { right: (chartRef.current?.priceScale('right').width() ?? 60) + 8 }}
+        >
           {offWave && (
             <button
               className={`pointer-events-auto flex min-h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-[12px] font-semibold text-on-accent shadow-lg lg:min-h-10 lg:px-3.5 lg:text-[13px] ${offWave.side === 'right' ? 'order-3' : ''}`}
