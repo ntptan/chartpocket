@@ -100,8 +100,7 @@ function useShortcuts(onHelp: () => void) {
           break;
         case 'delete': {
           if (!onChart || !dr.selectedId) return;
-          const linked = useAlerts.getState().alerts.find((a) => a.drawingId === dr.selectedId && !a.deletedAt);
-          if (linked) useAlerts.getState().remove(linked.id);
+          useAlerts.getState().removeLinked(dr.selectedId);
           dr.remove(dr.selectedId);
           break;
         }

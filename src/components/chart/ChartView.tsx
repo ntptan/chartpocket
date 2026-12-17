@@ -52,6 +52,7 @@ import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
 import { mtfLabel, mtfLevels, useRsiMtf, useRsiMtfData } from './rsiMtf';
 import { MoodWindow } from './MoodWindow';
+import { anchorPrice } from '../../lib/drawAlerts';
 import { labelledLevels, offscreenLevels, rangeToShow, type MtfLevel } from '../../lib/rsiMtfView';
 import { useDesktop } from '../../lib/hooks/useDesktop';
 import { alignCompare, closeAt, COMPARE_COLORS, mergeBar } from '../../lib/compare';
@@ -68,6 +69,11 @@ function selMargins(t: DrawingType | null): { top: number; bottom: number } {
 
 /** keep alerts linked to a horizontal / trend line on it after the line moves */
 export function syncLinkedAlerts(d: Drawing) {
+  // zone edge / Fib level: the level moves with the drawing
+  for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt && (a.params.edge || a.params.level != null))) {
+    const price = anchorPrice(d, a.params);
+    if (price != null) useAlerts.getState().update(a.id, { params: { ...a.params, price }, lastPrice: undefined });
+  }
   const line = lineOf(d);
   if (d.type !== 'hline' && !line) return;
   for (const a of useAlerts.getState().alerts.filter((a) => a.drawingId === d.id && !a.deletedAt))

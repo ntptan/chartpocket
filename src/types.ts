@@ -127,6 +127,9 @@ export interface AlertParams {
   minutesBefore?: number;
   /** hline alert on a trend line / ray: the level follows the line (times in seconds) */
   line?: { t1: number; p1: number; t2: number; p2: number };
+  /** hline alert on a zone edge / Fib level of its drawing: the price follows the drawing (lib/drawAlerts) */
+  edge?: 'top' | 'bottom';
+  level?: number;
 }
 
 export type TradeType = 'buy' | 'sell' | 'dividend' | 'split' | 'fee';

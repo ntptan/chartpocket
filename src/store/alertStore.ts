@@ -17,6 +17,8 @@ interface AlertState {
   alerts: Alert[];
   events: AlertEvent[];
   add: (a: Omit<Alert, 'id' | 'updatedAt' | 'active'> & { active?: boolean }) => Alert;
+  /** every alert tied to a drawing (a deleted line takes them all) */
+  removeLinked: (drawingId: string) => void;
   update: (id: string, p: Partial<Alert>) => void;
   remove: (id: string) => void;
   /** local state changes (lastPrice, peak) that should not bump updatedAt every tick */
@@ -39,6 +41,10 @@ export const useAlerts = create<AlertState>()(
       update: (id, p) => set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, ...p, updatedAt: Date.now() } : a)) })),
       remove: (id) =>
         set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, deletedAt: Date.now(), active: false, updatedAt: Date.now() } : a)) })),
+      removeLinked: (drawingId) =>
+        set((s) => ({
+          alerts: s.alerts.map((a) => (a.drawingId === drawingId && !a.deletedAt ? { ...a, deletedAt: Date.now(), active: false, updatedAt: Date.now() } : a)),
+        })),
       patchState: (id, p) => set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, ...p } : a)) })),
       addEvent: (e) =>
         set((s) => ({

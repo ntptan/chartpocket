@@ -27,7 +27,10 @@ import { positionOutcome, positionStats, type PositionKind } from '../../../lib/
 import { useSettings } from '../../../store/settingsStore';
 import type { Candle, Drawing } from '../../../types';
 import { FIB_LEVELS, TEXT_ON } from './DrawingsPrimitive';
+import { TOOLS } from './DrawSheet';
 import { FIB_EXT_LEVELS } from '../../../lib/drawGeom';
+import { anchorPrice, zoneAlerts } from '../../../lib/drawAlerts';
+import { useLast } from '../ChartView';
 
 /**
  * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the
@@ -40,7 +43,23 @@ const DockSlots = createContext<{ lead: ReactNode; actions: ReactNode; style: Re
  * One toolbar row for every selected drawing — [style] | status + main action | [details] | actions | เสร็จ —
  * every button 32px. Style options and details open in a card above it, never inside the row.
  */
-function Dock({ status, children, details }: { status?: ReactNode; children?: ReactNode; details?: ReactNode }) {
+function Dock({
+  status,
+  children,
+  details,
+  detailsIcon = 'info',
+  detailsLabel = 'รายละเอียด',
+  detailsOn,
+}: {
+  status?: ReactNode;
+  children?: ReactNode;
+  details?: ReactNode;
+  /** the panel button: "info" (details) by default, a bell for the alerts of a zone / Fib */
+  detailsIcon?: string;
+  detailsLabel?: string;
+  /** something in the panel is switched on (a bell with alerts set) */
+  detailsOn?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const { lead, actions, style } = useContext(DockSlots);
   const styling = useDrawings((s) => s.styling);
@@ -65,10 +84,10 @@ function Dock({ status, children, details }: { status?: ReactNode; children?: Re
         </div>
         {details && (
           <button
-            className={`act-sm act-icon ${open && !styling ? 'bg-fg/10 text-fg' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
+            className={`act-sm act-icon ${open && !styling ? 'bg-fg/10 text-fg' : detailsOn ? 'text-yellow-500 hover:bg-panel2' : 'text-muted hover:bg-panel2 hover:text-fg'}`}
             aria-expanded={open && !styling}
-            aria-label="รายละเอียด"
-            title="รายละเอียด"
+            aria-label={detailsLabel}
+            title={detailsLabel}
             onClick={() => {
               if (styling) {
                 useDrawings.getState().setStyling(false);
@@ -76,7 +95,7 @@ function Dock({ status, children, details }: { status?: ReactNode; children?: Re
               } else setOpen(!open);
             }}
           >
-            <Icon name="info" size={16} />
+            <Icon name={detailsIcon} size={16} />
           </button>
         )}
         <Sep />
@@ -558,7 +577,7 @@ function FibLevels({ d }: { d: Drawing }) {
   const save = (next: number[]) => {
     const sorted = [...new Set(next)].sort((a, b) => a - b);
     const same = sorted.length === defaults.length && sorted.every((x, i) => x === defaults[i]);
-    useDrawings.getState().update(d.id, { levels: same ? undefined : sorted });
+    restyle(d, { levels: same ? undefined : sorted });
   };
   const add = () => {
     const v = Number(draft.replace(',', '.'));
@@ -605,13 +624,90 @@ function FibLevels({ d }: { d: Drawing }) {
           </button>
         )}
         {d.levels && (
-          <button className="h-6 px-1 text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => useDrawings.getState().update(d.id, { levels: undefined })}>
+          <button className="h-6 px-1 text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => restyle(d, { levels: undefined })}>
             ค่าเริ่มต้น
           </button>
         )}
       </div>
     </Row>
   );
+}
+
+/** Alerts of a zone (price comes into it) or of Fib levels (tap a level); they move with the drawing. */
+function LevelAlerts({ d }: { d: Drawing }) {
+  const all = useAlerts((s) => s.alerts);
+  const mine = all.filter((a) => a.drawingId === d.id && !a.deletedAt);
+  const last = useLast((s) => s.price);
+  const add = (p: { price: number; direction: 'up' | 'down'; edge?: 'top' | 'bottom'; level?: number }, note: string) =>
+    useAlerts.getState().add({ symbol: d.symbol, type: 'hline', drawingId: d.id, repeat: 'once', note, params: p });
+  if (d.type === 'rect') {
+    const on = mine.filter((a) => a.params.edge);
+    const plan = last != null ? zoneAlerts(d, last) : [];
+    const top = anchorPrice(d, { edge: 'top' })!;
+    const bot = anchorPrice(d, { edge: 'bottom' })!;
+    const zone = `${fmtPrice(bot)}–${fmtPrice(top)}`;
+    const enter = plan[0]?.enter ?? true;
+    return (
+      <Section title="ตั้งเตือน">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 leading-snug">
+            <span className="block font-medium">{enter ? 'เมื่อราคาเข้าโซน' : 'เมื่อราคาออกจากโซน'}</span>
+            <span className="num block text-[11px] text-muted">{on.length ? on.map((a) => `${a.params.direction === 'up' ? 'ขึ้นถึง' : 'ลงถึง'} ${fmtPrice(a.params.price)}`).join(' · ') : zone}</span>
+          </span>
+          <button
+            className={`act-sm shrink-0 ${on.length ? 'bg-accent text-on-accent' : 'bg-panel2 text-fg'}`}
+            aria-pressed={on.length > 0}
+            aria-label={on.length ? 'ยกเลิกเตือนโซนนี้' : 'ตั้งเตือนโซนนี้'}
+            disabled={!on.length && !plan.length}
+            onClick={() => {
+              if (on.length) return on.forEach((a) => useAlerts.getState().remove(a.id));
+              for (const z of plan) add({ price: z.price, direction: z.direction, edge: z.edge }, `${z.enter ? 'เข้าโซน' : 'ออกจากโซน'} ${zone}`);
+              toast(plan[0]?.enter ? 'ตั้งเตือนเมื่อราคาเข้าโซนแล้ว' : 'ตั้งเตือนเมื่อราคาออกจากโซนแล้ว', 'success');
+            }}
+          >
+            <Icon name="bell" size={13} /> {on.length ? 'เปิดอยู่' : 'ตั้งเตือน'}
+          </button>
+        </div>
+        <p className="mt-1.5 text-[11px] text-muted">ย้าย/ขยายกรอบแล้วราคาเตือนตามไปเอง</p>
+      </Section>
+    );
+  }
+  const levels = d.levels ?? (d.type === 'fib' ? FIB_LEVELS : FIB_EXT_LEVELS);
+  return (
+    <Section title="ตั้งเตือนที่ระดับ — แตะระดับที่ต้องการ">
+      <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+        {levels.map((lv) => {
+          const price = anchorPrice(d, { level: lv });
+          if (price == null) return null;
+          const a = mine.find((x) => x.params.level === lv);
+          return (
+            <button
+              key={lv}
+              aria-pressed={!!a}
+              className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-left text-[11.5px] tabular-nums ${a ? 'bg-accent/20 text-accent-ink ring-1 ring-accent/40' : 'ring-1 ring-line hover:bg-panel2'}`}
+              onClick={() => {
+                if (a) return useAlerts.getState().remove(a.id);
+                if (last == null) return toast('ยังไม่มีราคาล่าสุด ลองอีกครั้ง');
+                add({ price, direction: price >= last ? 'up' : 'down', level: lv }, `Fib ${lv}`);
+              }}
+            >
+              <Icon name="bell" size={12} />
+              <span className="font-semibold">{lv}</span>
+              <span className="ml-auto text-muted">{fmtPrice(price)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">เตือนครั้งเดียวเมื่อราคาถึงระดับ · ย้ายเส้นแล้วราคาเตือนตามไปเอง</p>
+    </Section>
+  );
+}
+
+/** change a drawing's style; its tool remembers it for the next drawing */
+function restyle(d: Drawing, p: Partial<Drawing>) {
+  const st = useDrawings.getState();
+  st.update(d.id, p);
+  st.rememberLook(d.type, p);
 }
 
 /** one row of the style panel: a short label on the left, its controls on the right (both cells of the grid) */
@@ -629,7 +725,8 @@ const selectCls = 'field h-7 w-auto! max-w-[13rem] rounded-md px-2 py-0 lg:text-
 /** Style panel (opens above the toolbar): text, colour, line, thickness; labels and degree for wave counts. */
 function StyleRows({ d }: { d: Drawing }) {
   const st = useDrawings.getState();
-  const set = (p: Partial<Drawing>) => st.update(d.id, p);
+  const set = (p: Partial<Drawing>) => restyle(d, p);
+  const look = useDrawings((s) => s.toolLook[d.type]);
   const wave = isWaveType(d.type);
   const kind: WaveKind = isWaveType(d.type) ? d.type : 'elliott';
   const isText = d.type === 'text';
@@ -741,6 +838,14 @@ function StyleRows({ d }: { d: Drawing }) {
           </Row>
         </>
       )}
+      {look && (
+        <p className="col-span-2 -mb-0.5 flex items-center gap-2 border-t border-line pt-2 text-[11px] text-muted">
+          <span className="flex-1">{TOOLS.find((t) => t.type === d.type)?.label ?? 'เส้น'}ที่วาดใหม่จะใช้รูปแบบนี้</span>
+          <button className="h-6 px-1 text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => st.rememberLook(d.type, { color: undefined, dash: undefined, width: undefined, levels: undefined, labels: undefined, noRing: undefined })}>
+            ใช้ค่าเดิม
+          </button>
+        </p>
+      )}
     </div>
   );
 }
@@ -814,6 +919,8 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
         <WaveInfo d={d} bars={bars} />
       ) : d.type === 'long' || d.type === 'short' ? (
         <PositionInfo d={d} bars={bars} />
+      ) : d.type === 'rect' || d.type === 'fib' || d.type === 'fibext' ? (
+        <Dock details={<LevelAlerts d={d} />} detailsIcon="bell" detailsLabel="ตั้งเตือน" detailsOn={!!linked} />
       ) : (
         <Dock />
       )}
@@ -822,7 +929,7 @@ export function DrawingToolbar({ bars }: { bars: () => Candle[]; tick?: number }
           text={linked ? 'ลบเส้นนี้และการแจ้งเตือนของเส้น?' : 'ลบเส้นนี้?'}
           onNo={() => setAsk(false)}
           onYes={() => {
-            if (linked) useAlerts.getState().remove(linked.id);
+            useAlerts.getState().removeLinked(d.id);
             st.remove(d.id);
             setAsk(false);
           }}

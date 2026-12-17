@@ -113,8 +113,7 @@ export function ChartMenu({ at, onClose }: { at: MenuAt; onClose: () => void }) 
             hint="Del"
             danger
             onClick={run(() => {
-              const linked = useAlerts.getState().alerts.find((a) => a.drawingId === d.id && !a.deletedAt);
-              if (linked) useAlerts.getState().remove(linked.id);
+              useAlerts.getState().removeLinked(d.id);
               st.remove(d.id);
             })}
           >

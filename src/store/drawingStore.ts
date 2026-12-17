@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Drawing, DrawingPoint, DrawingType } from '../types';
 import { uid } from '../lib/format';
+import { mergeLook, type Look } from '../lib/toolLook';
 import { suggestionParts, type WaveSuggestion } from '../lib/elliott/suggest';
 import { applyEntry, record, type HistEntry } from '../lib/drawHistory';
 
@@ -26,6 +27,9 @@ interface DrawingState {
   waveTargets: boolean;
   setWaveTargets: (v: boolean) => void;
   color: string;
+  /** per tool: the style its next drawing gets (the last one set in its style card) */
+  toolLook: Partial<Record<DrawingType, Look>>;
+  rememberLook: (t: DrawingType, p: Partial<Drawing>) => void;
   /** snap points to the nearest open/high/low/close */
   magnet: boolean;
   setMagnet: (m: boolean) => void;
@@ -232,7 +236,7 @@ export const useDrawings = create<DrawingState>()(
           return null;
         }
         if (full) pts = full;
-        const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), updatedAt: Date.now() };
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pts, color: waveColor(tool, color), ...get().toolLook[tool], updatedAt: Date.now() };
         if (tool === 'text') d.text = 'ข้อความ';
         hist([d.id], symbol);
         // a new text opens its editor straight away
@@ -242,7 +246,7 @@ export const useDrawings = create<DrawingState>()(
       finish: (symbol) => {
         const { tool, pending, color } = get();
         if (!tool || pending.length < 2) return null;
-        const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color: waveColor(tool, color), updatedAt: Date.now() };
+        const d: Drawing = { id: uid(), symbol, type: tool, points: pending, color: waveColor(tool, color), ...get().toolLook[tool], updatedAt: Date.now() };
         hist([d.id], symbol);
         set((s) => ({ drawings: [...s.drawings, d], pending: [], tool: null, selectedId: d.id }));
         return d;
@@ -288,7 +292,22 @@ export const useDrawings = create<DrawingState>()(
       setHidden: (hidden) => set({ hidden }),
       waveTargets: true,
       setWaveTargets: (waveTargets) => set({ waveTargets }),
-      setColor: (color) => set({ color }),
+      // the colour picked in the draw sheet: every tool draws in it from now on
+      setColor: (color) =>
+        set((s) => ({
+          color,
+          toolLook: Object.fromEntries(Object.entries(s.toolLook).flatMap(([t, l]) => { const m = mergeLook(l, { color: undefined }); return m ? [[t, m]] : []; })) as DrawingState['toolLook'],
+        })),
+      toolLook: {},
+      rememberLook: (t, p) =>
+        set((s) => {
+          const l = mergeLook(s.toolLook[t], p);
+          if (l === s.toolLook[t]) return {};
+          const next = { ...s.toolLook };
+          if (l) next[t] = l;
+          else delete next[t];
+          return { toolLook: next };
+        }),
       replaceAll: (drawings) => set({ drawings }),
       };
     },
@@ -296,7 +315,7 @@ export const useDrawings = create<DrawingState>()(
       name: 'cp-drawings',
       version: 2,
       // the last steps of undo history survive a reload
-      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, magnet: s.magnet, waveTargets: s.waveTargets, past: s.past.slice(-30), future: s.future.slice(-30) }),
+      partialize: (s) => ({ drawings: s.drawings, hidden: s.hidden, color: s.color, toolLook: s.toolLook, magnet: s.magnet, waveTargets: s.waveTargets, past: s.past.slice(-30), future: s.future.slice(-30) }),
       // v2: A-B-C counts drawn before they had their own color
       migrate: (old, from) => {
         const st = old as { drawings?: Drawing[] };
