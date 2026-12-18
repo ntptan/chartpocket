@@ -301,7 +301,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
       {type !== 'fee' && (
         <div className="grid grid-cols-2 gap-2">
           <label>
-            <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : 'จำนวน'}</span>
+            <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : `จำนวน${!symbol ? '' : isStock(symbol) ? ' (หุ้น)' : ` (${shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '')})`}`}</span>
             <input
               className="field num"
               inputMode="decimal"
