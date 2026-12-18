@@ -39,6 +39,18 @@ interface Props {
 const CCY_KEY = 'cp-trade-ccy';
 
 const str = (n: number | undefined) => (n === undefined || n === null ? '' : String(n));
+// number fields: shown with thousands commas, kept as plain digits (n() strips commas anyway)
+const clean = (v: string) => {
+  const d = v.replace(/[^\d.]/g, '');
+  const i = d.indexOf('.');
+  return i < 0 ? d : d.slice(0, i + 1) + d.slice(i + 1).replace(/\./g, '');
+};
+const group = (v: string) => {
+  const [i, d] = clean(v).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (d !== undefined ? '.' + d : '');
+};
+/** baht amounts and the rate: 2 decimals; USD prices keep 8 significant digits (small coins) */
+const fix = (v: number, baht: boolean) => String(baht ? +v.toFixed(2) : +v.toPrecision(8));
 
 export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDelete }: Props) {
   const tz = useSettings((s) => s.timezone);
@@ -94,7 +106,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
       .then(([u, r]) => {
         const v = u == null || !r ? null : u * r;
         if (cancelled || v == null) return;
-        setPrice((cur) => (cur === '' || priceHint !== '' ? String(+v.toPrecision(8)) : cur));
+        setPrice((cur) => (cur === '' || priceHint !== '' ? fix(v, thb || isSET(symbol)) : cur));
         setPriceHint(isToday ? 'ราคาล่าสุด' : `ราคาปิดวันที่ ${fmtDateTh(date)}`);
       })
       .catch(() => undefined);
@@ -111,7 +123,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     // no rate published yet (today / weekend) → the latest one
     fx.rateOn(date)
       .then((r) => r ?? fx.latest())
-      .then((r) => !cancelled && r && setFxRate(String(r)));
+      .then((r) => !cancelled && r && setFxRate(fix(r, true)));
     return () => {
       cancelled = true;
     };
@@ -268,11 +280,11 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
                   localStorage.setItem(CCY_KEY, b ? 'THB' : 'USD');
                   // convert what's typed so far — never leave a dollar price labelled as baht
                   const rate = rateN > 0 ? rateN : await fx.rateOn(date).then((r) => r ?? fx.latest());
-                  if (rate && !fxTouched) setFxRate(String(rate));
+                  if (rate && !fxTouched) setFxRate(fix(rate, true));
                   const conv = (v: string) => {
                     const x = n(v);
                     if (x === undefined) return v;
-                    return rate ? String(+(b ? x * rate : x / rate).toPrecision(8)) : '';
+                    return rate ? fix(b ? x * rate : x / rate, b) : '';
                   };
                   setPrice(conv(price));
                   setFee(conv(fee));
@@ -294,9 +306,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
               className="field num"
               inputMode="decimal"
               placeholder={type === 'split' ? '10' : '0'}
-              value={qty}
+              value={group(qty)}
               onChange={(e) => {
-                setQty(e.target.value);
+                setQty(clean(e.target.value));
                 setQtyTouched(true);
               }}
             />
@@ -310,9 +322,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
               <input
                 className="field num"
                 inputMode="decimal"
-                value={price}
+                value={group(price)}
                 onChange={(e) => {
-                  setPrice(e.target.value);
+                  setPrice(clean(e.target.value));
                   setPriceHint('');
                 }}
               />
@@ -333,12 +345,12 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
       <div className="grid grid-cols-2 gap-2">
         <label>
           <span className="label">{type === 'fee' ? 'ยอดค่าธรรมเนียม' : 'ค่าธรรมเนียม'}{thb ? ' (บาท)' : ''}</span>
-          <input className="field num" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+          <input className="field num" inputMode="decimal" value={group(fee)} onChange={(e) => setFee(clean(e.target.value))} />
         </label>
         {type === 'dividend' ? (
           <label>
             <span className="label">ภาษีหัก ณ ที่จ่าย</span>
-            <input className="field num" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} />
+            <input className="field num" inputMode="decimal" value={group(tax)} onChange={(e) => setTax(clean(e.target.value))} />
             {total > 0 && (
               <button type="button" className="mt-1 text-[11px] text-accent" onClick={() => setTax((total * taxRate).toFixed(2))}>
                 ใช้ {taxRate * 100}% ({(total * taxRate).toFixed(2)})
@@ -352,9 +364,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
               <input
                 className="field num"
                 inputMode="decimal"
-                value={fxRate}
+                value={group(fxRate)}
                 onChange={(e) => {
-                  setFxRate(e.target.value);
+                  setFxRate(clean(e.target.value));
                   setFxTouched(true);
                 }}
               />
@@ -381,13 +393,17 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
         </div>
       </details>
 
-      {(type === 'buy' || type === 'sell') && q > 0 && pr > 0 && (
-        <p className="num text-sm text-muted">
-          {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {(q * pr + (type === 'buy' ? 1 : -1) * feeN).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-          {rateN ? ` ≈ ฿${((q * pr + (type === 'buy' ? 1 : -1) * feeN) * rateN).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}
-          {thb && ` · บันทึกเป็น ${fmtPrice(pr)} ${isUS(symbol) ? 'USD' : 'USDT'}/หน่วย`}
-        </p>
-      )}
+      {(type === 'buy' || type === 'sell') && q > 0 && pr > 0 && (() => {
+        const sum = q * pr + (type === 'buy' ? 1 : -1) * feeN;
+        const m2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const baht = thb && rateN > 0 ? `฿${m2(sum * rateN)} ≈ $${m2(sum)}` : isSET(symbol) ? `฿${m2(sum)}` : `$${m2(sum)}${rateN > 0 ? ` ≈ ฿${m2(sum * rateN)}` : ''}`;
+        return (
+          <p className="num text-sm text-muted">
+            {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {baht}
+            {thb && ` · บันทึกเป็น ${fmtPrice(pr)} ${isUS(symbol) ? 'USD' : 'USDT'}/หน่วย`}
+          </p>
+        );
+      })()}
       {error && symbol && <p className="text-sm text-down">{error}</p>}
 
       <div className={`grid gap-2 ${editId ? 'grid-cols-3' : 'grid-cols-2'}`}>
