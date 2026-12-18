@@ -1,5 +1,6 @@
 // Creates and updates lightweight-charts series for each indicator config.
-import { createSeriesMarkers, HistogramSeries, LineSeries, LineStyle, type IChartApi, type SeriesMarker, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts';
+import { createSeriesMarkers, HistogramSeries, LineSeries, LineStyle, type IChartApi, type SeriesMarker, type ISeriesApi, type SeriesType, type UTCTimestamp, type ISeriesPrimitive, type Time } from 'lightweight-charts';
+import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, IndicatorConfig, LinePoint } from '../../types';
 import { atr, bollinger, divergences, ema, macd, rsi, sma, stochRsi, supertrend, vwap, type DivKind } from '../../lib/indicators';
 import { INDICATOR_DEFAULTS } from '../../store/chartStore';
@@ -30,6 +31,7 @@ function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
   // RSI lives in 0–100: keep the pane there (the Bull / Bear labels would otherwise stretch it)
   const fixed = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 }, margins: { above: 14, below: 14 } }) };
   s.applyOptions(fixed);
+  s.attachPrimitive(band(s, 30, 70, '#a855f714'));
   for (const [price, style] of [[70, LineStyle.Dotted], [50, LineStyle.Dotted], [30, LineStyle.Dotted]] as const)
     s.createPriceLine({ price, color: '#64748b', lineStyle: style, lineWidth: 1, axisLabelVisible: false, title: '' });
   const opts = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false };
@@ -51,13 +53,15 @@ function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
         { left: p.left ?? 1, right: p.right ?? 3, minGap: p.min ?? 5, maxGap: p.max ?? 60 },
       ).filter((d) => on(d.kind));
       const out = DIV_KINDS.map((k) => {
-        const lane: Pt[] = [];
+        // a line segment takes the colour of its first point (lightweight-charts skips whitespace
+        // and joins across it), so pivot→pivot is coloured and the stretch to the next one is clear
+        const lane: Line[] = [];
         let end = -1;
         for (const d of divs) {
           if (d.kind !== k) continue;
-          if (end >= 0 && d.from !== end) lane.push({ time: T(c[end + 1].time) }); // gap before the next segment
-          if (d.from !== end) lane.push({ time: T(c[d.from].time), value: o[d.from] as number });
-          lane.push({ time: T(c[d.to].time), value: o[d.to] as number });
+          if (d.from === end) lane[lane.length - 1].color = DIV[k].color;
+          else lane.push({ time: T(c[d.from].time), value: o[d.from] as number, color: DIV[k].color });
+          lane.push({ time: T(c[d.to].time), value: o[d.to] as number, color: 'transparent' });
           end = d.to;
         }
         return lane;
@@ -80,6 +84,24 @@ function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
       return [pts, ...out];
     },
   };
+}
+
+// shaded zone between two values of a series (the 30–70 band of RSI Divergence)
+function band(s: ISeriesApi<'Line'>, lo: number, hi: number, color: string): ISeriesPrimitive<Time> {
+  const view = {
+    renderer: () => ({
+      draw: () => {},
+      drawBackground: (t: CanvasRenderingTarget2D) =>
+        t.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, verticalPixelRatio: r }) => {
+          const a = s.priceToCoordinate(hi);
+          const b = s.priceToCoordinate(lo);
+          if (a == null || b == null) return;
+          ctx.fillStyle = color;
+          ctx.fillRect(0, Math.round(a * r), bitmapSize.width, Math.round((b - a) * r));
+        }),
+    }),
+  };
+  return { paneViews: () => [view] };
 }
 
 const T = (t: number) => t as UTCTimestamp;
