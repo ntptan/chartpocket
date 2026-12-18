@@ -1,7 +1,7 @@
 // Creates and updates lightweight-charts series for each indicator config.
-import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts';
+import { createSeriesMarkers, HistogramSeries, LineSeries, LineStyle, type IChartApi, type SeriesMarker, type ISeriesApi, type SeriesType, type UTCTimestamp } from 'lightweight-charts';
 import type { Candle, IndicatorConfig, LinePoint } from '../../types';
-import { atr, bollinger, ema, macd, rsi, sma, stochRsi, supertrend, vwap } from '../../lib/indicators';
+import { atr, bollinger, divergences, ema, macd, rsi, sma, stochRsi, supertrend, vwap, type DivKind } from '../../lib/indicators';
 import { INDICATOR_DEFAULTS } from '../../store/chartStore';
 import { nyParts } from '../../lib/data/marketClock';
 
@@ -11,6 +11,75 @@ type Pt = Line | { time: UTCTimestamp };
 interface Built {
   series: ISeriesApi<SeriesType>[];
   compute: (c: Candle[]) => Pt[][];
+  /** series from this index on are redrawn whole when they change (divergence lines), not just their last point */
+  full?: number;
+}
+
+const DIV: Record<DivKind, { color: string; text: string; up: boolean }> = {
+  bull: { color: '#22c55e', text: 'Bull', up: true },
+  hbull: { color: '#22c55e70', text: 'H Bull', up: true },
+  bear: { color: '#ef4444', text: 'Bear', up: false },
+  hbear: { color: '#ef444470', text: 'H Bear', up: false },
+};
+const DIV_KINDS = Object.keys(DIV) as DivKind[];
+
+/** RSI + divergence lines between its pivots and Bull / Bear labels (one line series per kind: a whitespace point breaks the line between segments) */
+function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
+  const p = cfg.params;
+  const s = line(chart, cfg.color, pane, 2);
+  // RSI lives in 0–100: keep the pane there (the Bull / Bear labels would otherwise stretch it)
+  const fixed = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 }, margins: { above: 14, below: 14 } }) };
+  s.applyOptions(fixed);
+  for (const [price, style] of [[70, LineStyle.Dotted], [50, LineStyle.Dotted], [30, LineStyle.Dotted]] as const)
+    s.createPriceLine({ price, color: '#64748b', lineStyle: style, lineWidth: 1, axisLabelVisible: false, title: '' });
+  const opts = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false };
+  const lanes = DIV_KINDS.map((k) => chart.addSeries(LineSeries, { ...opts, ...fixed, color: DIV[k].color }, pane));
+  const marks = createSeriesMarkers(s, []);
+  let markKey = '';
+  return {
+    series: [s, ...lanes],
+    full: 1,
+    compute: (c) => {
+      const pts = lp(rsi(c, p.period));
+      const byTime = new Map(pts.map((x) => [x.time as number, x.value]));
+      const o = c.map((k) => byTime.get(k.time) ?? null);
+      const on = (k: DivKind) => (p[k] ?? (k === 'hbear' ? 0 : 1)) > 0; // hidden bear starts off, like the original
+      const divs = divergences(
+        c.map((k) => k.low),
+        c.map((k) => k.high),
+        o,
+        { left: p.left ?? 1, right: p.right ?? 3, minGap: p.min ?? 5, maxGap: p.max ?? 60 },
+      ).filter((d) => on(d.kind));
+      const out = DIV_KINDS.map((k) => {
+        const lane: Pt[] = [];
+        let end = -1;
+        for (const d of divs) {
+          if (d.kind !== k) continue;
+          if (end >= 0 && d.from !== end) lane.push({ time: T(c[end + 1].time) }); // gap before the next segment
+          if (d.from !== end) lane.push({ time: T(c[d.from].time), value: o[d.from] as number });
+          lane.push({ time: T(c[d.to].time), value: o[d.to] as number });
+          end = d.to;
+        }
+        return lane;
+      });
+      const m: SeriesMarker<UTCTimestamp>[] = divs.map((d) => ({
+        time: T(c[d.to].time),
+        // at the pivot's value (above/below-bar markers would stretch the 0–100 pane)
+        position: DIV[d.kind].up ? 'atPriceBottom' : 'atPriceTop',
+        price: o[d.to] as number,
+        shape: DIV[d.kind].up ? 'arrowUp' : 'arrowDown',
+        color: DIV[d.kind].color.slice(0, 7),
+        text: DIV[d.kind].text,
+        size: 0.6,
+      }));
+      const key = divs.map((d) => d.kind + d.to).join();
+      if (key !== markKey) {
+        markKey = key;
+        marks.setMarkers(m);
+      }
+      return [pts, ...out];
+    },
+  };
 }
 
 const T = (t: number) => t as UTCTimestamp;
@@ -58,6 +127,8 @@ function buildOne(chart: IChartApi, cfg: IndicatorConfig, pane: number, isUs: bo
       const b: Built = { series: [s], compute: (c) => [lp(rsi(c, p.period))] };
       return b;
     }
+    case 'rsidiv':
+      return rsiDiv(chart, cfg, pane);
     case 'rsimtf':
       // price lines from other timeframes: drawn by ChartView (useRsiMtf), nothing per bar here
       return { series: [], compute: () => [] };
@@ -175,6 +246,12 @@ export class IndicatorLayer {
       b.series.forEach((s, i) => {
         const d = data[i] ?? [];
         const last = d[d.length - 1];
+        if (b.full !== undefined && i >= b.full) {
+          // divergence line: redraw only when a segment was added (its last point is not the live bar)
+          const cur = s.data();
+          if (cur.length !== d.length || cur[cur.length - 1]?.time !== last?.time) s.setData(d);
+          return;
+        }
         if (last) s.update(last);
       });
     }

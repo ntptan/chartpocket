@@ -329,3 +329,67 @@ export function supertrend(candles: Candle[], period = 10, mult = 3): TrendPoint
   }
   return out;
 }
+
+export type DivKind = 'bull' | 'hbull' | 'bear' | 'hbear';
+export interface Divergence {
+  kind: DivKind;
+  /** bar indices of the two oscillator pivots (from < to) */
+  from: number;
+  to: number;
+}
+
+/**
+ * RSI divergence as in the public "RSI Divergence Indicator" (© mohanee, MPL 2.0), re-written here:
+ * pivots of the oscillator (`left` / `right` bars), each compared with the pivot before it of the same side, `minGap`..`maxGap` bars back.
+ * bull = price lower low + osc higher low · hbull = price higher low + osc lower low ·
+ * bear = price higher high + osc lower high · hbear = price lower high + osc higher high.
+ * A pivot shows `right` bars after it formed (nothing repaints).
+ */
+export function divergences(
+  lows: number[],
+  highs: number[],
+  osc: (number | null)[],
+  { left = 1, right = 3, minGap = 5, maxGap = 60 }: { left?: number; right?: number; minGap?: number; maxGap?: number } = {},
+): Divergence[] {
+  const out: Divergence[] = [];
+  let lastLow = -1;
+  let lastHigh = -1;
+  for (let i = left; i < osc.length - right; i++) {
+    const v = osc[i];
+    if (v == null) continue;
+    let isLow = true;
+    let isHigh = true;
+    for (let k = i - left; k <= i + right && (isLow || isHigh); k++) {
+      if (k === i) continue;
+      const w = osc[k];
+      if (w == null) {
+        isLow = isHigh = false;
+        break;
+      }
+      // strict on the left, ties allowed on the right: a flat bottom counts once
+      if (k < i ? w <= v : w < v) isLow = false;
+      if (k < i ? w >= v : w > v) isHigh = false;
+    }
+    // the original measures "bars since the last pivot" one bar late, so the gap counted is the distance − 1
+    const inRange = (j: number) => j >= 0 && i - j - 1 >= minGap && i - j - 1 <= maxGap;
+    if (isLow) {
+      const j = lastLow;
+      if (inRange(j)) {
+        const o = osc[j] as number;
+        if (v > o && lows[i] < lows[j]) out.push({ kind: 'bull', from: j, to: i });
+        else if (v < o && lows[i] > lows[j]) out.push({ kind: 'hbull', from: j, to: i });
+      }
+      lastLow = i;
+    }
+    if (isHigh) {
+      const j = lastHigh;
+      if (inRange(j)) {
+        const o = osc[j] as number;
+        if (v < o && highs[i] > highs[j]) out.push({ kind: 'bear', from: j, to: i });
+        else if (v > o && highs[i] < highs[j]) out.push({ kind: 'hbear', from: j, to: i });
+      }
+      lastHigh = i;
+    }
+  }
+  return out;
+}

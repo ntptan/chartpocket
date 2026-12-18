@@ -14,7 +14,8 @@ export const tfLabel = (t: Timeframe) => (t === '1d' ? '1D' : t === '1w' ? '1W' 
 
 /** "EMA 50", "MACD 12 26 9" */
 export function indicatorName(c: IndicatorConfig): string {
-  const params = Object.values(c.params);
+  // RSI Divergence: its pivot / gap / on-off settings would make a long row of numbers
+  const params = c.kind === 'rsidiv' ? [c.params.period] : Object.values(c.params);
   return `${INDICATOR_DEFAULTS[c.kind].label}${params.length ? ' ' + params.join(' ') : ''}`;
 }
 

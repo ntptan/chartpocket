@@ -44,6 +44,10 @@ const LINES: Record<Kind, { d: string; c?: string; dash?: boolean; w?: number }[
     { d: 'M8 30 V34 M14 29 V34 M20 31 V34 M32 34 V35 M38 34 V35.5', c: 'var(--muted)', w: 3 },
     { d: 'M2 32 C14 26 22 30 32 31 S50 27 62 25' },
   ],
+  rsidiv: [
+    { d: 'M2 26 L10 31 L18 27 L26 33 L34 28 L42 30 L50 24 L62 27' },
+    { d: 'M26 33 L42 30', c: '#22c55e', w: 2 },
+  ],
   stochrsi: [{ d: 'M2 34 L8 24 L14 33 L20 23 L28 34 L36 24 L44 33 L52 24 L62 30' }],
   atr: [{ d: 'M2 30 C10 24 16 33 24 28 S38 22 46 30 S58 26 62 27' }],
 };

@@ -99,6 +99,7 @@ export function PaneControls({ chart, host, version }: { chart: IChartApi | null
 /** value colours per series, in series order: 'self' = the indicator's colour, 'sign' = green / red by sign (MACD histogram) */
 const VALUE_COLORS: Partial<Record<string, string[]>> = {
   rsi: ['self'],
+  rsidiv: ['self'],
   atr: ['self'],
   macd: ['sign', '#38bdf8', '#f97316'],
   stochrsi: ['#38bdf8', '#f97316'],

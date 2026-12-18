@@ -24,7 +24,13 @@ const PARAM_LABEL: Record<string, string> = {
   d: 'ทำให้เรียบ %D',
   level: 'Oversold ≤',
   upper: 'Overbought ≥',
+  left: 'Pivot ซ้าย (แท่ง)',
+  right: 'Pivot ขวา (แท่ง)',
+  min: 'ห่างอย่างน้อย (แท่ง)',
+  max: 'ห่างไม่เกิน (แท่ง)',
 };
+/** on / off params (1 / 0), shown as chips instead of steppers */
+const TOGGLES: Record<string, string> = { bull: 'Bull', hbull: 'H Bull (ซ่อน)', bear: 'Bear', hbear: 'H Bear (ซ่อน)' };
 const STEP: Record<string, number> = { mult: 0.5 };
 
 /** common periods to pick with one tap */
@@ -69,7 +75,7 @@ const sameParams = (a: Record<string, number>, b: Record<string, number>) => Obj
 const fullParams = (kind: Kind, p?: Record<string, number>) => ({ ...INDICATOR_DEFAULTS[kind].params, ...p });
 const has = (list: IndicatorConfig[], kind: Kind, p?: Record<string, number>) => list.some((c) => c.kind === kind && sameParams(c.params, fullParams(kind, p)));
 const nameOf = (c: { kind: Kind; params: Record<string, number> }) => {
-  const v = Object.values(c.params);
+  const v = c.kind === 'rsidiv' ? [c.params.period] : Object.values(c.params);
   return `${INDICATOR_DEFAULTS[c.kind].label}${v.length ? ' ' + v.join(', ') : ''}`;
 };
 const swatch = (c: IndicatorConfig | { kind: Kind; color: string }) =>
@@ -107,12 +113,13 @@ function Editor({ cfg, onDone }: { cfg: IndicatorConfig; onDone: () => void }) {
   const [p, setP] = useState<Record<string, string>>(Object.fromEntries(Object.entries(fullParams(cfg.kind, cfg.params)).map(([k, v]) => [k, String(v)])));
   const def = INDICATOR_DEFAULTS[cfg.kind];
   const quick = QUICK[cfg.kind];
-  const keys = Object.keys(p);
+  const keys = Object.keys(p).filter((k) => !(k in TOGGLES));
+  const toggles = Object.keys(p).filter((k) => k in TOGGLES);
   const st = useChart.getState();
 
   const apply = (next: Record<string, string>) => {
     setP(next);
-    if (Object.values(next).every((v) => Number(v) > 0))
+    if (Object.entries(next).every(([k, v]) => Number(v) > 0 || (k in TOGGLES && v === '0')))
       st.updateIndicator(cfg.id, { params: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Number(v)])) });
   };
 
@@ -131,6 +138,15 @@ function Editor({ cfg, onDone }: { cfg: IndicatorConfig; onDone: () => void }) {
         <div className={`grid gap-2 ${keys.length > 1 ? 'grid-cols-2' : ''}`}>
           {keys.map((k) => (
             <Stepper key={k} label={PARAM_LABEL[k] ?? k} value={p[k]} step={STEP[k] ?? 1} onChange={(v) => apply({ ...p, [k]: v })} />
+          ))}
+        </div>
+      )}
+      {toggles.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {toggles.map((k) => (
+            <button key={k} aria-pressed={p[k] === '1'} className={`chip ${p[k] === '1' ? 'chip-on' : ''}`} onClick={() => apply({ ...p, [k]: p[k] === '1' ? '0' : '1' })}>
+              {TOGGLES[k]}
+            </button>
           ))}
         </div>
       )}
