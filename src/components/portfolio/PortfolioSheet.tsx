@@ -943,6 +943,7 @@ export function PortfolioPage() {
             mode={form.mode}
             initial={form.initial}
             editId={form.editId}
+            onDelete={() => setDel(form.editId!)}
             budget={form.dca && { amount: form.dca.amount, currency: form.dca.currency }}
             onSaved={() => {
               const d = form.dca;

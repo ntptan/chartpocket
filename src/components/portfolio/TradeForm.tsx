@@ -32,11 +32,15 @@ interface Props {
   onSaved?: () => void;
   /** DCA: fill the quantity from this budget once the price is known */
   budget?: { amount: number; currency: 'THB' | 'USD' };
+  /** editing: show a delete button */
+  onDelete?: () => void;
 }
+
+const CCY_KEY = 'cp-trade-ccy';
 
 const str = (n: number | undefined) => (n === undefined || n === null ? '' : String(n));
 
-export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Props) {
+export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDelete }: Props) {
   const tz = useSettings((s) => s.timezone);
   const trades = usePortfolio((s) => s.trades);
   const [symbol, setSymbol] = useState(initial?.symbol ?? '');
@@ -56,20 +60,24 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
   const [fxTouched, setFxTouched] = useState(!!initial?.fxRate);
   const [qtyTouched, setQtyTouched] = useState(initial?.qty != null);
   const [thbNow, setThbNow] = useState<number | null>(null);
+  // crypto / US prices can be typed in baht (e.g. bought on a Thai exchange): saved as USD ÷ the rate, rate kept on the trade
+  const [inThb, setInThb] = useState(() => !editId && localStorage.getItem(CCY_KEY) === 'THB');
+  const thb = inThb && !!symbol && !isSET(symbol);
   useEffect(() => {
-    if (budget && (budget.currency === 'THB') !== isSET(symbol)) fx.latest().then(setThbNow);
-  }, [budget?.currency, symbol]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((budget && (budget.currency === 'THB') !== isSET(symbol)) || thb) fx.latest().then(setThbNow);
+  }, [budget?.currency, symbol, thb]); // eslint-disable-line react-hooks/exhaustive-deps
   // DCA budget → quantity (fractional shares / coins)
   useEffect(() => {
     if (!budget || qtyTouched) return;
-    const p = Number(price.replace(/,/g, ''));
-    const thb = Number(fxRate) || thbNow;
+    const rateNow = Number(fxRate) || thbNow;
+    const p = Number(price.replace(/,/g, '')) / (thb ? rateNow || NaN : 1);
+    const thbRate = rateNow;
     // the budget in the symbol's own currency (Thai stocks are priced in baht)
     const own = isSET(symbol) ? 'THB' : 'USD';
-    const rate = budget.currency === own ? 1 : thb ? (own === 'THB' ? thb : 1 / thb) : 0;
+    const rate = budget.currency === own ? 1 : thbRate ? (own === 'THB' ? thbRate : 1 / thbRate) : 0;
     if (!(p > 0) || !rate) return;
     setQty(String(+((budget.amount * rate) / p).toFixed(isStock(symbol) ? 4 : 6)));
-  }, [budget, price, fxRate, thbNow, qtyTouched, symbol]);
+  }, [budget, price, fxRate, thbNow, qtyTouched, symbol, thb]);
 
   // prefill price: latest for today, the day's close for past dates
   useEffect(() => {
@@ -82,8 +90,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
       : p
           .getCandles(symbol, '1d', { endTime: Math.floor(zonedToUtc(date, '23:59', tz) / 1000) + 1, limit: 1 })
           .then((c) => c[c.length - 1]?.close);
-    job
-      .then((v) => {
+    Promise.all([job, thb ? fx.rateOn(date).then((r) => r ?? fx.latest()) : 1])
+      .then(([u, r]) => {
+        const v = u == null || !r ? null : u * r;
         if (cancelled || v == null) return;
         setPrice((cur) => (cur === '' || priceHint !== '' ? String(+v.toPrecision(8)) : cur));
         setPriceHint(isToday ? 'ราคาล่าสุด' : `ราคาปิดวันที่ ${fmtDateTh(date)}`);
@@ -93,17 +102,20 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, date, type]);
+  }, [symbol, date, type, thb]);
 
-  // THB/USD reference rate of that day (US stocks)
+  // THB/USD reference rate of that day (US stocks, or a price typed in baht)
   useEffect(() => {
-    if (!symbol || !isUS(symbol) || fxTouched) return;
+    if (!symbol || !(isUS(symbol) || thb) || fxTouched) return;
     let cancelled = false;
-    fx.rateOn(date).then((r) => !cancelled && r && setFxRate(String(r)));
+    // no rate published yet (today / weekend) → the latest one
+    fx.rateOn(date)
+      .then((r) => r ?? fx.latest())
+      .then((r) => !cancelled && r && setFxRate(String(r)));
     return () => {
       cancelled = true;
     };
-  }, [symbol, date, fxTouched]);
+  }, [symbol, date, fxTouched, thb]);
   // every hook must run before the early return below (else picking a stock crashes the form)
   const method = useSettings((s) => s.costMethod);
 
@@ -120,7 +132,11 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
 
   const n = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/,/g, '')));
   const q = n(qty) ?? 0;
-  const pr = n(price) ?? 0;
+  const rateN = n(fxRate) ?? 0;
+  // typed amounts → the symbol's own currency (USD/USDT)
+  const own = (v: number | undefined) => (v === undefined || !thb ? v : rateN > 0 ? v / rateN : undefined);
+  const pr = own(n(price)) ?? 0;
+  const feeN = own(n(fee)) ?? 0;
   const held = symbol ? qtyHeldAt(trades, symbol, date, editId) : 0;
   const prior = symbol && type === 'sell' ? trades.filter((t) => t.id !== editId && t.date <= date) : [];
   const avg = symbol && type === 'sell' ? (computePortfolio(prior, method).holdings[symbol]?.avgCost ?? 0) : 0;
@@ -129,20 +145,21 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
     if (method === 'fifo') {
       // FIFO: the cost depends on which lots this sell takes, so run it through the engine
       const r = computePortfolio(
-        [...prior, { id: '_est', symbol, type: 'sell', date, time: '~', qty: q, price: pr, fee: n(fee) ?? 0, createdAt: Number.MAX_SAFE_INTEGER }],
+        [...prior, { id: '_est', symbol, type: 'sell', date, time: '~', qty: q, price: pr, fee: feeN, createdAt: Number.MAX_SAFE_INTEGER }],
         'fifo',
       ).realized.find((x) => x.tradeId === '_est');
       if (r) est = { pnl: r.pnl, pct: r.cost ? (r.pnl / r.cost) * 100 : 0 };
-    } else est = sellPnl(avg, q, pr, n(fee) ?? 0);
+    } else est = sellPnl(avg, q, pr, feeN);
   }
   let error = '';
   if (!symbol) error = 'เลือกหุ้นก่อน';
+  else if (thb && !(rateN > 0)) error = 'ใส่เรตบาทต่อ 1 USD';
   else if ((type === 'buy' || type === 'sell') && !(q > 0)) error = 'ใส่จำนวนมากกว่า 0';
   else if ((type === 'buy' || type === 'sell') && !(pr > 0)) error = 'ใส่ราคามากกว่า 0';
   else if (type === 'sell' && q > held + 1e-9) error = `วันที่ ${fmtDateTh(date)} คุณมีอยู่แค่ ${fmtQty(held)}`;
   else if (type === 'split' && !(q > 0)) error = 'ใส่อัตราแตกหุ้น เช่น 10 (1 หุ้นเป็น 10)';
   else if (type === 'dividend' && !(pr > 0)) error = 'ใส่ยอดปันผล';
-  else if (type === 'fee' && !((n(fee) ?? 0) > 0)) error = 'ใส่ค่าธรรมเนียม';
+  else if (type === 'fee' && !(feeN > 0)) error = 'ใส่ค่าธรรมเนียม';
 
   const save = (copy = false) => {
     const t: Omit<Trade, 'id' | 'createdAt' | 'updatedAt'> = {
@@ -152,8 +169,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
       time: time || undefined,
       qty: type === 'fee' ? 0 : q,
       price: type === 'split' || type === 'fee' ? 0 : pr,
-      fee: n(fee) ?? 0,
-      tax: type === 'dividend' ? n(tax) : undefined,
+      fee: feeN,
+      tax: type === 'dividend' ? own(n(tax)) : undefined,
       fxRate: n(fxRate),
       account: account.trim() || undefined,
       note: note.trim() || undefined,
@@ -235,6 +252,37 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
         </label>
       </div>
 
+      {symbol && !isSET(symbol) && type !== 'split' && (
+        <div>
+          <span className="label">กรอกราคาเป็น</span>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-panel2 p-1" role="group" aria-label="สกุลเงินที่กรอก">
+            {([false, true] as const).map((b) => (
+              <button
+                key={String(b)}
+                type="button"
+                aria-pressed={inThb === b}
+                className={`min-h-10 rounded-lg text-[13px] font-semibold ${inThb === b ? 'bg-panel text-fg shadow-sm' : 'text-muted'}`}
+                onClick={() => {
+                  if (inThb === b) return;
+                  // convert what's typed so far
+                  const conv = (v: string) => {
+                    const x = n(v);
+                    return x === undefined || !(rateN > 0) ? v : String(+(b ? x * rateN : x / rateN).toPrecision(8));
+                  };
+                  setPrice(conv(price));
+                  setFee(conv(fee));
+                  setTax(conv(tax));
+                  setInThb(b);
+                  localStorage.setItem(CCY_KEY, b ? 'THB' : 'USD');
+                }}
+              >
+                {b ? 'บาท (฿)' : isUS(symbol) ? 'USD ($)' : 'USDT ($)'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {type !== 'fee' && (
         <div className="grid grid-cols-2 gap-2">
           <label>
@@ -254,7 +302,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
           {type !== 'split' && (
             <label>
               <span className="label">
-                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isSET(symbol) ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT'})
+                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isSET(symbol) || thb ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT'})
               </span>
               <input
                 className="field num"
@@ -281,7 +329,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
       )}
       <div className="grid grid-cols-2 gap-2">
         <label>
-          <span className="label">{type === 'fee' ? 'ยอดค่าธรรมเนียม' : 'ค่าธรรมเนียม'}</span>
+          <span className="label">{type === 'fee' ? 'ยอดค่าธรรมเนียม' : 'ค่าธรรมเนียม'}{thb ? ' (บาท)' : ''}</span>
           <input className="field num" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
         </label>
         {type === 'dividend' ? (
@@ -295,7 +343,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
             )}
           </label>
         ) : (
-          isUS(symbol) && (
+          (isUS(symbol) || thb) && (
             <label>
               <span className="label">บาทต่อ 1 USD</span>
               <input
@@ -332,8 +380,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
 
       {(type === 'buy' || type === 'sell') && q > 0 && pr > 0 && (
         <p className="num text-sm text-muted">
-          {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {(q * pr + (type === 'buy' ? 1 : -1) * (n(fee) ?? 0)).toLocaleString('en-US', { maximumFractionDigits: 2 })}
-          {n(fxRate) ? ` ≈ ฿${(((q * pr + (type === 'buy' ? 1 : -1) * (n(fee) ?? 0)) * n(fxRate)!) as number).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}
+          {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {(q * pr + (type === 'buy' ? 1 : -1) * feeN).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+          {rateN ? ` ≈ ฿${((q * pr + (type === 'buy' ? 1 : -1) * feeN) * rateN).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}
+          {thb && ` · บันทึกเป็น ${fmtPrice(pr)} ${isUS(symbol) ? 'USD' : 'USDT'}/หน่วย`}
         </p>
       )}
       {error && symbol && <p className="text-sm text-down">{error}</p>}
@@ -351,6 +400,11 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget }: Pr
           บันทึก
         </button>
       </div>
+      {editId && onDelete && (
+        <button type="button" className="btn-ghost w-full text-down" onClick={onDelete}>
+          <Icon name="trash" size={18} /> ลบรายการนี้
+        </button>
+      )}
     </div>
   );
 }
