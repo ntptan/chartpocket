@@ -1353,7 +1353,7 @@ export function ChartView() {
         time: T(c[lo].time),
         price: buy ? c[lo].low : c[lo].high,
         buy,
-        lines: [`${buy ? 'ซื้อ' : 'ขาย'} ${fmtQty(t.qty * f)}`, `@ ${fmtPrice(t.price / f)}`],
+        lines: [`${buy ? 'B' : 'S'} ${fmtQty(t.qty * f)}`, `@ ${fmtPrice(t.price / f)}`],
       });
     }
     out.sort((a, b) => (a.time as number) - (b.time as number));

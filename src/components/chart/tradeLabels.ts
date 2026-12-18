@@ -18,13 +18,10 @@ export function tradeLabels(chart: IChartApi, s: ISeriesApi<SeriesType>, labels:
       const bs = chart.timeScale().options().barSpacing;
       const arrow = Math.min(Math.max(bs, 12), 30);
       const gap = arrow + 2 * Math.max(arrow * 0.1, 3) + 2;
-      const lh = 13;
-      ctx.font = '500 11px "IBM Plex Sans Thai", system-ui, sans-serif';
+      const lh = 12;
+      ctx.font = '500 10px "IBM Plex Sans Thai", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(11,15,22,0.85)';
       for (const l of labels) {
         const x = chart.timeScale().timeToCoordinate(l.time);
         const y = s.priceToCoordinate(l.price);
@@ -32,7 +29,6 @@ export function tradeLabels(chart: IChartApi, s: ISeriesApi<SeriesType>, labels:
         const top = l.buy ? y + gap : y - gap - 2 * lh;
         ctx.fillStyle = l.buy ? '#22c55e' : '#ef4444';
         l.lines.forEach((text, i) => {
-          ctx.strokeText(text, x, top + i * lh);
           ctx.fillText(text, x, top + i * lh);
         });
       }
