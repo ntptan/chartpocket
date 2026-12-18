@@ -260,8 +260,20 @@ export async function yahooUsdThb(): Promise<number | null> {
   }
 }
 
-/**
- * US-listed and Thai (SET, `.BK`) stocks & ETFs matching the query.
+/** THB per 1 USD: the latest, or the last daily close on/before `date` (YYYY-MM-DD) */
+export async function yahooUsdThbOn(date?: string): Promise<number | null> {
+  if (!date) return yahooUsdThb();
+  const end = Date.parse(date + 'T23:59:59Z') / 1000;
+  if (!Number.isFinite(end)) return null;
+  try {
+    const res = await chart('THB=X', `interval=1d&period1=${Math.floor(end - 7 * 86400)}&period2=${Math.floor(end)}`);
+    const c = toCandles(res);
+    return c.length ? c[c.length - 1].close : null;
+  } catch {
+    return null;
+  }
+}
+ stocks & ETFs matching the query.
  * Thai results only with `withSet` (older app builds read `ticker` as a US ticker); `id` is the full app id.
  */
 export async function yahooSearch(query: string, withSet = false): Promise<{ ticker: string; name: string; id: string; market: 'US' | 'SET' }[]> {

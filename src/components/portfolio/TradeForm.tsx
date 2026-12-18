@@ -262,18 +262,21 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
                 type="button"
                 aria-pressed={inThb === b}
                 className={`min-h-10 rounded-lg text-[13px] font-semibold ${inThb === b ? 'bg-panel text-fg shadow-sm' : 'text-muted'}`}
-                onClick={() => {
+                onClick={async () => {
                   if (inThb === b) return;
-                  // convert what's typed so far
+                  setInThb(b);
+                  localStorage.setItem(CCY_KEY, b ? 'THB' : 'USD');
+                  // convert what's typed so far — never leave a dollar price labelled as baht
+                  const rate = rateN > 0 ? rateN : await fx.rateOn(date).then((r) => r ?? fx.latest());
+                  if (rate && !fxTouched) setFxRate(String(rate));
                   const conv = (v: string) => {
                     const x = n(v);
-                    return x === undefined || !(rateN > 0) ? v : String(+(b ? x * rateN : x / rateN).toPrecision(8));
+                    if (x === undefined) return v;
+                    return rate ? String(+(b ? x * rate : x / rate).toPrecision(8)) : '';
                   };
                   setPrice(conv(price));
                   setFee(conv(fee));
                   setTax(conv(tax));
-                  setInThb(b);
-                  localStorage.setItem(CCY_KEY, b ? 'THB' : 'USD');
                 }}
               >
                 {b ? 'บาท (฿)' : isUS(symbol) ? 'USD ($)' : 'USDT ($)'}
