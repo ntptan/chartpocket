@@ -273,7 +273,9 @@ export async function yahooUsdThbOn(date?: string): Promise<number | null> {
     return null;
   }
 }
- stocks & ETFs matching the query.
+
+/**
+ * US-listed and Thai (SET, `.BK`) stocks & ETFs matching the query.
  * Thai results only with `withSet` (older app builds read `ticker` as a US ticker); `id` is the full app id.
  */
 export async function yahooSearch(query: string, withSet = false): Promise<{ ticker: string; name: string; id: string; market: 'US' | 'SET' }[]> {
