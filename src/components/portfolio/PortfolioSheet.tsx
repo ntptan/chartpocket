@@ -825,6 +825,7 @@ export function PortfolioPage() {
   const hide = useSettings((s) => s.hideAmounts);
   const ccy = useSettings((s) => s.displayCcy);
   const { res, rows } = usePortfolioView();
+  const thbRate = useUsdThb();
   const [tab, setTab] = useState<Tab>('holdings');
   const [form, setForm] = useState<FormState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -849,7 +850,7 @@ export function PortfolioPage() {
   return (
     <Page
       title="พอร์ต"
-      sub={rows.length ? `${rows.length} ตัวที่ถืออยู่` : undefined}
+      sub={ccy === 'THB' && !thbRate ? 'ยังดึงเรตเงินบาทไม่ได้ · แสดงเป็น $ ไปก่อน' : rows.length ? `${rows.length} ตัวที่ถืออยู่` : undefined}
       right={
         <>
           <HeadBtn onClick={() => set({ displayCcy: ccy === 'USD' ? 'THB' : 'USD' })} label={ccy === 'USD' ? 'แสดงเป็นเงินบาท' : 'แสดงเป็นดอลลาร์'}>

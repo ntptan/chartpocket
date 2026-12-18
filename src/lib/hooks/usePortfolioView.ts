@@ -36,12 +36,24 @@ export const lastUsdThb = () => thbCache;
 export function useUsdThb(): number | null {
   const [r, setR] = useState(thbCache);
   useEffect(() => {
-    if (thbCache) return;
-    fx.latest().then((v) => {
-      if (v) thbCache = v;
-      setR(v);
-    });
-  }, []);
+    if (r) return;
+    // keep trying while there's no rate (offline / API down at startup), else ฿ quietly shows as $
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = () =>
+      fx.latest().then((v) => {
+        if (stop) return;
+        if (v) {
+          thbCache = v;
+          setR(v);
+        } else timer = setTimeout(load, 30_000);
+      });
+    load();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [r]);
   return r;
 }
 
