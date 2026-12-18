@@ -1,5 +1,5 @@
 // Creates and updates lightweight-charts series for each indicator config.
-import { createSeriesMarkers, HistogramSeries, LineSeries, LineStyle, type IChartApi, type SeriesMarker, type ISeriesApi, type SeriesType, type UTCTimestamp, type ISeriesPrimitive, type Time } from 'lightweight-charts';
+import { HistogramSeries, LineSeries, LineStyle, type IChartApi, type ISeriesApi, type SeriesType, type UTCTimestamp, type ISeriesPrimitive, type Time } from 'lightweight-charts';
 import type { CanvasRenderingTarget2D } from 'fancy-canvas';
 import type { Candle, IndicatorConfig, LinePoint } from '../../types';
 import { atr, bollinger, divergences, ema, macd, rsi, sma, stochRsi, supertrend, vwap, type DivKind } from '../../lib/indicators';
@@ -17,10 +17,11 @@ interface Built {
 }
 
 const DIV: Record<DivKind, { color: string; text: string; up: boolean }> = {
-  bull: { color: '#22c55e', text: 'Bull', up: true },
-  hbull: { color: '#22c55e70', text: 'H Bull', up: true },
-  bear: { color: '#ef4444', text: 'Bear', up: false },
-  hbear: { color: '#ef444470', text: 'H Bear', up: false },
+  // the original's colours: green / purple, hidden kinds as faded lines with the same solid label
+  bull: { color: '#4caf50', text: 'Bull', up: true },
+  hbull: { color: '#4caf5080', text: 'H Bull', up: true },
+  bear: { color: '#9c27b0', text: 'Bear', up: false },
+  hbear: { color: '#9c27b080', text: 'H Bear', up: false },
 };
 const DIV_KINDS = Object.keys(DIV) as DivKind[];
 
@@ -29,15 +30,14 @@ function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
   const p = cfg.params;
   const s = line(chart, cfg.color, pane, 2);
   // RSI lives in 0–100: keep the pane there (the Bull / Bear labels would otherwise stretch it)
-  const fixed = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 }, margins: { above: 14, below: 14 } }) };
+  const fixed = { autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 }, margins: { above: 28, below: 28 } }) };
   s.applyOptions(fixed);
-  s.attachPrimitive(band(s, 30, 70, '#a855f714'));
+  const labels: Label[] = [];
+  s.attachPrimitive(rsiDecor(chart, s, labels));
   for (const [price, style] of [[70, LineStyle.Dotted], [50, LineStyle.Dotted], [30, LineStyle.Dotted]] as const)
     s.createPriceLine({ price, color: '#64748b', lineStyle: style, lineWidth: 1, axisLabelVisible: false, title: '' });
   const opts = { lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: false };
   const lanes = DIV_KINDS.map((k) => chart.addSeries(LineSeries, { ...opts, ...fixed, color: DIV[k].color }, pane));
-  const marks = createSeriesMarkers(s, []);
-  let markKey = '';
   return {
     series: [s, ...lanes],
     full: 1,
@@ -66,41 +66,52 @@ function rsiDiv(chart: IChartApi, cfg: IndicatorConfig, pane: number): Built {
         }
         return lane;
       });
-      const m: SeriesMarker<UTCTimestamp>[] = divs.map((d) => ({
-        time: T(c[d.to].time),
-        // at the pivot's value (above/below-bar markers would stretch the 0–100 pane)
-        position: DIV[d.kind].up ? 'atPriceBottom' : 'atPriceTop',
-        price: o[d.to] as number,
-        shape: DIV[d.kind].up ? 'arrowUp' : 'arrowDown',
-        color: DIV[d.kind].color.slice(0, 7),
-        text: DIV[d.kind].text,
-        size: 0.6,
-      }));
-      const key = divs.map((d) => d.kind + d.to).join();
-      if (key !== markKey) {
-        markKey = key;
-        marks.setMarkers(m);
-      }
+      // boxed labels like the original (series markers can only draw plain text)
+      labels.length = 0;
+      for (const d of divs) labels.push({ time: T(c[d.to].time), value: o[d.to] as number, ...DIV[d.kind], color: DIV[d.kind].color.slice(0, 7) });
       return [pts, ...out];
     },
   };
 }
 
-// shaded zone between two values of a series (the 30–70 band of RSI Divergence)
-function band(s: ISeriesApi<'Line'>, lo: number, hi: number, color: string): ISeriesPrimitive<Time> {
-  const view = {
-    renderer: () => ({
-      draw: () => {},
-      drawBackground: (t: CanvasRenderingTarget2D) =>
-        t.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, verticalPixelRatio: r }) => {
-          const a = s.priceToCoordinate(hi);
-          const b = s.priceToCoordinate(lo);
-          if (a == null || b == null) return;
-          ctx.fillStyle = color;
-          ctx.fillRect(0, Math.round(a * r), bitmapSize.width, Math.round((b - a) * r));
-        }),
-    }),
-  };
+type Label = { time: UTCTimestamp; value: number; text: string; color: string; up: boolean };
+
+/** RSI Divergence background: the shaded 30–70 band, and the Bull / Bear labels as filled boxes pointing at the pivot */
+function rsiDecor(chart: IChartApi, s: ISeriesApi<'Line'>, labels: Label[]): ISeriesPrimitive<Time> {
+  const zone = (t: CanvasRenderingTarget2D) =>
+    t.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, verticalPixelRatio: r }) => {
+      const a = s.priceToCoordinate(70);
+      const b = s.priceToCoordinate(30);
+      if (a == null || b == null) return;
+      ctx.fillStyle = '#a855f714';
+      ctx.fillRect(0, Math.round(a * r), bitmapSize.width, Math.round((b - a) * r));
+    });
+  const boxes = (t: CanvasRenderingTarget2D) =>
+    t.useMediaCoordinateSpace(({ context: ctx }) => {
+      ctx.font = '600 11px "IBM Plex Sans Thai", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const l of labels) {
+        const x = chart.timeScale().timeToCoordinate(l.time);
+        const y = s.priceToCoordinate(l.value);
+        if (x == null || y == null) continue;
+        const w = ctx.measureText(l.text).width + 10;
+        const h = 17;
+        const tip = 5;
+        const top = l.up ? y + 3 + tip : y - 3 - tip - h; // under a low pivot, over a high one
+        ctx.fillStyle = l.color;
+        ctx.beginPath();
+        ctx.roundRect(x - w / 2, top, w, h, 3);
+        const edge = l.up ? top : top + h;
+        ctx.moveTo(x - tip, edge);
+        ctx.lineTo(x, l.up ? edge - tip : edge + tip);
+        ctx.lineTo(x + tip, edge);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(l.text, x, top + h / 2 + 0.5);
+      }
+    });
+  const view = { zOrder: () => 'top' as const, renderer: () => ({ draw: boxes, drawBackground: zone }) };
   return { paneViews: () => [view] };
 }
 
