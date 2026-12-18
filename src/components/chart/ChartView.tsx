@@ -1206,7 +1206,7 @@ export function ChartView() {
     }
     if (showAvg && holding && holding.qty > 0) {
       linesRef.current.push(
-        s.createPriceLine({ price: holding.avgCost, color: '#e5b442', lineStyle: LineStyle.Dotted, lineWidth: 2, axisLabelVisible: true, title: 'ทุน' }),
+        s.createPriceLine({ price: holding.avgCost, color: '#e5b442', lineStyle: LineStyle.Dotted, lineWidth: 2, axisLabelVisible: true, title: 'AVG' }),
       );
     }
   }, [alerts, trades, symbol, showAvg, dataVersion]);
