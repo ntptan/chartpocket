@@ -52,6 +52,7 @@ import { ChartMenu, type MenuAt } from './ChartMenu';
 import { shortName } from '../../lib/data/symbols';
 import { mtfLabel, mtfLevels, useRsiMtf, useRsiMtfData } from './rsiMtf';
 import { MoodWindow } from './MoodWindow';
+import { tradeLabels, type TradeLabel } from './tradeLabels';
 import { anchorPrice } from '../../lib/drawAlerts';
 import { labelledLevels, offscreenLevels, rangeToShow, type MtfLevel } from '../../lib/rsiMtfView';
 import { useDesktop } from '../../lib/hooks/useDesktop';
@@ -162,6 +163,7 @@ export function ChartView() {
   const indRef = useRef<IndicatorLayer | null>(null);
   const primRef = useRef<DrawingsPrimitive | null>(null);
   const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const tradeTextRef = useRef<TradeLabel[]>([]);
   const linesRef = useRef<IPriceLine[]>([]);
   const loadingMore = useRef(false);
   const exhausted = useRef(false);
@@ -354,6 +356,8 @@ export function ChartView() {
     s.attachPrimitive(primRef.current!);
     mainRef.current = s;
     markersRef.current = createSeriesMarkers(s, []);
+    const tradeText = tradeLabels(chart, s, tradeTextRef.current);
+    s.attachPrimitive(tradeText);
     if (candlesRef.current.length) {
       s.setData(toMain(candlesRef.current));
       haRef.current = heikinAshi(candlesRef.current);
@@ -363,6 +367,7 @@ export function ChartView() {
       s.detachPrimitive(primRef.current!);
       markersRef.current?.detach();
       markersRef.current = null;
+      s.detachPrimitive(tradeText);
       linesRef.current = [];
       chart.removeSeries(s);
       mainRef.current = null;
@@ -1320,6 +1325,8 @@ export function ChartView() {
     const m = markersRef.current;
     if (!m) return;
     const c = candlesRef.current;
+    const text = tradeTextRef.current;
+    text.length = 0;
     if (!showMarkers || !c.length) return m.setMarkers([]);
     const own = trades.filter((t) => !t.deletedAt && t.symbol === symbol && (t.type === 'buy' || t.type === 'sell'));
     const out: SeriesMarker<Time>[] = [];
@@ -1341,7 +1348,12 @@ export function ChartView() {
         position: buy ? 'belowBar' : 'aboveBar',
         shape: buy ? 'arrowUp' : 'arrowDown',
         color: buy ? '#22c55e' : '#ef4444',
-        text: `${buy ? 'B' : 'S'} ${fmtQty(t.qty * f)} @ ${fmtPrice(t.price / f)}`,
+      });
+      text.push({
+        time: T(c[lo].time),
+        price: buy ? c[lo].low : c[lo].high,
+        buy,
+        lines: [`${buy ? 'ซื้อ' : 'ขาย'} ${fmtQty(t.qty * f)}`, `@ ${fmtPrice(t.price / f)}`],
       });
     }
     out.sort((a, b) => (a.time as number) - (b.time as number));
