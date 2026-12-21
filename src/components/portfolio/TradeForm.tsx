@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Trade, TradeType } from '../../types';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useSettings } from '../../store/settingsStore';
@@ -91,30 +91,51 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     setQty(String(+((budget.amount * rate) / p).toFixed(isStock(symbol) ? 4 : 6)));
   }, [budget, price, fxRate, thbNow, qtyTouched, symbol, thb]);
 
-  // prefill price: latest for today, the day's close for past dates
-  useEffect(() => {
-    if (!symbol || editId || (type !== 'buy' && type !== 'sell')) return;
-    let cancelled = false;
+  // price at the trade's date/time: latest quote for "now", the bar at that minute when a time is set, else the day's close
+  const priceReq = useRef(0);
+  const [priceBusy, setPriceBusy] = useState(false);
+  const loadPrice = (force: boolean) => {
+    if (!symbol || (type !== 'buy' && type !== 'sell')) return;
+    const req = ++priceReq.current;
     const p = providerFor(symbol);
-    const isToday = date === todayIso(tz);
-    const job = isToday
-      ? p.getQuotes([symbol]).then((q) => q[0]?.price)
-      : p
-          .getCandles(symbol, '1d', { endTime: Math.floor(zonedToUtc(date, '23:59', tz) / 1000) + 1, limit: 1 })
-          .then((c) => c[c.length - 1]?.close);
+    const isNow = date === todayIso(tz) && !time;
+    const daily = () =>
+      p
+        .getCandles(symbol, '1d', { endTime: Math.floor(zonedToUtc(date, '23:59', tz) / 1000) + 1, limit: 1 })
+        .then((c) => (c.length ? { v: c[c.length - 1].close, hint: `ราคาปิดวันที่ ${fmtDateTh(date)}` } : null));
+    const at = time ? Math.floor(zonedToUtc(date, time, tz) / 1000) : 0;
+    const job: Promise<{ v: number; hint: string } | null> = isNow
+      ? p.getQuotes([symbol]).then((q) => (q[0]?.price != null ? { v: q[0].price, hint: 'ราคาล่าสุด' } : null))
+      : !time
+        ? daily()
+        : p
+            .getCandles(symbol, isStock(symbol) ? '5m' : '1m', { endTime: at + 1, limit: 1 })
+            .then((c) => {
+              const b = c[c.length - 1];
+              // no intraday bar near that moment (old date, market closed) → the day's close
+              if (!b || at - b.time > 4 * 86400) return daily();
+              const hm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(b.time * 1000);
+              return { v: b.close, hint: `ราคาเวลา ${hm} วันที่ ${fmtDateTh(date)}` };
+            })
+            .catch(daily);
+    setPriceBusy(true);
     Promise.all([job, thb ? fx.rateOn(date).then((r) => r ?? fx.latest()) : 1])
-      .then(([u, r]) => {
-        const v = u == null || !r ? null : u * r;
-        if (cancelled || v == null) return;
-        setPrice((cur) => (cur === '' || priceHint !== '' ? fix(v, thb || isSET(symbol)) : cur));
-        setPriceHint(isToday ? 'ราคาล่าสุด' : `ราคาปิดวันที่ ${fmtDateTh(date)}`);
+      .then(([got, r]) => {
+        if (req !== priceReq.current) return;
+        if (!got || !r) {
+          if (force) toast('ดึงราคาเวลานั้นไม่ได้');
+          return;
+        }
+        setPrice((cur) => (force || cur === '' || priceHint !== '' ? fix(got.v * r, thb || isSET(symbol)) : cur));
+        if (force || price === '' || priceHint !== '') setPriceHint(got.hint);
       })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => force && req === priceReq.current && toast('ดึงราคาเวลานั้นไม่ได้'))
+      .finally(() => req === priceReq.current && setPriceBusy(false));
+  };
+  useEffect(() => {
+    if (!editId) loadPrice(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, date, type, thb]);
+  }, [symbol, date, time, type, thb]);
 
   // THB/USD reference rate of that day (US stocks, or a price typed in baht)
   useEffect(() => {
@@ -329,6 +350,12 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
                 }}
               />
               {priceHint && <span className="mt-1 block text-[11px] text-muted">ใส่ให้จาก{priceHint}</span>}
+              {(type === 'buy' || type === 'sell') && mode !== 'opening' && (
+                <button type="button" className="mt-1 flex min-h-11 items-center gap-1 text-[12px] font-semibold text-accent-ink disabled:opacity-50" disabled={priceBusy} onClick={() => loadPrice(true)}>
+                  <Icon name="refresh" size={14} />
+                  {priceBusy ? 'กำลังดึงราคา…' : time ? `ดึงราคาเวลา ${time}` : 'ดึงราคาวันนั้น'}
+                </button>
+              )}
             </label>
           )}
         </div>
