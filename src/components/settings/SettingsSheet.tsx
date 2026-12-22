@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_BINANCE_REST, DEFAULT_BINANCE_WS, useSettings } from '../../store/settingsStore';
 import { toast } from '../../store/uiStore';
-import { signInWithEmail, signInWithGoogle, signOut, useAuth } from '../../store/authStore';
+import { authError, sendPasswordReset, setPassword, signInWithEmail, signInWithPassword, signOut, signUpWithPassword, useAuth } from '../../store/authStore';
 import { supabase } from '../../lib/supabase';
 import { pullAll } from '../../lib/sync';
 import { alpacaStream, testAlpaca } from '../../lib/data/alpaca';
@@ -61,13 +61,80 @@ function Account() {
   const user = useAuth((s) => s.user);
   const syncing = useAuth((s) => s.syncing);
   const lastSync = useAuth((s) => s.lastSync);
+  const recovery = useAuth((s) => s.recovery);
   const tz = useSettings((s) => s.timezone);
+  const [mode, setMode] = useState<'in' | 'up' | 'forgot' | 'link'>('in');
   const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
+  const [pw, setPw] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [done, setDone] = useState('');
+  const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
 
   if (!supabase)
     return <p className="text-sm text-muted">เวอร์ชันนี้ยังไม่ได้ตั้งค่าการซิงก์ ข้อมูลจะอยู่ในเครื่องนี้เท่านั้น — สำรองข้อมูลได้ที่ ตั้งค่า → ข้อมูลของฉัน → ส่งออก CSV</p>;
+
+  const run = async (job: () => Promise<string | void>) => {
+    setBusy(true);
+    setErr('');
+    setDone('');
+    try {
+      const msg = await job();
+      if (msg) setDone(msg);
+    } catch (e) {
+      setErr(authError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pwField = (label: string, auto: string) => (
+    <label className="block">
+      <span className="label">{label}</span>
+      <span className="relative block">
+        <input className="field pr-12" type={showPw ? 'text' : 'password'} required minLength={6} autoComplete={auto} value={pw} onChange={(e) => setPw(e.target.value)} />
+        <button type="button" className="absolute top-0 right-0 flex h-full w-12 items-center justify-center text-muted" aria-label={showPw ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'} onClick={() => setShowPw((v) => !v)}>
+          <Icon name={showPw ? 'eyeOff' : 'eye'} size={18} />
+        </button>
+      </span>
+    </label>
+  );
+  const notes = (
+    <>
+      {err && <p className="text-sm text-down" role="alert">{err}</p>}
+      {done && <p className="text-sm text-up" role="status">{done}</p>}
+    </>
+  );
+
+  // signed in (or back from a reset-password email): set / change the password
+  if (user && (recovery || pwOpen))
+    return (
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(async () => {
+            await setPassword(pw);
+            setPw('');
+            setPwOpen(false);
+            toast('ตั้งรหัสผ่านแล้ว — ใช้รหัสนี้เข้าสู่ระบบในแอปได้เลย');
+          });
+        }}
+      >
+        <p className="text-sm">{recovery ? 'ตั้งรหัสผ่านใหม่' : 'ตั้ง / เปลี่ยนรหัสผ่าน'} สำหรับ <b>{user.email}</b></p>
+        {pwField('รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)', 'new-password')}
+        {notes}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn-ghost" onClick={() => (setPwOpen(false), useAuth.setState({ recovery: false }))}>
+            ยกเลิก
+          </button>
+          <button className="btn-primary" disabled={busy}>
+            บันทึกรหัสผ่าน
+          </button>
+        </div>
+      </form>
+    );
 
   if (user)
     return (
@@ -84,39 +151,77 @@ function Account() {
             ออกจากระบบ
           </button>
         </div>
+        <button className="btn-ghost w-full" onClick={() => (setPw(''), setErr(''), setPwOpen(true))}>
+          ตั้ง / เปลี่ยนรหัสผ่าน
+        </button>
       </div>
     );
+
+  const go = (m: typeof mode) => {
+    setMode(m);
+    setErr('');
+    setDone('');
+  };
 
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted">เข้าสู่ระบบเพื่อซิงก์รายการติดตาม เส้นที่วาด การเตือน และพอร์ตข้ามเครื่อง และรับแจ้งเตือนแม้ปิดแอป</p>
-      {sent ? (
-        <p className="text-sm text-up">ส่งลิงก์ไปที่อีเมลแล้ว — เปิดลิงก์บนเครื่องนี้เพื่อเข้าสู่ระบบ</p>
-      ) : (
-        <form
-          className="flex gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            try {
-              await signInWithEmail(email.trim());
-              setSent(true);
-            } catch (err) {
-              toast((err as Error).message, 'error');
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <input className="field" type="email" required placeholder="อีเมลของคุณ" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <button className="btn-primary shrink-0" disabled={busy}>
-            ส่งลิงก์
-          </button>
-        </form>
+      {(mode === 'in' || mode === 'up') && (
+        <Segmented value={mode} onChange={go} items={[['in', 'เข้าสู่ระบบ'], ['up', 'สมัครใหม่']]} />
       )}
-      <button className="btn-ghost w-full" onClick={() => signInWithGoogle().catch((e) => toast((e as Error).message, 'error'))}>
-        เข้าสู่ระบบด้วย Google
-      </button>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const em = email.trim();
+          void run(async () => {
+            if (mode === 'in') return void (await signInWithPassword(em, pw));
+            if (mode === 'up') {
+              const r = await signUpWithPassword(em, pw);
+              if (r === 'exists') throw new Error('already registered');
+              if (r === 'confirm') {
+                setMode('in');
+                return `สร้างบัญชีแล้ว — เปิดลิงก์ยืนยันในอีเมล ${em} (เปิดในเบราว์เซอร์ได้) แล้วกลับมาเข้าสู่ระบบที่นี่ด้วยรหัสผ่าน`;
+              }
+              return;
+            }
+            if (mode === 'forgot') {
+              await sendPasswordReset(em);
+              return `ส่งลิงก์ตั้งรหัสใหม่ไปที่ ${em} แล้ว — เปิดลิงก์ ตั้งรหัสใหม่ในหน้าที่เปิดขึ้น แล้วกลับมาเข้าสู่ระบบในแอปด้วยรหัสใหม่`;
+            }
+            await signInWithEmail(em);
+            return 'ส่งลิงก์ไปที่อีเมลแล้ว — เปิดลิงก์บนเครื่องนี้ (บน iPhone ลิงก์จะเปิดใน Safari ไม่ใช่แอปบนหน้าจอโฮม ให้ใช้รหัสผ่านแทน)';
+          });
+        }}
+      >
+        <label className="block">
+          <span className="label">อีเมล</span>
+          <input className="field" type="email" required autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+        {mode === 'in' && pwField('รหัสผ่าน', 'current-password')}
+        {mode === 'up' && pwField('ตั้งรหัสผ่าน (อย่างน้อย 6 ตัว)', 'new-password')}
+        {notes}
+        <button className="btn-primary w-full" disabled={busy}>
+          {busy ? 'กำลังดำเนินการ…' : mode === 'in' ? 'เข้าสู่ระบบ' : mode === 'up' ? 'สมัครและเข้าสู่ระบบ' : mode === 'forgot' ? 'ส่งลิงก์ตั้งรหัสใหม่' : 'ส่งลิงก์เข้าสู่ระบบ'}
+        </button>
+      </form>
+      <div className="flex flex-wrap justify-center gap-x-4">
+        {mode !== 'in' && (
+          <button className="min-h-11 text-sm text-accent-ink" onClick={() => go('in')}>
+            กลับไปเข้าสู่ระบบด้วยรหัสผ่าน
+          </button>
+        )}
+        {mode === 'in' && (
+          <button className="min-h-11 text-sm text-accent-ink" onClick={() => go('forgot')}>
+            ลืมรหัสผ่าน / ยังไม่เคยตั้งรหัส
+          </button>
+        )}
+        {mode === 'in' && (
+          <button className="min-h-11 text-sm text-muted" onClick={() => go('link')}>
+            ส่งลิงก์เข้าระบบทางอีเมลแทน
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -300,6 +405,10 @@ export function SettingsPage() {
   const s = useSettings();
   const user = useAuth((x) => x.user);
   const [sheet, setSheet] = useState<SheetKey | null>(null);
+  const recovery = useAuth((x) => x.recovery);
+  useEffect(() => {
+    if (recovery) setSheet('account');
+  }, [recovery]);
   const [push, setPush] = useState<PushState | null>(null);
   useEffect(() => {
     void pushState().then(setPush);
