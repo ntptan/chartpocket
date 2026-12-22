@@ -349,7 +349,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       {d.type === 'portfolio' && (
         <div className="grid grid-cols-2 gap-2">
           <label>
-            <span className="label">กำไรรวมถึง ($)</span>
+            <span className="label">กำไรรวมถึง (USD)</span>
             <input
               className="field num"
               inputMode="decimal"
@@ -359,7 +359,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
             />
           </label>
           <label>
-            <span className="label">หรือถึง (%)</span>
+            <span className="label">หรือถึง (% ของทุน)</span>
             <input
               className="field num"
               inputMode="decimal"
@@ -368,6 +368,9 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
               onChange={(e) => sp({ pct: num(e.target.value), amount: undefined })}
             />
           </label>
+          <p className="col-span-2 text-xs text-muted">
+            กำไร/ขาดทุนรวมทั้งพอร์ต (ที่ยังถือ + ที่ขายไปแล้ว) เป็นดอลลาร์ หรือเป็น % ของเงินทุน — ใส่ค่าติดลบ = เตือนเมื่อขาดทุนถึง เช่น -500 = ขาดทุนรวม $500 · ใส่ช่องเดียว
+          </p>
         </div>
       )}
 
