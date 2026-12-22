@@ -1,5 +1,5 @@
 import { DcaReminderList } from '../portfolio/Dca';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type InputHTMLAttributes } from 'react';
 import type { Alert, AlertParams, AlertType, Timeframe } from '../../types';
 import { useAlerts } from '../../store/alertStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -108,12 +108,35 @@ interface Draft {
   drawingId?: string;
 }
 
+/** Number field that keeps what the user typed ("-", "1.") until it parses — a controlled number would turn it into NaN / drop the dot. */
+function NumInput({ value, onChange, ...rest }: { value: number | undefined; onChange: (v: number | undefined) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const parse = (t: string) => (t.trim() === '' ? undefined : Number(t));
+  const [txt, setTxt] = useState(value === undefined || Number.isNaN(value) ? '' : String(value));
+  useEffect(() => {
+    if (parse(txt) !== value && !(value === undefined && txt.trim() === '')) setTxt(value === undefined || Number.isNaN(value) ? '' : String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className="field num"
+      inputMode="decimal"
+      {...rest}
+      value={txt}
+      onChange={(e) => {
+        const t = e.target.value.replace(',', '.');
+        setTxt(t);
+        const n = parse(t);
+        if (n === undefined || Number.isFinite(n)) onChange(n);
+      }}
+    />
+  );
+}
+
 function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: string; onDone: () => void }) {
   const [d, setD] = useState<Draft>(initial);
   const [picking, setPicking] = useState(false);
   const set = (p: Partial<Draft>) => setD({ ...d, ...p });
   const sp = (p: Partial<AlertParams>) => setD({ ...d, params: { ...d.params, ...p } });
-  const num = (v: string) => (v === '' ? undefined : Number(v));
   const needsSymbol = d.type !== 'portfolio' && d.type !== 'market' && d.type !== 'summary';
   const daily = d.type === 'market' || d.type === 'summary';
   const trades = usePortfolio((s) => s.trades);
@@ -225,7 +248,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
           ) : (
             <label>
               <span className="label">ราคา</span>
-              <input className="field num" inputMode="decimal" value={d.params.price ?? ''} onChange={(e) => sp({ price: num(e.target.value) })} />
+              <NumInput inputMode="decimal" value={d.params.price} onChange={(v) => sp({ price: v })} />
             </label>
           )}
         </div>
@@ -242,7 +265,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
               </button>
             ))}
           </div>
-          <input className="field num" inputMode="decimal" value={d.params.pct ?? ''} onChange={(e) => sp({ pct: num(e.target.value) })} />
+          <NumInput inputMode="decimal" value={d.params.pct} onChange={(v) => sp({ pct: v })} />
           {!avg?.qty && d.symbol && <p className="mt-1 text-xs text-down">คุณยังไม่มี {shortName(d.symbol)} ในพอร์ต — บันทึกในหน้าพอร์ตก่อน</p>}
           {avg?.qty && d.params.pct ? (
             <p className="mt-1 text-xs text-muted">จะเตือนที่ราคา {fmtPrice(avg.avgCost * (1 + d.params.pct / 100))}</p>
@@ -253,7 +276,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       {(d.type === 'day_change' || d.type === 'trailing') && (
         <label className="block">
           <span className="label">{d.type === 'day_change' ? 'ขึ้นหรือลงในวันนี้ (%)' : 'ย่อลงจากจุดสูงสุดตั้งแต่ตอนนี้ (%)'}</span>
-          <input className="field num" inputMode="decimal" value={d.params.pct ?? ''} onChange={(e) => sp({ pct: num(e.target.value) })} />
+          <NumInput inputMode="decimal" value={d.params.pct} onChange={(v) => sp({ pct: v })} />
         </label>
       )}
 
@@ -285,20 +308,20 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
               </label>
               <label>
                 <span className="label">จำนวนแท่ง (2–200)</span>
-                <input className="field num" inputMode="numeric" value={d.params.period ?? ''} onChange={(e) => sp({ period: num(e.target.value) })} />
+                <NumInput inputMode="numeric" value={d.params.period} onChange={(v) => sp({ period: v })} />
               </label>
             </div>
           )}
           {d.params.indicator === 'volume' && (
             <label className="block">
               <span className="label">วอลุ่มแท่งที่ปิดสูงกว่าเฉลี่ย 20 แท่งกี่เท่า</span>
-              <input className="field num" inputMode="decimal" value={d.params.mult ?? ''} onChange={(e) => sp({ mult: num(e.target.value) })} />
+              <NumInput inputMode="decimal" value={d.params.mult} onChange={(v) => sp({ mult: v })} />
             </label>
           )}
           {d.params.indicator === 'breakout' && (
             <label className="block">
               <span className="label">ราคาปิดสูง/ต่ำสุดในรอบกี่แท่ง (1 ปี ≈ 252 แท่งของ 1d)</span>
-              <input className="field num" inputMode="numeric" value={d.params.bars ?? ''} onChange={(e) => sp({ bars: num(e.target.value) })} />
+              <NumInput inputMode="numeric" value={d.params.bars} onChange={(v) => sp({ bars: v })} />
             </label>
           )}
           {d.params.indicator && !['rsi', 'ema_cross'].includes(d.params.indicator) && (
@@ -323,22 +346,22 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
             <div className="grid grid-cols-2 gap-2">
               <label>
                 <span className="label">ลงต่ำกว่า</span>
-                <input className="field num" inputMode="decimal" value={d.params.below ?? ''} onChange={(e) => sp({ below: num(e.target.value) })} />
+                <NumInput inputMode="decimal" value={d.params.below} onChange={(v) => sp({ below: v })} />
               </label>
               <label>
                 <span className="label">ขึ้นสูงกว่า</span>
-                <input className="field num" inputMode="decimal" value={d.params.above ?? ''} onChange={(e) => sp({ above: num(e.target.value) })} />
+                <NumInput inputMode="decimal" value={d.params.above} onChange={(v) => sp({ above: v })} />
               </label>
             </div>
           ) : d.params.indicator === 'ema_cross' ? (
             <div className="grid grid-cols-2 gap-2">
               <label>
                 <span className="label">Fast EMA</span>
-                <input className="field num" inputMode="decimal" value={d.params.fast ?? ''} onChange={(e) => sp({ fast: num(e.target.value) })} />
+                <NumInput inputMode="decimal" value={d.params.fast} onChange={(v) => sp({ fast: v })} />
               </label>
               <label>
                 <span className="label">Slow EMA</span>
-                <input className="field num" inputMode="decimal" value={d.params.slow ?? ''} onChange={(e) => sp({ slow: num(e.target.value) })} />
+                <NumInput inputMode="decimal" value={d.params.slow} onChange={(v) => sp({ slow: v })} />
               </label>
             </div>
           ) : null}
@@ -347,17 +370,26 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       )}
 
       {d.type === 'portfolio' && (
-        <label className="block">
-          <span className="label">กำไร / ขาดทุนรวมทั้งพอร์ตถึง (% ของเงินทุน)</span>
-          <input className="field num" inputMode="decimal" placeholder="-10" value={d.params.pct ?? ''} onChange={(e) => sp({ pct: num(e.target.value), amount: undefined })} />
-          <span className="mt-1 block text-xs text-muted">ใส่ค่าบวก = เตือนเมื่อกำไรถึง เช่น 20 · ค่าติดลบ = เตือนเมื่อขาดทุนถึง เช่น -10 (นับทั้งที่ยังถือและที่ขายไปแล้ว)</span>
-        </label>
+        <div>
+          <span className="label">เตือนเมื่อทั้งพอร์ต (% ของเงินทุน · นับทั้งที่ยังถือและที่ขายไปแล้ว)</span>
+          <div className="mb-2 flex gap-2">
+            {([[-1, 'ขาดทุนถึง'], [1, 'กำไรถึง']] as const).map(([sign, t]) => (
+              <button key={t} className={`chip ${(sign < 0) === ((d.params.pct ?? -1) < 0) ? 'chip-on' : ''}`} onClick={() => sp({ pct: sign * Math.abs(d.params.pct || 10), amount: undefined })}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <NumInput placeholder="10" value={d.params.pct === undefined ? undefined : Math.abs(d.params.pct)} onChange={(v) => sp({ pct: v === undefined ? undefined : ((d.params.pct ?? -1) < 0 ? -1 : 1) * Math.abs(v), amount: undefined })} />
+            <span className="text-sm text-muted">%</span>
+          </div>
+        </div>
       )}
 
       {d.type === 'market' && (
         <label className="block">
           <span className="label">เตือนก่อนตลาด US เปิด (นาที)</span>
-          <input className="field num" inputMode="decimal" value={d.params.minutesBefore ?? 0} onChange={(e) => sp({ minutesBefore: num(e.target.value) ?? 0 })} />
+          <NumInput inputMode="decimal" value={d.params.minutesBefore ?? 0} onChange={(v) => sp({ minutesBefore: v ?? 0 })} />
         </label>
       )}
 
