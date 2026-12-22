@@ -8,7 +8,7 @@
 //   BINANCE_REST           (optional, default https://data-api.binance.vision)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { evaluateAlert, inQuietHours, type EAlert, type EvalContext } from '../_shared/alerts.ts';
+import { evaluateAlert, inQuietHours, portfolioSummary, type EAlert, type EvalContext, type SummaryRow } from '../_shared/alerts.ts';
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
 import { barClosedJustNow, marketSession, minutesToOpen, setBarEnd, setHoliday, setSession, usBarEnd } from '../_shared/marketClock.ts';
@@ -102,31 +102,37 @@ async function alpacaQuotes(symbols: string[]): Promise<Record<string, Quote>> {
 }
 
 /** Closed bars only (drops the bar that is still forming), and when the newest of them closed (ms). */
-async function closedBars(symbol: string, tf: string): Promise<{ closes: number[]; lastEnd: number | null }> {
+interface Bars {
+  closes: number[];
+  volumes: number[];
+  lastEnd: number | null;
+}
+
+async function closedBars(symbol: string, tf: string): Promise<Bars> {
   const now = Date.now();
   const m = TF_MIN[tf];
   if (symbol.startsWith('SET:')) {
     // Thai stocks (Yahoo .BK): a bar ends one bar later or at the 16:40 close, whichever is first
-    const rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close }));
+    const rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close, volume: b.volume }));
     if (tf === '1d') {
       // holiday: no bar today — yesterday's bar was already checked, don't check (and alert) it again
-      if (setHoliday(rows[rows.length - 1]?.start, now)) return { closes: [], lastEnd: null };
+      if (setHoliday(rows[rows.length - 1]?.start, now)) return { closes: [], volumes: [], lastEnd: null };
       if (rows.length && setSession(now) === 'open') rows.pop();
-      return { closes: rows.map((b) => b.close), lastEnd: null };
+      return { ...cv(rows), lastEnd: null };
     }
     const done = rows.filter((b) => setBarEnd(b.start, m) <= now);
-    return { closes: done.map((b) => b.close), lastEnd: done.length ? setBarEnd(done[done.length - 1].start, m) : null };
+    return { ...cv(done), lastEnd: done.length ? setBarEnd(done[done.length - 1].start, m) : null };
   }
   if (symbol.startsWith('US:')) {
     // a US bar ends one bar later or at the session close, whichever is first (bars start at 9:30)
     const endOf = (startMs: number) => (tf === '1d' ? startMs + 86_400_000 : usBarEnd(startMs, m));
-    let rows: { start: number; close: number }[];
+    let rows: { start: number; close: number; volume: number }[];
     if (!env('ALPACA_KEY_ID')) {
-      rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close }));
+      rows = (await yahooCandles(symbol, tf, 400).catch(() => [])).map((b) => ({ start: b.time * 1000, close: b.close, volume: b.volume }));
       // daily: only today's bar can still be forming, and only while the market trades
       if (tf === '1d') {
         if (rows.length && marketSession(now) === 'open') rows.pop();
-        return { closes: rows.map((b) => b.close), lastEnd: null };
+        return { ...cv(rows), lastEnd: null };
       }
     } else {
       const start = new Date(now - 400 * m * 60_000 * (tf === '1d' ? 1.6 : 7)).toISOString();
@@ -134,22 +140,24 @@ async function closedBars(symbol: string, tf: string): Promise<{ closes: number[
         `${ALPACA_DATA}/v2/stocks/${ticker(symbol)}/bars?timeframe=${ALPACA_TF[tf]}&limit=1000&adjustment=split&feed=iex&start=${start}`,
         { headers: alpacaHeaders() },
       );
-      if (!r.ok) return { closes: [], lastEnd: null };
-      const bars = ((await r.json()) as { bars: { t: string; c: number }[] | null }).bars ?? [];
-      rows = bars.map((b) => ({ start: Date.parse(b.t), close: b.c }));
+      if (!r.ok) return { closes: [], volumes: [], lastEnd: null };
+      const bars = ((await r.json()) as { bars: { t: string; c: number; v: number }[] | null }).bars ?? [];
+      rows = bars.map((b) => ({ start: Date.parse(b.t), close: b.c, volume: b.v }));
       if (tf === '1d') {
         rows = rows.filter((b) => b.start + 86_400_000 <= now || marketSession(now) !== 'open');
-        return { closes: rows.map((b) => b.close), lastEnd: null };
+        return { ...cv(rows), lastEnd: null };
       }
     }
     const done = rows.filter((b) => endOf(b.start) <= now);
-    return { closes: done.map((b) => b.close), lastEnd: done.length ? endOf(done[done.length - 1].start) : null };
+    return { ...cv(done), lastEnd: done.length ? endOf(done[done.length - 1].start) : null };
   }
   const r = await fetch(`${BINANCE}/api/v3/klines?symbol=${ticker(symbol)}&interval=${tf}&limit=500`);
-  if (!r.ok) return { closes: [], lastEnd: null };
+  if (!r.ok) return { closes: [], volumes: [], lastEnd: null };
   const rows = ((await r.json()) as [number, string, string, string, string, string, number][]).filter((k) => k[6] < now);
-  return { closes: rows.map((k) => +k[4]), lastEnd: rows.length ? rows[rows.length - 1][6] + 1 : null };
+  return { closes: rows.map((k) => +k[4]), volumes: rows.map((k) => +k[5]), lastEnd: rows.length ? rows[rows.length - 1][6] + 1 : null };
 }
+
+const cv = (rows: { close: number; volume: number }[]) => ({ closes: rows.map((b) => b.close), volumes: rows.map((b) => b.volume ?? 0) });
 
 /**
  * Cheap pre-check, before any bars are fetched: could a bar of this timeframe have closed in the
@@ -288,7 +296,7 @@ async function run(): Promise<Record<string, unknown>> {
   // prices
   const syms = new Set<string>();
   for (const a of alerts) if (a.symbol) syms.add(a.symbol);
-  const portfolioUsers = new Set(alerts.filter((a) => a.type === 'avg_cost' || a.type === 'portfolio').map((a) => a.user_id));
+  const portfolioUsers = new Set(alerts.filter((a) => a.type === 'avg_cost' || a.type === 'portfolio' || a.type === 'summary').map((a) => a.user_id));
   const tradesByUser: Record<string, PTrade[]> = {};
   if (portfolioUsers.size) {
     // page through: one request returns at most 1000 rows, and a cut-off list would give a wrong average cost
@@ -349,8 +357,15 @@ async function run(): Promise<Record<string, unknown>> {
   for (const [u, t] of Object.entries(tradesByUser)) portfolios[u] = computePortfolio(t);
 
   const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string } | null> = {};
-  const indicatorCache: Record<string, { closes: number[]; lastEnd: number | null }> = {};
+  const indicatorCache: Record<string, Bars> = {};
   let fired = 0;
+  const userSettings = async (u: string) => {
+    if (!(u in settingsCache)) {
+      const { data } = await db.from('user_settings').select('quiet_start, quiet_end, timezone').eq('user_id', u).maybeSingle();
+      settingsCache[u] = data;
+    }
+    return settingsCache[u];
+  };
 
   for (const a of alerts) {
     const e = toE(a);
@@ -396,6 +411,21 @@ async function run(): Promise<Record<string, unknown>> {
       ctx.portfolioPct = cost ? (pnl / cost) * 100 : 0;
     }
     if (a.type === 'market') ctx.minutesToOpen = mto;
+    if (a.type === 'summary') {
+      const st = await userSettings(a.user_id);
+      ctx.localMin = minutesOfDay(now, st?.timezone || 'Asia/Bangkok');
+      const p = portfolios[a.user_id];
+      if (!p) continue;
+      const rows: SummaryRow[] = [];
+      for (const h of Object.values(p.holdings)) {
+        if (h.qty <= 0) continue;
+        const q = quotes[h.symbol];
+        const f = h.symbol.startsWith('SET:') ? (usdThb ? 1 / usdThb : NaN) : 1;
+        if (!q || Number.isNaN(f)) continue;
+        rows.push({ symbol: h.symbol, value: h.qty * q.price * f, change: h.qty * (q.price - q.ref) * f, pct: q.ref ? ((q.price - q.ref) / q.ref) * 100 : 0 });
+      }
+      ctx.summary = portfolioSummary(rows) ?? undefined;
+    }
     if (a.type === 'indicator' && a.symbol && a.params.tf) {
       if (!barMayHaveClosed(a.params.tf, a.symbol, now)) continue;
       const key = `${a.symbol}|${a.params.tf}`;
@@ -404,7 +434,10 @@ async function run(): Promise<Record<string, unknown>> {
       // evaluate each bar once, in the minute after it closes (US daily: the pre-check already is that minute)
       if (lastEnd != null && !barClosedJustNow(lastEnd, now)) continue;
       if (closes.length < 3) continue;
-      if (a.params.indicator === 'rsi') {
+      if (a.params.indicator && !['rsi', 'ema_cross'].includes(a.params.indicator)) {
+        ctx.closes = closes;
+        ctx.volumes = indicatorCache[key].volumes;
+      } else if (a.params.indicator === 'rsi') {
         const r = rsiValues(closes, a.params.period ?? 14);
         const c = r[r.length - 1];
         const p = r[r.length - 2];
@@ -429,11 +462,7 @@ async function run(): Promise<Record<string, unknown>> {
     if (!r.fire || !r.message) continue;
 
     // quiet hours
-    if (!(a.user_id in settingsCache)) {
-      const { data } = await db.from('user_settings').select('quiet_start, quiet_end, timezone').eq('user_id', a.user_id).maybeSingle();
-      settingsCache[a.user_id] = data;
-    }
-    const st = settingsCache[a.user_id];
+    const st = await userSettings(a.user_id);
     const quiet = st ? inQuietHours(minutesOfDay(now, st.timezone || 'Asia/Bangkok'), hhmm(st.quiet_start), hhmm(st.quiet_end)) : false;
 
     const { data: won } = await db.rpc('_claim_alert', {
@@ -448,7 +477,7 @@ async function run(): Promise<Record<string, unknown>> {
     fired++;
     if (!quiet) {
       await sendPush(a.user_id, {
-        title: a.symbol ? `🔔 ${ticker(a.symbol)}` : '🔔 ChartPocket',
+        title: a.symbol ? `🔔 ${ticker(a.symbol)}` : a.type === 'summary' ? '📊 สรุปพอร์ตวันนี้' : '🔔 ChartPocket',
         body: a.note ? `${r.message} — ${a.note}` : r.message,
         symbol: a.symbol,
         tag: a.id,

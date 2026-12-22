@@ -11,7 +11,8 @@ export type EAlertType =
   | 'trailing'
   | 'indicator'
   | 'portfolio'
-  | 'market';
+  | 'market'
+  | 'summary';
 
 export interface EAlert {
   id: string;
@@ -22,7 +23,17 @@ export interface EAlert {
     price?: number;
     pct?: number;
     amount?: number;
-    indicator?: 'rsi' | 'ema_cross';
+    indicator?: BarIndicator;
+    tf?: string;
+    period?: number;
+    /** ma_cross: which average */
+    ma?: 'ema' | 'sma';
+    /** volume: multiple of the 20-bar average */
+    mult?: number;
+    /** breakout: highest / lowest close of this many earlier bars */
+    bars?: number;
+    /** summary: local time 'HH:MM' */
+    at?: string;
     below?: number;
     above?: number;
     fast?: number;
@@ -54,6 +65,8 @@ export function linePrice(l: AlertLine, t: number): number {
   return l.p1 + ((l.p2 - l.p1) * (t - l.t1)) / (l.t2 - l.t1);
 }
 
+export type BarIndicator = 'rsi' | 'ema_cross' | 'macd_cross' | 'ma_cross' | 'volume' | 'breakout';
+
 export interface EvalContext {
   /** current price of alert.symbol */
   price?: number;
@@ -69,6 +82,12 @@ export interface EvalContext {
   rsi?: [number, number];
   emaFast?: [number, number];
   emaSlow?: [number, number];
+  /** macd_cross / ma_cross / volume / breakout: closed bars, oldest to newest (last = the bar that just closed) */
+  closes?: number[];
+  volumes?: number[];
+  /** summary: minutes since local midnight in the user's timezone, and the text to send */
+  localMin?: number;
+  summary?: string;
   /** market: minutes until US market opens (negative = already open) */
   minutesToOpen?: number;
   now: number;
@@ -196,6 +215,12 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
           res.fire = true;
           res.message = `${sym} EMA ${a.params.fast} ตัดลงใต้ EMA ${a.params.slow}`;
         }
+      } else if (ctx.closes) {
+        const msg = barSignal(a.params, ctx.closes, ctx.volumes);
+        if (msg) {
+          res.fire = true;
+          res.message = `${sym} ${msg}`;
+        }
       }
       return res;
     }
@@ -227,8 +252,117 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
       }
       return res;
     }
+    case 'summary': {
+      const at = hhmmToMin(a.params.at);
+      if (at === null || ctx.localMin === undefined || !ctx.summary) return res;
+      // 2-minute window so a 1-minute cron cannot miss it; the cooldown stops a second send
+      const d = (ctx.localMin - at + 1440) % 1440;
+      if (d < 2) {
+        res.fire = true;
+        res.message = ctx.summary;
+      }
+      return res;
+    }
   }
   return res;
+}
+
+function hhmmToMin(t?: string): number | null {
+  const m = t ? /^(\d{1,2}):(\d{2})$/.exec(t) : null;
+  return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+}
+
+// small copies of the averages: this file stays dependency-free (it is shared with the Edge Function)
+function emaArr(v: number[], n: number): number[] {
+  const k = 2 / (n + 1);
+  const out: number[] = [];
+  v.forEach((x, i) => out.push(i ? x * k + out[i - 1] * (1 - k) : x));
+  return out;
+}
+const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
+
+/**
+ * Signal of a bar-based indicator alert on the bar that just closed (last of `closes`), or null.
+ * direction 'up' / 'down' limits it to one side; unset = either.
+ */
+export function barSignal(p: EAlert['params'], closes: number[], volumes?: number[]): string | null {
+  const n = closes.length;
+  const c = closes[n - 1];
+  const up = p.direction !== 'down';
+  const down = p.direction !== 'up';
+  const chg = n >= 2 ? ((c - closes[n - 2]) / closes[n - 2]) * 100 : 0;
+  const pct = `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%`;
+  const tf = p.tf ? ` · ${p.tf}` : '';
+  switch (p.indicator) {
+    case 'macd_cross': {
+      // EMA needs a run-in before it settles: ask for a few times the slow length
+      if (n < 26 * 3) return null;
+      const f = emaArr(closes, 12);
+      const s = emaArr(closes, 26);
+      const m = f.map((x, i) => x - s[i]);
+      const sig = emaArr(m, 9);
+      const d0 = m[n - 2] - sig[n - 2];
+      const d1 = m[n - 1] - sig[n - 1];
+      if (up && d0 <= 0 && d1 > 0) return `MACD ตัดขึ้นเหนือเส้น Signal${m[n - 1] < 0 ? ' (ใต้ศูนย์)' : ''}${tf}`;
+      if (down && d0 >= 0 && d1 < 0) return `MACD ตัดลงใต้เส้น Signal${m[n - 1] > 0 ? ' (เหนือศูนย์)' : ''}${tf}`;
+      return null;
+    }
+    case 'ma_cross': {
+      const len = p.period ?? 200;
+      if (n < len + 1 || (p.ma !== 'sma' && n < len * 2)) return null;
+      const avg = p.ma === 'sma' ? [mean(closes.slice(n - 1 - len, n - 1)), mean(closes.slice(n - len))] : emaArr(closes, len).slice(-2);
+      const name = `${p.ma === 'sma' ? 'SMA' : 'EMA'} ${len}`;
+      if (up && closes[n - 2] <= avg[0] && c > avg[1]) return `ปิดยืนเหนือ ${name} (${fmtNum(c)})${tf}`;
+      if (down && closes[n - 2] >= avg[0] && c < avg[1]) return `ปิดหลุดใต้ ${name} (${fmtNum(c)})${tf}`;
+      return null;
+    }
+    case 'volume': {
+      if (!volumes || volumes.length !== n || n < 21) return null;
+      const avg = mean(volumes.slice(n - 21, n - 1));
+      const x = avg > 0 ? volumes[n - 1] / avg : 0;
+      if (x < (p.mult ?? 3)) return null;
+      if ((chg >= 0 && !up) || (chg < 0 && !down)) return null;
+      return `วอลุ่มสูง ${x.toFixed(1)} เท่าของเฉลี่ย 20 แท่ง · ราคา ${pct}${tf}`;
+    }
+    case 'breakout': {
+      const len = p.bars ?? 50;
+      if (n < len + 1) return null;
+      const prev = closes.slice(n - 1 - len, n - 1);
+      if (up && c > Math.max(...prev)) return `ปิดสูงสุดในรอบ ${len} แท่ง (${fmtNum(c)})${tf}`;
+      if (down && c < Math.min(...prev)) return `ปิดต่ำสุดในรอบ ${len} แท่ง (${fmtNum(c)})${tf}`;
+      return null;
+    }
+  }
+  return null;
+}
+
+export interface SummaryRow {
+  symbol: string;
+  /** value and today's change, both USD */
+  value: number;
+  change: number;
+  /** today's change of the price, percent */
+  pct: number;
+}
+
+/** Daily portfolio summary text, or null with nothing held. */
+export function portfolioSummary(rows: SummaryRow[]): string | null {
+  if (!rows.length) return null;
+  const value = rows.reduce((s, r) => s + r.value, 0);
+  const change = rows.reduce((s, r) => s + r.change, 0);
+  const base = value - change;
+  const pct = base > 0 ? (change / base) * 100 : 0;
+  const money = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const sign = (x: number) => (x >= 0 ? '+' : '');
+  let out = `พอร์ต ${money(value)} · วันนี้ ${sign(change)}${money(change)} (${sign(pct)}${pct.toFixed(2)}%)`;
+  if (rows.length > 1) {
+    const by = [...rows].sort((a, b) => b.pct - a.pct);
+    const best = by[0];
+    const worst = by[by.length - 1];
+    if (best.pct > 0) out += ` · ขึ้นมากสุด ${shortSymbol(best.symbol)} +${best.pct.toFixed(2)}%`;
+    if (worst.pct < 0) out += ` · ลงมากสุด ${shortSymbol(worst.symbol)} ${worst.pct.toFixed(2)}%`;
+  }
+  return out;
 }
 
 /** Is `nowMin` (minutes since midnight) inside the quiet window [start, end)? Handles overnight. */

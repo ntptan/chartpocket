@@ -85,11 +85,12 @@ export type AlertType =
   | 'trailing'
   | 'indicator'
   | 'portfolio'
-  | 'market';
+  | 'market'
+  | 'summary';
 
 export interface Alert {
   id: string;
-  /** null for 'portfolio' and 'market' */
+  /** null for 'portfolio', 'market' and 'summary' */
   symbol: string | null;
   type: AlertType;
   params: AlertParams;
@@ -116,7 +117,15 @@ export interface AlertParams {
   /** portfolio: absolute P/L threshold in USD (signed) */
   amount?: number;
   /** indicator */
-  indicator?: 'rsi' | 'ema_cross';
+  indicator?: 'rsi' | 'ema_cross' | 'macd_cross' | 'ma_cross' | 'volume' | 'breakout';
+  /** ma_cross: which average (period = its length) */
+  ma?: 'ema' | 'sma';
+  /** volume: multiple of the 20-bar average */
+  mult?: number;
+  /** breakout: highest / lowest close of this many earlier bars */
+  bars?: number;
+  /** summary: local time 'HH:MM' */
+  at?: string;
   tf?: Timeframe;
   below?: number;
   above?: number;

@@ -29,8 +29,34 @@ const TYPE_LABEL: Record<AlertType, string> = {
   indicator: 'อินดิเคเตอร์',
   portfolio: 'กำไรทั้งพอร์ต',
   market: 'ตลาดเปิด',
+  summary: 'สรุปพอร์ตรายวัน',
 };
-const SERVER_ONLY: AlertType[] = ['indicator'];
+const SERVER_ONLY: AlertType[] = ['indicator', 'summary'];
+
+const IND_LABEL: [NonNullable<AlertParams['indicator']>, string][] = [
+  ['rsi', 'ระดับ RSI'],
+  ['ema_cross', 'EMA ตัดกัน'],
+  ['macd_cross', 'MACD ตัด Signal'],
+  ['ma_cross', 'ราคาตัดเส้นค่าเฉลี่ย'],
+  ['volume', 'วอลุ่มพุ่ง'],
+  ['breakout', 'ทำจุดสูง/ต่ำใหม่'],
+];
+const IND_DEFAULT: Record<NonNullable<AlertParams['indicator']>, Partial<AlertParams>> = {
+  rsi: { below: 30, period: 14 },
+  ema_cross: { fast: 50, slow: 200 },
+  macd_cross: {},
+  ma_cross: { ma: 'ema', period: 200 },
+  volume: { mult: 3 },
+  breakout: { bars: 50 },
+};
+const side = (p: AlertParams, up: string, down: string) => (p.direction === 'up' ? up : p.direction === 'down' ? down : `${up}/${down}`);
+
+/** % the price still has to move to hit a price / line alert (null = not a price level or no quote) */
+export function distancePct(a: Alert, price: number | undefined, nowSec = Date.now() / 1000): number | null {
+  if (!price || (a.type !== 'price' && a.type !== 'hline')) return null;
+  const level = a.params.line ? linePrice(a.params.line, nowSec) : a.params.price;
+  return level ? ((level - price) / price) * 100 : null;
+}
 
 export function describe(a: Alert): string {
   const p = a.params;
@@ -47,13 +73,26 @@ export function describe(a: Alert): string {
     case 'trailing':
       return `${s} ย่อลง ${p.pct}% จากจุดสูงสุด`;
     case 'indicator':
-      return p.indicator === 'rsi'
-        ? `${s} RSI(${p.period ?? 14}) ${p.below !== undefined ? `< ${p.below}` : `> ${p.above}`} · ${p.tf}`
-        : `${s} EMA ${p.fast}/${p.slow} ตัดกัน · ${p.tf}`;
+      switch (p.indicator) {
+        case 'rsi':
+          return `${s} RSI(${p.period ?? 14}) ${p.below !== undefined ? `< ${p.below}` : `> ${p.above}`} · ${p.tf}`;
+        case 'macd_cross':
+          return `${s} MACD ตัด${side(p, 'ขึ้น', 'ลง')} Signal · ${p.tf}`;
+        case 'ma_cross':
+          return `${s} ราคาปิด${side(p, 'ยืนเหนือ', 'หลุด')} ${p.ma === 'sma' ? 'SMA' : 'EMA'} ${p.period} · ${p.tf}`;
+        case 'volume':
+          return `${s} วอลุ่ม ≥ ${p.mult} เท่าของเฉลี่ย${p.direction ? ` (แท่ง${p.direction === 'up' ? 'เขียว' : 'แดง'})` : ''} · ${p.tf}`;
+        case 'breakout':
+          return `${s} ปิด${side(p, 'สูงสุด', 'ต่ำสุด')}ในรอบ ${p.bars} แท่ง · ${p.tf}`;
+        default:
+          return `${s} EMA ${p.fast}/${p.slow} ตัดกัน · ${p.tf}`;
+      }
     case 'portfolio':
       return p.amount !== undefined ? `กำไรทั้งพอร์ต ${p.amount >= 0 ? 'ถึง' : 'ติดลบถึง'} $${p.amount}` : `กำไรทั้งพอร์ต ${p.pct}%`;
     case 'market':
       return p.minutesBefore ? `ก่อนตลาด US เปิด ${p.minutesBefore} นาที` : 'ตลาด US เปิด';
+    case 'summary':
+      return `สรุปพอร์ตทุกวัน เวลา ${p.at}`;
   }
 }
 
@@ -75,7 +114,8 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
   const set = (p: Partial<Draft>) => setD({ ...d, ...p });
   const sp = (p: Partial<AlertParams>) => setD({ ...d, params: { ...d.params, ...p } });
   const num = (v: string) => (v === '' ? undefined : Number(v));
-  const needsSymbol = d.type !== 'portfolio' && d.type !== 'market';
+  const needsSymbol = d.type !== 'portfolio' && d.type !== 'market' && d.type !== 'summary';
+  const daily = d.type === 'market' || d.type === 'summary';
   const trades = usePortfolio((s) => s.trades);
   const avg = d.symbol ? computePortfolio(trades).holdings[d.symbol] : undefined;
 
@@ -92,7 +132,22 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       case 'trailing':
         return !!p.pct && p.pct > 0;
       case 'indicator':
-        return p.indicator === 'rsi' ? p.below !== undefined || p.above !== undefined : !!p.fast && !!p.slow;
+        switch (p.indicator) {
+          case 'rsi':
+            return p.below !== undefined || p.above !== undefined;
+          case 'macd_cross':
+            return true;
+          case 'ma_cross':
+            return !!p.period && p.period >= 2 && p.period <= 200;
+          case 'volume':
+            return !!p.mult && p.mult > 1;
+          case 'breakout':
+            return !!p.bars && p.bars >= 5 && p.bars <= 350;
+          default:
+            return !!p.fast && !!p.slow;
+        }
+      case 'summary':
+        return /^\d{2}:\d{2}$/.test(p.at ?? '');
       case 'portfolio':
         return p.amount !== undefined || p.pct !== undefined;
       case 'market':
@@ -106,8 +161,8 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       type: d.type,
       symbol: needsSymbol ? d.symbol : null,
       params: d.params,
-      repeat: d.type === 'market' ? 'every' : d.repeat,
-      cooldownMin: d.type === 'market' ? 600 : d.cooldownMin,
+      repeat: daily ? 'every' : d.repeat,
+      cooldownMin: daily ? 600 : d.cooldownMin,
       marketHoursOnly: d.marketHoursOnly,
       expiresAt: d.expires ? Date.parse(d.expires + 'T23:59:59') : undefined,
       note: d.note.trim() || undefined,
@@ -204,16 +259,12 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
 
       {d.type === 'indicator' && (
         <div className="space-y-3">
-          <div className="flex gap-2">
-            <button className={`chip ${d.params.indicator === 'rsi' ? 'chip-on' : ''}`} onClick={() => sp({ indicator: 'rsi', fast: undefined, slow: undefined })}>
-              ระดับ RSI
-            </button>
-            <button
-              className={`chip ${d.params.indicator === 'ema_cross' ? 'chip-on' : ''}`}
-              onClick={() => sp({ indicator: 'ema_cross', fast: 50, slow: 200, below: undefined, above: undefined })}
-            >
-              EMA ตัดกัน
-            </button>
+          <div className="flex flex-wrap gap-2">
+            {IND_LABEL.map(([k, t]) => (
+              <button key={k} className={`chip ${d.params.indicator === k ? 'chip-on' : ''}`} onClick={() => set({ params: { indicator: k, tf: d.params.tf, ...IND_DEFAULT[k] } })}>
+                {t}
+              </button>
+            ))}
           </div>
           <label className="block">
             <span className="label">Timeframe (ตรวจตอนแท่งเทียนปิด)</span>
@@ -223,6 +274,51 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
               ))}
             </select>
           </label>
+          {d.params.indicator === 'ma_cross' && (
+            <div className="grid grid-cols-2 gap-2">
+              <label>
+                <span className="label">เส้นค่าเฉลี่ย</span>
+                <select className="field" value={d.params.ma ?? 'ema'} onChange={(e) => sp({ ma: e.target.value as 'ema' | 'sma' })}>
+                  <option value="ema">EMA</option>
+                  <option value="sma">SMA</option>
+                </select>
+              </label>
+              <label>
+                <span className="label">จำนวนแท่ง (2–200)</span>
+                <input className="field num" inputMode="numeric" value={d.params.period ?? ''} onChange={(e) => sp({ period: num(e.target.value) })} />
+              </label>
+            </div>
+          )}
+          {d.params.indicator === 'volume' && (
+            <label className="block">
+              <span className="label">วอลุ่มแท่งที่ปิดสูงกว่าเฉลี่ย 20 แท่งกี่เท่า</span>
+              <input className="field num" inputMode="decimal" value={d.params.mult ?? ''} onChange={(e) => sp({ mult: num(e.target.value) })} />
+            </label>
+          )}
+          {d.params.indicator === 'breakout' && (
+            <label className="block">
+              <span className="label">ราคาปิดสูง/ต่ำสุดในรอบกี่แท่ง (1 ปี ≈ 252 แท่งของ 1d)</span>
+              <input className="field num" inputMode="numeric" value={d.params.bars ?? ''} onChange={(e) => sp({ bars: num(e.target.value) })} />
+            </label>
+          )}
+          {d.params.indicator && !['rsi', 'ema_cross'].includes(d.params.indicator) && (
+            <div>
+              <span className="label">{d.params.indicator === 'volume' ? 'แท่งที่วอลุ่มพุ่ง' : 'ทิศ'}</span>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    [undefined, 'ทั้งสองทาง'],
+                    ['up', d.params.indicator === 'volume' ? 'แท่งเขียว' : d.params.indicator === 'breakout' ? 'สูงสุดใหม่' : 'ขึ้น'],
+                    ['down', d.params.indicator === 'volume' ? 'แท่งแดง' : d.params.indicator === 'breakout' ? 'ต่ำสุดใหม่' : 'ลง'],
+                  ] as const
+                ).map(([v, t]) => (
+                  <button key={t} className={`chip ${d.params.direction === v ? 'chip-on' : ''}`} onClick={() => sp({ direction: v })}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {d.params.indicator === 'rsi' ? (
             <div className="grid grid-cols-2 gap-2">
               <label>
@@ -234,7 +330,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
                 <input className="field num" inputMode="decimal" value={d.params.above ?? ''} onChange={(e) => sp({ above: num(e.target.value) })} />
               </label>
             </div>
-          ) : (
+          ) : d.params.indicator === 'ema_cross' ? (
             <div className="grid grid-cols-2 gap-2">
               <label>
                 <span className="label">Fast EMA</span>
@@ -245,7 +341,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
                 <input className="field num" inputMode="decimal" value={d.params.slow ?? ''} onChange={(e) => sp({ slow: num(e.target.value) })} />
               </label>
             </div>
-          )}
+          ) : null}
           <p className="text-xs text-muted">แบบอินดิเคเตอร์ตรวจที่เซิร์ฟเวอร์ ต้องเข้าสู่ระบบ (ตั้งค่า) ก่อนจึงจะทำงาน</p>
         </div>
       )}
@@ -282,7 +378,17 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
         </label>
       )}
 
-      {d.type !== 'market' && (
+      {d.type === 'summary' && (
+        <div className="space-y-2">
+          <label className="block">
+            <span className="label">ส่งสรุปทุกวัน เวลา</span>
+            <input type="time" className="field" value={d.params.at ?? ''} onChange={(e) => sp({ at: e.target.value })} />
+          </label>
+          <p className="text-xs text-muted">มูลค่าพอร์ต กำไรขาดทุนวันนี้ และตัวที่ขึ้น/ลงมากสุด ส่งเป็นแจ้งเตือนมือถือตามเขตเวลาในตั้งค่า (ต้องเข้าสู่ระบบ)</p>
+        </div>
+      )}
+
+      {!daily && (
         <div className="grid grid-cols-2 gap-2">
           <label>
             <span className="label">เตือนกี่ครั้ง</span>
@@ -348,6 +454,8 @@ function defaultsFor(t: AlertType): AlertParams {
       return { amount: -500 };
     case 'market':
       return { minutesBefore: 5 };
+    case 'summary':
+      return { at: '08:00' };
   }
 }
 
@@ -438,6 +546,8 @@ const TEMPLATES: [string, string, Partial<Draft>][] = [
   ['ราคาลงถึง', 'เตือนเมื่อราคาลงมาถึงจุดที่จะซื้อ', { type: 'price' }],
   ['ขึ้นลงแรงวันนี้', 'เตือนเมื่อขยับเกิน 5% ในวันเดียว', { type: 'day_change' }],
   ['ก่อนตลาด US เปิด', 'เตือนก่อนเปิด 5 นาที ทุกวันทำการ', { type: 'market', symbol: null }],
+  ['สรุปพอร์ตทุกเช้า', 'มูลค่า กำไรวันนี้ ตัวขึ้นลงมากสุด 08:00', { type: 'summary', symbol: null }],
+  ['ทำจุดสูงสุดใหม่', 'ราคาปิดสูงสุดในรอบ 1 ปี (กราฟ 1d)', { type: 'indicator', params: { indicator: 'breakout', tf: '1d', bars: 252, direction: 'up' } }],
 ];
 
 export function AlertsPage() {
@@ -445,6 +555,7 @@ export function AlertsPage() {
   const all = useAlerts((s) => s.alerts);
   const events = useAlerts((s) => s.events);
   const tz = useSettings((s) => s.timezone);
+  const quotes = useUi((s) => s.quotes);
   const [tab, setTab] = useState<'active' | 'done' | 'history'>('active');
   const [form, setForm] = useState<{ draft: Draft; id?: string } | null>(null);
   const [del, setDel] = useState<string | null>(null);
@@ -481,15 +592,18 @@ export function AlertsPage() {
   const st = useAlerts.getState();
   const list = tab === 'active' ? active : done;
 
-  // group by symbol so one stock's alerts sit together
+  const dist = (a: Alert) => distancePct(a, a.symbol ? quotes[a.symbol]?.price : undefined);
+  // group by symbol so one stock's alerts sit together; nearest price level first
   const groups = useMemo(() => {
     const m = new Map<string, Alert[]>();
     for (const a of list) {
       const k = a.symbol ? shortName(a.symbol) : 'ทั้งพอร์ต / ตลาด';
       m.set(k, [...(m.get(k) ?? []), a]);
     }
+    const far = (a: Alert) => Math.abs(distancePct(a, a.symbol ? quotes[a.symbol]?.price : undefined) ?? Infinity);
+    for (const v of m.values()) v.sort((x, y) => far(x) - far(y));
     return [...m.entries()];
-  }, [list]);
+  }, [list, quotes]);
 
   const fromTemplate = (i: number) => {
     const [, , p] = TEMPLATES[i];
@@ -525,7 +639,7 @@ export function AlertsPage() {
             (tab === 'active' ? (
               <div className="mt-2">
                 <p className="mb-3 text-sm text-muted">ยังไม่มีการเตือน เริ่มจากแบบที่ใช้บ่อย:</p>
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
                   {TEMPLATES.map(([t, d], i) => (
                     <button key={t} className="min-h-[84px] rounded-2xl bg-panel p-3 text-left" onClick={() => fromTemplate(i)}>
                       <span className="block font-semibold">{t}</span>
@@ -548,6 +662,12 @@ export function AlertsPage() {
                       <button className="min-h-[60px] min-w-0 flex-1 py-2 text-left" onClick={() => setForm({ draft: draftFrom(a), id: a.id })}>
                         <span className="block truncate font-semibold">{describe(a)}</span>
                         <span className="block truncate text-xs text-muted">
+                          {tab === 'active' && dist(a) !== null && (
+                            <span className={`num font-semibold ${Math.abs(dist(a)!) < 1 ? 'text-accent-ink' : 'text-fg'}`} title="ราคาต้องขยับอีกเท่านี้จึงจะถึง">
+                              ห่าง {dist(a)! >= 0 ? '+' : ''}
+                              {dist(a)!.toFixed(2)}% ·{' '}
+                            </span>
+                          )}
                           {TYPE_LABEL[a.type]} · {a.repeat === 'every' ? `ทุกครั้ง (เว้น ${a.cooldownMin ?? 30} นาที)` : 'ครั้งเดียว'}
                           {a.lastTriggeredAt ? ` · เตือนเมื่อ ${fmtDateTimeTh(a.lastTriggeredAt, tz)}` : ''}
                           {a.note ? ` · ${a.note}` : ''}
