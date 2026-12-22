@@ -88,7 +88,7 @@ export function describe(a: Alert): string {
           return `${s} EMA ${p.fast}/${p.slow} ตัดกัน · ${p.tf}`;
       }
     case 'portfolio':
-      return p.amount !== undefined ? `กำไรทั้งพอร์ต ${p.amount >= 0 ? 'ถึง' : 'ติดลบถึง'} $${p.amount}` : `กำไรทั้งพอร์ต ${p.pct}%`;
+      return p.amount !== undefined ? `กำไรทั้งพอร์ต ${p.amount >= 0 ? 'ถึง' : 'ติดลบถึง'} $${p.amount}` : `${p.pct! >= 0 ? 'กำไร' : 'ขาดทุน'}ทั้งพอร์ตถึง ${Math.abs(p.pct!)}%`;
     case 'market':
       return p.minutesBefore ? `ก่อนตลาด US เปิด ${p.minutesBefore} นาที` : 'ตลาด US เปิด';
     case 'summary':
@@ -149,7 +149,7 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       case 'summary':
         return /^\d{2}:\d{2}$/.test(p.at ?? '');
       case 'portfolio':
-        return p.amount !== undefined || p.pct !== undefined;
+        return !!p.pct || p.amount !== undefined;
       case 'market':
         return true;
     }
@@ -347,31 +347,11 @@ function AlertForm({ initial, editId, onDone }: { initial: Draft; editId?: strin
       )}
 
       {d.type === 'portfolio' && (
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            <span className="label">กำไรรวมถึง (USD)</span>
-            <input
-              className="field num"
-              inputMode="decimal"
-              placeholder="-500"
-              value={d.params.amount ?? ''}
-              onChange={(e) => sp({ amount: num(e.target.value), pct: undefined })}
-            />
-          </label>
-          <label>
-            <span className="label">หรือถึง (% ของทุน)</span>
-            <input
-              className="field num"
-              inputMode="decimal"
-              placeholder="-10"
-              value={d.params.pct ?? ''}
-              onChange={(e) => sp({ pct: num(e.target.value), amount: undefined })}
-            />
-          </label>
-          <p className="col-span-2 text-xs text-muted">
-            กำไร/ขาดทุนรวมทั้งพอร์ต (ที่ยังถือ + ที่ขายไปแล้ว) เป็นดอลลาร์ หรือเป็น % ของเงินทุน — ใส่ค่าติดลบ = เตือนเมื่อขาดทุนถึง เช่น -500 = ขาดทุนรวม $500 · ใส่ช่องเดียว
-          </p>
-        </div>
+        <label className="block">
+          <span className="label">กำไร / ขาดทุนรวมทั้งพอร์ตถึง (% ของเงินทุน)</span>
+          <input className="field num" inputMode="decimal" placeholder="-10" value={d.params.pct ?? ''} onChange={(e) => sp({ pct: num(e.target.value), amount: undefined })} />
+          <span className="mt-1 block text-xs text-muted">ใส่ค่าบวก = เตือนเมื่อกำไรถึง เช่น 20 · ค่าติดลบ = เตือนเมื่อขาดทุนถึง เช่น -10 (นับทั้งที่ยังถือและที่ขายไปแล้ว)</span>
+        </label>
       )}
 
       {d.type === 'market' && (
@@ -454,7 +434,7 @@ function defaultsFor(t: AlertType): AlertParams {
     case 'indicator':
       return { indicator: 'rsi', tf: '1h', below: 30, period: 14 };
     case 'portfolio':
-      return { amount: -500 };
+      return { pct: -10 };
     case 'market':
       return { minutesBefore: 5 };
     case 'summary':

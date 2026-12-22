@@ -235,7 +235,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
         const dir = a.params.pct >= 0 ? 'up' : 'down';
         if (crossed(a.lastPrice, ctx.portfolioPct, a.params.pct, dir)) {
           res.fire = true;
-          res.message = `กำไรทั้งพอร์ตถึง ${ctx.portfolioPct.toFixed(2)}%`;
+          res.message = `${a.params.pct >= 0 ? 'กำไร' : 'ขาดทุน'}ทั้งพอร์ตถึง ${Math.abs(ctx.portfolioPct).toFixed(2)}%`;
         }
         res.lastPrice = ctx.portfolioPct;
       }
