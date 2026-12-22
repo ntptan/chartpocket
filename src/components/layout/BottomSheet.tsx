@@ -12,6 +12,15 @@ interface Props {
   tall?: boolean;
 }
 
+const NO_KEYBOARD = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file']);
+/** Is a field that brings up the on-screen keyboard focused? */
+function typing(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  if (el instanceof HTMLInputElement) return !NO_KEYBOARD.has(el.type);
+  return el instanceof HTMLTextAreaElement || el.isContentEditable;
+}
+
 /** The part of the screen not covered by the on-screen keyboard (iOS pans the page instead of resizing it). */
 function useVisibleArea() {
   const [area, setArea] = useState<{ top: number; height: number } | null>(null);
@@ -19,16 +28,23 @@ function useVisibleArea() {
     const vv = window.visualViewport;
     if (!vv) return;
     const update = () => {
-      // keyboard closed → fill the screen normally
-      if (vv.height >= window.innerHeight - 1 && vv.offsetTop === 0) return setArea(null);
+      // keyboard closed → fill the screen normally. iOS can keep a stale smaller visualViewport after the
+      // keyboard closes (the sheet then ended mid-screen), so only a focused text field counts as "keyboard open"
+      if (!typing() || (vv.height >= window.innerHeight - 1 && vv.offsetTop === 0)) return setArea(null);
       setArea({ top: vv.offsetTop, height: vv.height });
     };
+    // focusout fires before the next element is focused: check once focus has settled
+    const later = () => setTimeout(update, 50);
     update();
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', later);
     return () => {
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', later);
       // iOS can leave the page panned after the keyboard closes
       window.scrollTo(0, 0);
     };
