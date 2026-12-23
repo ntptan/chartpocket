@@ -122,7 +122,7 @@ export function checkTimers(): void {
     }
     if (complete) {
       for (const a of port) {
-        const r = evaluateAlert(toE(a), { portfolioPnl: pnl, portfolioPct: cost ? (pnl / cost) * 100 : 0, now });
+        const r = evaluateAlert(toE(a), { portfolioPnl: pnl, portfolioPct: cost ? (pnl / cost) * 100 : 0, now, thb: useSettings.getState().displayCcy === 'THB' ? (lastUsdThb() ?? undefined) : undefined });
         useAlerts.getState().patchState(a.id, { lastPrice: r.lastPrice });
         if (r.fire && r.message) void fire(a, r.message);
       }

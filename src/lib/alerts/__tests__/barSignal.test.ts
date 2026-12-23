@@ -60,5 +60,6 @@ describe('summary alert', () => {
     ])!;
     expect(t).toBe('พอร์ต $2,000 · วันนี้ +$0 (+0.00%) · ขึ้นมากสุด BTCUSDT +10.00% · ลงมากสุด NVDA -10.00%');
     expect(portfolioSummary([{ symbol: 'US:A', value: 90, change: -10, pct: -10 }])).toBe('พอร์ต $90 · วันนี้ -$10 (-10.00%)');
+    expect(portfolioSummary([{ symbol: 'US:A', value: 90, change: -10, pct: -10 }], 33)).toBe('พอร์ต ฿2,970 · วันนี้ -฿330 (-10.00%)');
   });
 });

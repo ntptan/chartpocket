@@ -356,12 +356,12 @@ async function run(): Promise<Record<string, unknown>> {
   const portfolios: Record<string, ReturnType<typeof computePortfolio>> = {};
   for (const [u, t] of Object.entries(tradesByUser)) portfolios[u] = computePortfolio(t);
 
-  const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string } | null> = {};
+  const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string; display_ccy?: string | null } | null> = {};
   const indicatorCache: Record<string, Bars> = {};
   let fired = 0;
   const userSettings = async (u: string) => {
     if (!(u in settingsCache)) {
-      const { data } = await db.from('user_settings').select('quiet_start, quiet_end, timezone').eq('user_id', u).maybeSingle();
+      const { data } = await db.from('user_settings').select('quiet_start, quiet_end, timezone, display_ccy').eq('user_id', u).maybeSingle();
       settingsCache[u] = data;
     }
     return settingsCache[u];
@@ -408,6 +408,7 @@ async function run(): Promise<Record<string, unknown>> {
       }
       if (!complete) continue;
       ctx.portfolioPnl = pnl;
+      if (a.params.amount !== undefined && usdThb && (await userSettings(a.user_id))?.display_ccy === 'THB') ctx.thb = usdThb;
       ctx.portfolioPct = cost ? (pnl / cost) * 100 : 0;
     }
     if (a.type === 'market') ctx.minutesToOpen = mto;
@@ -424,7 +425,7 @@ async function run(): Promise<Record<string, unknown>> {
         if (!q || Number.isNaN(f)) continue;
         rows.push({ symbol: h.symbol, value: h.qty * q.price * f, change: h.qty * (q.price - q.ref) * f, pct: q.ref ? ((q.price - q.ref) / q.ref) * 100 : 0 });
       }
-      ctx.summary = portfolioSummary(rows) ?? undefined;
+      ctx.summary = portfolioSummary(rows, st?.display_ccy === 'THB' && usdThb ? usdThb : undefined) ?? undefined;
     }
     if (a.type === 'indicator' && a.symbol && a.params.tf) {
       if (!barMayHaveClosed(a.params.tf, a.symbol, now)) continue;

@@ -87,6 +87,8 @@ export interface EvalContext {
   /** summary: minutes since local midnight in the user's timezone, and the text to send */
   localMin?: number;
   summary?: string;
+  /** baht per USD when the user shows money in baht (portfolio-level amounts only) */
+  thb?: number;
   /** market: minutes until US market opens (negative = already open) */
   minutesToOpen?: number;
   now: number;
@@ -228,7 +230,7 @@ export function evaluateAlert(a: EAlert, ctx: EvalContext): EvalResult {
         const dir = a.params.amount >= 0 ? 'up' : 'down';
         if (crossed(a.lastPrice, ctx.portfolioPnl, a.params.amount, dir)) {
           res.fire = true;
-          res.message = `กำไรทั้งพอร์ตถึง ${fmtNum(ctx.portfolioPnl)} USD`;
+          res.message = `กำไรทั้งพอร์ตถึง ${cash(ctx.portfolioPnl, ctx.thb)}`;
         }
         res.lastPrice = ctx.portfolioPnl;
       } else if (a.params.pct !== undefined && ctx.portfolioPct !== undefined) {
@@ -345,13 +347,19 @@ export interface SummaryRow {
 }
 
 /** Daily portfolio summary text, or null with nothing held. */
-export function portfolioSummary(rows: SummaryRow[]): string | null {
+/** USD amount as $1,234 — or ฿41,000 when `thb` (baht per USD) is given. */
+export function cash(usd: number, thb?: number): string {
+  const x = thb ? usd * thb : usd;
+  return `${x < 0 ? '-' : ''}${thb ? '฿' : '$'}${Math.abs(x).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+}
+
+export function portfolioSummary(rows: SummaryRow[], thb?: number): string | null {
   if (!rows.length) return null;
   const value = rows.reduce((s, r) => s + r.value, 0);
   const change = rows.reduce((s, r) => s + r.change, 0);
   const base = value - change;
   const pct = base > 0 ? (change / base) * 100 : 0;
-  const money = (x: number) => `${x < 0 ? '-' : ''}$${Math.abs(x).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const money = (x: number) => cash(x, thb);
   const sign = (x: number) => (x >= 0 ? '+' : '');
   let out = `พอร์ต ${money(value)} · วันนี้ ${sign(change)}${money(change)} (${sign(pct)}${pct.toFixed(2)}%)`;
   if (rows.length > 1) {

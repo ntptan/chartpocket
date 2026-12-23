@@ -60,6 +60,7 @@ async function pushChanged(): Promise<void> {
         quiet_end: st.quietEnd || null,
         timezone: st.timezone,
         holdings_in_watchlist: st.holdingsInWatchlist,
+        display_ccy: st.displayCcy,
         updated_at: ts(st.updatedAt),
       },
     ]);
@@ -149,9 +150,13 @@ export async function pullAll(): Promise<void> {
           quietEnd: (s.data.quiet_end as string | null)?.slice(0, 5) ?? '',
           timezone: (s.data.timezone as string) ?? 'Asia/Bangkok',
           holdingsInWatchlist: s.data.holdings_in_watchlist as boolean,
+          ...(s.data.display_ccy === 'THB' || s.data.display_ccy === 'USD' ? { displayCcy: s.data.display_ccy } : {}),
           updatedAt: rt,
         });
         pushed['__settings'] = rt;
+      } else if (s.data.display_ccy !== useSettings.getState().displayCcy) {
+        // older builds never sent display_ccy: send this device's choice
+        pushed['__settings'] = 0;
       }
       const ct = ms(s.data.chart_prefs_at as string | null) ?? 0;
       if (ct > useChart.getState().prefsAt && s.data.chart_prefs) {
