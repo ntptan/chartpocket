@@ -11,7 +11,7 @@ import { Icon } from '../common/Icon';
 import { setSlot } from '../chart/MiniChart';
 
 /** Search box + results list, reusable inside other forms. */
-/** `first`: ids listed on top while the box is empty (e.g. stocks you hold, when selling) */
+/** `first`: ids listed on top while the box is empty (e.g. stocks you hold, when selling); the watchlist follows */
 export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean; first?: string[] }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SymbolInfo[]>([]);
@@ -28,7 +28,8 @@ export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s:
       searchAll(q)
         .then(({ results, errors }) => {
           if (n !== seq.current) return;
-          const top = q.trim() ? [] : (first ?? []).map((id) => results.find((r) => r.id === id) ?? info(id));
+          const ids = [...new Set([...(first ?? []), ...useWatchlist.getState().symbols])]; // starred ones next, in watchlist order
+          const top = q.trim() ? [] : ids.map((id) => results.find((r) => r.id === id) ?? info(id));
           setRes([...top, ...results.filter((r) => !top.some((t) => t.id === r.id))]);
           setErr(errors[0] ?? '');
         })
