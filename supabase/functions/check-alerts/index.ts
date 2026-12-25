@@ -336,8 +336,8 @@ async function run(): Promise<Record<string, unknown>> {
     alpacaQuotes(all.filter((s) => s.startsWith('US:'))),
     // Thai stocks: always Yahoo (.BK)
     thSyms.length ? yahooQuotes(thSyms) : Promise.resolve([]),
-    // baht → USD for portfolio totals that hold Thai stocks
-    thSyms.length ? yahooUsdThb() : Promise.resolve(null),
+    // baht → USD for portfolio totals that hold Thai stocks, and for amounts shown in baht
+    thSyms.length || alerts.some((a) => a.type === 'summary' || a.type === 'portfolio') ? yahooUsdThb() : Promise.resolve(null),
   ]);
   const quotes: Record<string, Quote> = { ...(cq.status === 'fulfilled' ? cq.value : {}), ...(uq.status === 'fulfilled' ? uq.value : {}) };
   // newest Thai trade: none today after the open = holiday (prices are yesterday's)
