@@ -37,6 +37,7 @@ interface Props {
 }
 
 const CCY_KEY = 'cp-trade-ccy';
+const BY_KEY = 'cp-trade-by';
 
 const str = (n: number | undefined) => (n === undefined || n === null ? '' : String(n));
 // number fields: shown with thousands commas, kept as plain digits (n() strips commas anyway)
@@ -72,6 +73,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   const [fxTouched, setFxTouched] = useState(!!initial?.fxRate);
   const [qtyTouched, setQtyTouched] = useState(initial?.qty != null);
   const [thbNow, setThbNow] = useState<number | null>(null);
+  // buy/sell: type the cash instead of the quantity · opening: type the total cost instead of the average
+  const [byAmt, setByAmt] = useState(() => !editId && !budget && localStorage.getItem(BY_KEY) === 'amt');
+  const [amount, setAmount] = useState('');
   // crypto / US prices can be typed in baht (e.g. bought on a Thai exchange): saved as USD ÷ the rate, rate kept on the trade
   const [inThb, setInThb] = useState(() => !editId && localStorage.getItem(CCY_KEY) === 'THB');
   const thb = inThb && !!symbol && !isSET(symbol);
@@ -164,11 +168,34 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     );
 
   const n = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/,/g, '')));
-  const q = n(qty) ?? 0;
+  const opening = mode === 'opening';
+  const trade = type === 'buy' || type === 'sell';
+  const useAmt = byAmt && trade;
+  const amtN = n(amount) ?? 0;
+  const prT = n(price) ?? 0; // in the typed currency, like amount and fee
+  // amount = the cash that moved, as in "จ่ายรวม / ได้รับรวม": buy includes the fee, sell is after it
+  const sideFee = (type === 'sell' ? -1 : 1) * (n(fee) ?? 0);
+  const q = useAmt && !opening ? (prT > 0 && amtN > sideFee ? +((amtN - sideFee) / prT).toPrecision(10) : 0) : (n(qty) ?? 0);
   const rateN = n(fxRate) ?? 0;
   // typed amounts → the symbol's own currency (USD/USDT)
   const own = (v: number | undefined) => (v === undefined || !thb ? v : rateN > 0 ? v / rateN : undefined);
-  const pr = own(n(price)) ?? 0;
+  const prTyped = useAmt && opening ? (q > 0 && amtN > 0 ? amtN / q : undefined) : n(price);
+  const pr = own(prTyped) ?? 0;
+  const cur = isSET(symbol) || thb ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT';
+  const unit = !symbol ? '' : isStock(symbol) ? 'หุ้น' : shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '');
+  const money = (v: number) => String(+v.toFixed(2));
+  const switchBy = (b: boolean) => {
+    if (b === byAmt) return;
+    setByAmt(b);
+    localStorage.setItem(BY_KEY, b ? 'amt' : 'qty');
+    // carry over what's typed so far
+    if (b) setAmount(q > 0 && (opening ? (prTyped ?? 0) : prT) > 0 ? money(opening ? q * (prTyped ?? 0) : q * prT + sideFee) : '');
+    else if (opening) setPrice(prTyped ? fix(prTyped, thb || isSET(symbol)) : '');
+    else {
+      setQty(q > 0 ? String(q) : '');
+      setQtyTouched(q > 0);
+    }
+  };
   const feeN = own(n(fee)) ?? 0;
   const held = symbol ? qtyHeldAt(trades, symbol, date, editId) : 0;
   const prior = symbol && type === 'sell' ? trades.filter((t) => t.id !== editId && t.date <= date) : [];
@@ -187,6 +214,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   let error = '';
   if (!symbol) error = 'เลือกหุ้นก่อน';
   else if (thb && !(rateN > 0)) error = 'ใส่เรตบาทต่อ 1 USD';
+  else if (useAmt && !opening && !(prT > 0)) error = 'ใส่ราคาก่อน แอปจะคำนวณจำนวนให้';
+  else if (useAmt && !opening && !(q > 0)) error = sideFee > 0 ? 'ใส่จำนวนเงินมากกว่าค่าธรรมเนียม' : 'ใส่จำนวนเงินมากกว่า 0';
+  else if (useAmt && opening && !(amtN > 0) && q > 0) error = 'ใส่ทุนรวม';
   else if ((type === 'buy' || type === 'sell') && !(q > 0)) error = 'ใส่จำนวนมากกว่า 0';
   else if ((type === 'buy' || type === 'sell') && !(pr > 0)) error = 'ใส่ราคามากกว่า 0';
   else if (type === 'sell' && q > held + 1e-9) error = `วันที่ ${fmtDateTh(date)} คุณมีอยู่แค่ ${fmtQty(held)}`;
@@ -264,6 +294,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
                   <button key={pct} className="min-h-9 rounded-lg bg-panel2 text-xs font-semibold" onClick={() => {
                       setQty(String(+((held * pct) / 100).toPrecision(10)));
                       setQtyTouched(true);
+                      setByAmt(false);
                     }}>
                     {pct === 100 ? 'ทั้งหมด' : `${pct}%`}
                   </button>
@@ -310,6 +341,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
                   setPrice(conv(price));
                   setFee(conv(fee));
                   setTax(conv(tax));
+                  setAmount(conv(amount));
                 }}
               >
                 {b ? 'บาท (฿)' : isUS(symbol) ? 'USD ($)' : 'USDT ($)'}
@@ -319,8 +351,37 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
         </div>
       )}
 
+      {symbol && trade && (
+        <div>
+          <span className="label">{opening ? 'ใส่ทุนเป็น' : 'ใส่เป็น'}</span>
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-panel2 p-1" role="group" aria-label={opening ? 'ใส่ทุนเป็น' : 'ใส่จำนวนหรือเงิน'}>
+            {([false, true] as const).map((b) => (
+              <button
+                key={String(b)}
+                type="button"
+                aria-pressed={byAmt === b}
+                className={`min-h-10 rounded-lg text-[13px] font-semibold ${byAmt === b ? 'bg-panel text-fg shadow-sm' : 'text-muted'}`}
+                onClick={() => switchBy(b)}
+              >
+                {opening ? (b ? 'ทุนรวม' : 'ราคาทุนเฉลี่ย') : b ? `จำนวนเงิน (${cur})` : `จำนวน ${unit}`}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {type !== 'fee' && (
         <div className="grid grid-cols-2 gap-2">
+          {useAmt && !opening ? (
+            <label>
+              <span className="label">{type === 'sell' ? 'ได้รับรวม' : 'จ่ายรวม'} ({cur})</span>
+              <input className="field num" inputMode="decimal" placeholder="0" value={group(amount)} onChange={(e) => setAmount(clean(e.target.value))} />
+              <span className="mt-1 block text-[11px] text-muted">
+                {q > 0 ? `≈ ${fmtQty(q)} ${unit}` : 'คำนวณจำนวนจากราคา'}
+                {sideFee !== 0 && (type === 'sell' ? ' · หักค่าธรรมเนียมแล้ว' : ' · รวมค่าธรรมเนียมแล้ว')}
+              </span>
+            </label>
+          ) : (
           <label>
             <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : `จำนวน${!symbol ? '' : isStock(symbol) ? ' (หุ้น)' : ` (${shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '')})`}`}</span>
             <input
@@ -335,10 +396,17 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
             />
             {budget && !qtyTouched && <span className="mt-1 block text-[11px] text-muted">คำนวณจากงบ {budget.amount.toLocaleString('en-US')} {budget.currency === 'THB' ? 'บาท' : 'USD'}</span>}
           </label>
-          {type !== 'split' && (
+          )}
+          {useAmt && opening ? (
+            <label>
+              <span className="label">ทุนรวม ({cur})</span>
+              <input className="field num" inputMode="decimal" placeholder="0" value={group(amount)} onChange={(e) => setAmount(clean(e.target.value))} />
+              {prTyped ? <span className="mt-1 block text-[11px] text-muted">≈ ทุนเฉลี่ย {fmtPrice(prTyped)}</span> : null}
+            </label>
+          ) : type !== 'split' && (
             <label>
               <span className="label">
-                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({isSET(symbol) || thb ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT'})
+                {mode === 'opening' ? 'ราคาทุนเฉลี่ย' : type === 'dividend' ? (q > 0 ? 'ต่อหุ้น' : 'ยอดรวม') : 'ราคา'} ({cur})
               </span>
               <input
                 className="field num"
