@@ -247,7 +247,7 @@ function ReturnStrip({ ret, endValue }: { ret: ReturnType<typeof useReturns>; en
   const show = (r: number | null) => (r == null ? null : short ? periodRate(r, ret.span) : r);
   const mine = show(ret.mine);
   const theirs = show(ret.theirs);
-  const label = short ? `ตั้งแต่เริ่ม (${ret.span} วัน)` : 'ผลตอบแทนต่อปี';
+  const label = short ? `ตั้งแต่เริ่ม ${ret.span} วัน` : 'ต่อปี (XIRR)';
   return (
     <div className="mt-2 rounded-xl bg-panel2 p-3">
       <div className="grid grid-cols-2 gap-2">
@@ -262,7 +262,7 @@ function ReturnStrip({ ret, endValue }: { ret: ReturnType<typeof useReturns>; en
       </div>
       {ret.bench && ret.bEnd != null && (
         <p className="num mt-1 text-xs text-muted">
-          เงินก้อนเดียวกัน วันเดียวกัน ซื้อ {benchName(ret.bench)} แทน ตอนนี้จะมี {money(ret.bEnd)} ·{' '}
+          ถ้าเงินก้อนเดียวกันซื้อ {benchName(ret.bench)} จะมี {money(ret.bEnd)} ·{' '}
           <span className={pnlClass(endValue - ret.bEnd)}>{endValue >= ret.bEnd ? 'คุณชนะ' : 'คุณตาม'} {money(Math.abs(endValue - ret.bEnd))}</span>
         </p>
       )}
@@ -274,7 +274,6 @@ function ReturnStrip({ ret, endValue }: { ret: ReturnType<typeof useReturns>; en
           </button>
         ))}
       </div>
-      <p className="mt-1.5 text-[11px] text-muted">คิดแบบ XIRR: นับจังหวะเงินเข้าออกจริง (ซื้อ ขาย ปันผล) จึงเหมาะกับการ DCA กว่า % กำไรธรรมดา</p>
     </div>
   );
 }

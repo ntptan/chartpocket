@@ -496,7 +496,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
             })}
           </div>
           <input className="field mt-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder={type === 'buy' ? 'แผน: เป้าขาย / จุดตัดขาดทุน / ทำไมซื้อ' : 'ทำไมขาย / ได้บทเรียนอะไร'} aria-label="โน้ต" />
-          <p className="mt-1 text-xs text-muted">ดูอัตราชนะแยกตามเหตุผลได้ที่ พอร์ต → สรุป</p>
+          <p className="mt-1 text-xs text-muted">ดูว่าเหตุผลไหนได้ผลที่ พอร์ต → สถิติ</p>
         </div>
       )}
 

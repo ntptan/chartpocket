@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDesktop } from '../../lib/hooks/useDesktop';
 import { reasonStats } from '../../lib/portfolio/plan';
 import type { Trade, TradeType } from '../../types';
 import { usePortfolio } from '../../store/portfolioStore';
@@ -20,7 +21,7 @@ import { PortfolioGrowth, SymbolGrowth } from './Growth';
 import { useDca } from '../../store/dcaStore';
 import { DividendCalendar, EventsCalendar, GoalCard, TargetCard, YearDetail } from './Plan';
 
-type Tab = 'holdings' | 'dca' | 'history' | 'summary';
+type Tab = 'holdings' | 'growth' | 'plan' | 'stats' | 'history';
 type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
 
 export const TYPE_TH: Record<TradeType, string> = { buy: 'ซื้อ', sell: 'ขาย', dividend: 'ปันผล', split: 'แตกหุ้น', fee: 'ค่าธรรมเนียม' };
@@ -867,6 +868,9 @@ export function PortfolioPage() {
   const { res, rows } = usePortfolioView();
   const thbRate = useUsdThb();
   const [tab, setTab] = useState<Tab>('holdings');
+  const desk = useDesktop();
+  // computer: the growth chart sits beside the summary, no tab for it
+  const shown: Tab = desk && tab === 'growth' ? 'holdings' : tab;
   const [form, setForm] = useState<FormState | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [del, setDel] = useState<string | null>(null);
@@ -877,7 +881,7 @@ export function PortfolioPage() {
     if (arg?.form) setForm(arg.form as FormState);
     if (arg?.detail) setDetail(String(arg.detail));
     if (arg?.dca) {
-      setTab('dca');
+      setTab('plan');
       setDcaOpen(String(arg.dca));
     }
   }, [arg]);
@@ -906,13 +910,14 @@ export function PortfolioPage() {
       <div className={rows.length ? 'lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start lg:gap-5' : ''}>
         <div>
           <Hero />
-          <GoalCard compact />
-          <TargetCard compact />
-          <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
+          <QuickActions onForm={setForm} onDca={() => setTab('plan')} />
+          {/* things to act on today */}
           <DcaDueCards onBuy={buyDca} />
+          <TargetCard compact />
+          <GoalCard compact />
         </div>
-        {rows.length > 0 && (
-          <section className="mt-3 rounded-[22px] bg-panel p-4 pt-3 lg:mt-0">
+        {rows.length > 0 && desk && (
+          <section className="rounded-[22px] bg-panel p-4 pt-3">
             <h2 className="font-semibold">การเติบโตของพอร์ต</h2>
             <PortfolioGrowth />
           </section>
@@ -920,13 +925,14 @@ export function PortfolioPage() {
       </div>
       <div className="mt-5">
         <Tabs
-          value={tab}
+          value={shown}
           onChange={setTab}
           items={[
-            ['holdings', 'หุ้นที่ถือ'],
-            ['dca', 'DCA'],
+            ['holdings', 'ถืออยู่'],
+            ...(desk ? [] : ([['growth', 'เติบโต']] as [Tab, string][])),
+            ['plan', 'วางแผน'],
+            ['stats', 'สถิติ'],
             ['history', 'ประวัติ'],
-            ['summary', 'สรุป'],
           ]}
         />
       </div>
@@ -935,10 +941,28 @@ export function PortfolioPage() {
           มี {res.errors.length} รายการที่คำนวณไม่ได้ (เช่น ขายมากกว่าที่มี) — ตรวจดูในแท็บประวัติ
         </div>
       )}
-      {tab === 'holdings' && <Holdings onOpen={setDetail} />}
-      {tab === 'dca' && <DcaTab onBuy={buyDca} openId={dcaOpen} onOpened={() => setDcaOpen(null)} />}
-      {tab === 'history' && <History onForm={setForm} />}
-      {tab === 'summary' && (
+      {shown === 'holdings' && <Holdings onOpen={setDetail} />}
+      {shown === 'growth' && (rows.length ? <PortfolioGrowth /> : <p className="py-6 text-center text-sm text-muted">ยังไม่มีหุ้นในพอร์ต</p>)}
+      {shown === 'plan' && (
+        <>
+          <DcaTab onBuy={buyDca} openId={dcaOpen} onOpened={() => setDcaOpen(null)} />
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+            <div>
+              <SectionHead>เป้าหมายพอร์ต</SectionHead>
+              <GoalCard />
+              <SectionHead>สัดส่วนเป้าหมาย</SectionHead>
+              <TargetCard />
+            </div>
+            <div>
+              <SectionHead>วันประกาศงบ / ขึ้น XD</SectionHead>
+              <EventsCalendar />
+              <SectionHead>ปันผล 12 เดือนข้างหน้า</SectionHead>
+              <DividendCalendar />
+            </div>
+          </div>
+        </>
+      )}
+      {shown === 'stats' && (
         <>
           <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
             <div>
@@ -951,31 +975,12 @@ export function PortfolioPage() {
               <ReasonStatsCard />
             </div>
           </div>
-          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
-            <div>
-              <SectionHead>เป้าหมายพอร์ต</SectionHead>
-              <GoalCard />
-            </div>
-            <div>
-              <SectionHead>ปฏิทินปันผล 12 เดือนข้างหน้า</SectionHead>
-              <DividendCalendar />
-            </div>
-          </div>
-          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
-            <div>
-              <SectionHead>สัดส่วนเป้าหมาย</SectionHead>
-              <TargetCard />
-            </div>
-            <div>
-              <SectionHead>วันประกาศงบ / ขึ้น XD</SectionHead>
-              <EventsCalendar />
-            </div>
-          </div>
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
           <Years />
           <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>
         </>
       )}
+      {shown === 'history' && <History onForm={setForm} />}
 
       {detail && !form && <HoldingSheet symbol={detail} onClose={() => setDetail(null)} onForm={setForm} />}
       {form && (

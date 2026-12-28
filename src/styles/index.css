@@ -279,7 +279,7 @@ summary:focus-visible {
   .btn-danger:hover:not(:disabled) {
     filter: brightness(1.08);
   }
-  .chip:hover {
+  .chip:hover:not(.chip-on) {
     color: var(--fg);
   }
   * {

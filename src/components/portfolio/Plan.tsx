@@ -390,7 +390,7 @@ export function TargetCard({ compact = false }: { compact?: boolean }) {
     return (
       <>
         <button className="flex min-h-12 w-full items-center gap-2 rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted" onClick={() => setEdit(true)}>
-          <Icon name="target" size={18} /> ตั้งสัดส่วนเป้าหมาย เช่น หุ้น US 60% · คริปโต 40%
+          <Icon name="target" size={18} /> ตั้งสัดส่วนเป้าหมายรายตัว เช่น AAPL 60% · BTC 40%
         </button>
         {edit && <TargetEditor onClose={() => setEdit(false)} />}
       </>
@@ -477,7 +477,7 @@ export function EventsCalendar() {
           );
         })}
       </ul>
-      <p className="mt-1.5 text-xs text-muted">ต้องถือหุ้นก่อนวัน XD จึงได้ปันผลรอบนั้น · ยอดปันผลคาดจากรอบล่าสุด ก่อนหักภาษี · เปิดแจ้งเตือน "สรุปพอร์ตทุกเช้า" แล้วจะบอกล่วงหน้า 1 วัน</p>
+      <p className="mt-1.5 text-xs text-muted">ต้องถือก่อนวัน XD จึงได้ปันผล · ยอดคาดจากรอบล่าสุด · แจ้ง "สรุปพอร์ตทุกเช้า" บอกล่วงหน้า 1 วัน</p>
     </div>
   );
 }
