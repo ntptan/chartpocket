@@ -178,3 +178,11 @@ export function merge<T extends { id: string; updatedAt: number }>(local: T[], r
   return { merged: [...map.values()], toPush };
 }
 
+
+/** Drop trades deleted for good: ids purged here (server delete pending) from the remote list, and
+ *  soft-deleted local ones that were synced before but are gone from the server (purged on another device). */
+export function withoutPurged<T extends { id: string; deletedAt?: number }>(local: T[], remote: T[], purged: string[], pushed: Record<string, number>) {
+  const r = remote.filter((x) => !purged.includes(x.id));
+  const ids = new Set(r.map((x) => x.id));
+  return { local: local.filter((x) => !(x.deletedAt && !ids.has(x.id) && (pushed[x.id] ?? 0) > 0)), remote: r };
+}

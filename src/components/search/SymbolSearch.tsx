@@ -12,7 +12,8 @@ import { setSlot } from '../chart/MiniChart';
 
 /** Search box + results list, reusable inside other forms. */
 /** `first`: ids listed on top while the box is empty (e.g. stocks you hold, when selling); the watchlist follows */
-export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean; first?: string[] }) {
+/** `only`: pick from these ids alone (selling: only what you hold) — no search */
+export function SymbolPicker({ onPick, autoFocus = false, first, only }: { onPick: (s: SymbolInfo) => void; autoFocus?: boolean; first?: string[]; only?: string[] }) {
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SymbolInfo[]>([]);
   const [err, setErr] = useState('');
@@ -23,6 +24,11 @@ export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s:
 
   useEffect(() => {
     const n = ++seq.current;
+    if (only) {
+      const k = q.trim().toUpperCase();
+      setRes(only.map((id) => info(id)).filter((x) => !k || x.ticker.toUpperCase().includes(k) || (x.name ?? '').toUpperCase().includes(k)));
+      return;
+    }
     setBusy(true);
     const t = setTimeout(() => {
       searchAll(q)
@@ -60,7 +66,7 @@ export function SymbolPicker({ onPick, autoFocus = false, first }: { onPick: (s:
       </div>
       {busy && !res.length && <p className="py-6 text-center text-sm text-muted">กำลังค้นหา…</p>}
       {!busy && !res.length && (
-        <p className="py-6 text-center text-sm text-muted">ไม่พบชื่อนี้</p>
+        <p className="py-6 text-center text-sm text-muted">{only && !only.length ? 'ยังไม่มีหุ้นที่ถืออยู่' : 'ไม่พบชื่อนี้'}</p>
       )}
       <ul>
         {res.map((s) => (

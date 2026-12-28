@@ -1,6 +1,6 @@
 // Local-first sync with Supabase.
 // Every record carries updatedAt; on conflict the newest wins. Deletes are soft (deletedAt).
-import { alertToRow, dcaToRow, drawingToRow, merge, ms, rowToAlert, rowToDca, rowToDrawing, rowToTrade, tradeToRow, ts, type Row } from './syncRows';
+import { alertToRow, dcaToRow, drawingToRow, merge, ms, rowToAlert, rowToDca, rowToDrawing, rowToTrade, tradeToRow, ts, withoutPurged, type Row } from './syncRows';
 import { supabase, errMsg } from './supabase';
 import { useAuth } from '../store/authStore';
 import { useDrawings } from '../store/drawingStore';
@@ -43,6 +43,12 @@ async function pushChanged(): Promise<void> {
   await upsert('drawings', d.map((x) => drawingToRow(x, uid)));
   await upsert('alerts', a.map((x) => alertToRow(x, uid)));
   await upsert('trades', t.map((x) => tradeToRow(x, uid)));
+  const gone = usePortfolio.getState().purged;
+  if (gone.length) {
+    const { error } = await supabase.from('trades').delete().in('id', gone);
+    if (error) throw error;
+    usePortfolio.getState().clearPurged(gone);
+  }
   await upsert('dca_plans', p.map((x) => dcaToRow(x, uid)));
   for (const x of [...d, ...a, ...t, ...p]) pushed[x.id] = x.updatedAt;
 
@@ -121,7 +127,8 @@ export async function pullAll(): Promise<void> {
     useDrawings.getState().replaceAll(md.merged);
     const ma = merge(useAlerts.getState().alerts, (a.data ?? []).map(rowToAlert));
     useAlerts.getState().replaceAll(ma.merged);
-    const mt = merge(usePortfolio.getState().trades, (t.data ?? []).map(rowToTrade));
+    const pt = withoutPurged(usePortfolio.getState().trades, (t.data ?? []).map(rowToTrade), usePortfolio.getState().purged, pushed);
+    const mt = merge(pt.local, pt.remote);
     usePortfolio.getState().replaceAll(mt.merged);
     const remoteDca = (p.data ?? []).map(rowToDca);
     const mp = merge(useDca.getState().plans, remoteDca);

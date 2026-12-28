@@ -165,16 +165,19 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   // every hook must run before the early return below (else picking a stock crashes the form)
   const method = useSettings((s) => s.costMethod);
 
-  if (picking)
+  if (picking) {
+    const held = type === 'sell' || type === 'dividend' || type === 'split' ? Object.entries(computePortfolio(trades).holdings).filter(([, h]) => h.qty > 0).map(([id]) => id) : undefined;
     return (
       <SymbolPicker
-        first={type === 'sell' || type === 'dividend' || type === 'split' ? Object.entries(computePortfolio(trades).holdings).filter(([, h]) => h.qty > 0).map(([id]) => id) : undefined}
+        only={type === 'sell' ? held : undefined}
+        first={type === 'sell' ? undefined : held}
         onPick={(s) => {
           setSymbol(s.id);
           setPicking(false);
         }}
       />
     );
+  }
 
   const n = (v: string) => (v.trim() === '' ? undefined : Number(v.replace(/,/g, '')));
   const opening = mode === 'opening';

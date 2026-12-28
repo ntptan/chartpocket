@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertToRow, merge, rowToAlert } from '../syncRows';
+import { alertToRow, merge, rowToAlert, withoutPurged } from '../syncRows';
 import type { Alert } from '../../types';
 
 const alert: Alert = { id: 'a', symbol: 'BINANCE:BTCUSDT', type: 'price', params: { price: 1, direction: 'up' }, repeat: 'once', active: true, updatedAt: 5 };
@@ -22,5 +22,15 @@ describe('syncRows', () => {
     expect(merged.find((x) => x.id === '1')?.v).toBe('r');
     expect(merged.find((x) => x.id === '2')?.v).toBe('l');
     expect(toPush.map((x) => x.id).sort()).toEqual(['2', '3']);
+  });
+});
+
+describe('withoutPurged', () => {
+  const t = (id: string, deletedAt?: number) => ({ id, deletedAt });
+  it('drops server rows purged here and synced soft-deleted rows purged elsewhere', () => {
+    const r = withoutPurged([t('a', 1), t('b', 1), t('c'), t('d', 1)], [t('x', 1), t('c')], ['x'], { a: 5, c: 5 });
+    expect(r.remote.map((x) => x.id)).toEqual(['c']);
+    // a: synced + deleted + gone → dropped · b, d: never pushed → kept (pushed next) · c: live → kept
+    expect(r.local.map((x) => x.id)).toEqual(['b', 'c', 'd']);
   });
 });

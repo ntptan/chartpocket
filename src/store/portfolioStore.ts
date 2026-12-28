@@ -11,6 +11,10 @@ interface PortfolioState {
   update: (id: string, p: Partial<Trade>) => void;
   remove: (id: string) => void;
   restore: (id: string) => void;
+  /** ids removed for good, kept until sync deletes the server row */
+  purged: string[];
+  purge: (ids: string[]) => void;
+  clearPurged: (ids: string[]) => void;
   setCsvMapping: (m: Record<string, string>) => void;
   replaceAll: (t: Trade[]) => void;
 }
@@ -37,6 +41,9 @@ export const usePortfolio = create<PortfolioState>()(
         set((s) => ({ trades: s.trades.map((t) => (t.id === id ? { ...t, deletedAt: Date.now(), updatedAt: Date.now() } : t)) })),
       restore: (id) =>
         set((s) => ({ trades: s.trades.map((t) => (t.id === id ? { ...t, deletedAt: undefined, updatedAt: Date.now() } : t)) })),
+      purged: [],
+      purge: (ids) => set((s) => ({ trades: s.trades.filter((t) => !ids.includes(t.id)), purged: [...new Set([...s.purged, ...ids])] })),
+      clearPurged: (ids) => set((s) => ({ purged: s.purged.filter((x) => !ids.includes(x)) })),
       setCsvMapping: (csvMapping) => set({ csvMapping }),
       replaceAll: (trades) => set({ trades }),
     }),

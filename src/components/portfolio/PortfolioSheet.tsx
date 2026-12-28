@@ -486,21 +486,40 @@ function History({ onForm }: { onForm: (f: FormState) => void }) {
 
 function RecentlyDeleted() {
   const trades = usePortfolio((s) => s.trades);
-  const deleted = useMemo(() => trades.filter((t) => t.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!).slice(0, 10), [trades]);
-  if (!deleted.length) return null;
+  const all = useMemo(() => trades.filter((t) => t.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!), [trades]);
+  const [ask, setAsk] = useState<string[] | null>(null);
+  if (!all.length) return null;
   return (
     <details className="mt-5 rounded-2xl bg-panel px-3">
-      <summary className="flex min-h-12 cursor-pointer items-center text-sm text-muted">รายการที่ลบล่าสุด ({deleted.length})</summary>
-      {deleted.map((t) => (
+      <summary className="flex min-h-12 cursor-pointer items-center text-sm text-muted">รายการที่ลบล่าสุด ({all.length})</summary>
+      {all.slice(0, 10).map((t) => (
         <div key={t.id} className="flex items-center border-t border-line text-sm">
-          <span className="flex-1 py-2 text-muted">
+          <span className="min-w-0 flex-1 py-2 text-muted">
             {fmtDateTh(t.date)} {TYPE_TH[t.type]} {shortName(t.symbol)} {fmtQty(t.qty)}
           </span>
           <button className="tap px-3 font-medium text-accent-ink" onClick={() => usePortfolio.getState().restore(t.id)}>
             กู้คืน
           </button>
+          <button className="tap px-3 text-down" onClick={() => setAsk([t.id])}>
+            ลบถาวร
+          </button>
         </div>
       ))}
+      <button className="tap flex min-h-11 w-full items-center justify-center border-t border-line text-sm text-down" onClick={() => setAsk(all.map((t) => t.id))}>
+        ลบถาวรทั้งหมด ({all.length})
+      </button>
+      {ask && (
+        <Confirm
+          text={ask.length > 1 ? `ลบถาวร ${ask.length} รายการ? กู้คืนไม่ได้อีก (ทุกเครื่องที่ซิงก์)` : 'ลบรายการนี้ถาวร? กู้คืนไม่ได้อีก (ทุกเครื่องที่ซิงก์)'}
+          yes="ลบถาวร"
+          onNo={() => setAsk(null)}
+          onYes={() => {
+            usePortfolio.getState().purge(ask);
+            setAsk(null);
+            toast('ลบถาวรแล้ว', 'info', 3000);
+          }}
+        />
+      )}
     </details>
   );
 }
