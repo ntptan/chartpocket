@@ -27,6 +27,12 @@ export interface SettingsState {
   riskAmount: number;
   /** portfolio goal: reach `amount` (in `currency`) by `date` (YYYY-MM), assuming `returnPct` a year */
   goal: { amount: number; currency: 'USD' | 'THB'; date: string; returnPct: number } | null;
+  /** growth chart: "what if the same money went into" this symbol (null = off) */
+  benchmark: string | null;
+  /** target allocation, symbol → % (sums to 100) */
+  targets: Record<string, number>;
+  /** flag the portfolio when a holding is this many % points off its target */
+  targetDrift: number;
   /** computer chart page: 1, 2 or 4 charts */
   deskLayout: 1 | 2 | 4;
   deskSlots: DeskSlot[];
@@ -68,6 +74,9 @@ export const useSettings = create<SettingsState>()(
       deskPanel: 'watch',
       riskAmount: 100,
       goal: null,
+      benchmark: 'US:SPY',
+      targets: {},
+      targetDrift: 5,
       deskLayout: 1,
       deskSlots: [
         { symbol: null, tf: '4h' },

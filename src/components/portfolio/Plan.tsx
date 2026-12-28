@@ -7,6 +7,7 @@ import { fmtDateTh, fmtMoney, fmtMonthTh, pnlClass, todayIso } from '../../lib/f
 import { shortName } from '../../lib/data/symbols';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
+import { rebalance } from '../../lib/portfolio/rebalance';
 
 const monthsUntil = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -243,5 +244,204 @@ export function YearDetail({ year }: { year: string }) {
         <Icon name="download" size={16} /> ดาวน์โหลด CSV ปี {year}
       </button>
     </div>
+  );
+}
+
+const pctIn = (v: string) => {
+  const n = Number(v);
+  return v.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
+};
+
+function TargetEditor({ onClose }: { onClose: () => void }) {
+  const { rows } = usePortfolioView();
+  const plans = useDca((s) => s.plans);
+  const saved = useSettings((s) => s.targets);
+  const savedDrift = useSettings((s) => s.targetDrift);
+  // holdings, DCA plans and earlier targets, biggest holding first
+  const symbols = useMemo(
+    () => [...new Set([...rows.map((r) => r.symbol), ...plans.filter((p) => !p.deletedAt && p.active).map((p) => p.symbol), ...Object.keys(saved)])],
+    [rows, plans, saved],
+  );
+  const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(symbols.map((s) => [s, saved[s] != null ? String(saved[s]) : ''])));
+  const [drift, setDrift] = useState(String(savedDrift));
+  const sum = symbols.reduce((a, s) => a + (pctIn(vals[s] ?? '') ?? 0), 0);
+  const bad = symbols.some((s) => (vals[s] ?? '').trim() !== '' && pctIn(vals[s]) == null);
+  const driftN = Number(drift);
+  const ok = !bad && Math.abs(sum - 100) < 0.05 && driftN > 0 && driftN <= 50;
+  const fill = (f: (s: string) => number) => setVals(Object.fromEntries(symbols.map((s) => [s, String(+f(s).toFixed(1))])));
+  return (
+    <BottomSheet title="สัดส่วนเป้าหมาย" onClose={onClose}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted">ตั้งว่าแต่ละตัวควรเป็นกี่ % ของพอร์ต แอปจะบอกว่าเงินรอบหน้าควรลงตัวไหน (ไม่ต้องขาย) และเตือนบนหน้าพอร์ตเมื่อเพี้ยน</p>
+        <div className="flex flex-wrap gap-1.5">
+          <button className="min-h-9 rounded-full bg-panel2 px-3 text-xs font-medium" onClick={() => fill((s) => rows.find((r) => r.symbol === s)?.weight ?? 0)}>
+            ตามสัดส่วนตอนนี้
+          </button>
+          <button className="min-h-9 rounded-full bg-panel2 px-3 text-xs font-medium" onClick={() => fill(() => 100 / symbols.length)}>
+            เท่ากันทุกตัว
+          </button>
+          <button className="min-h-9 rounded-full bg-panel2 px-3 text-xs font-medium" onClick={() => setVals({})}>
+            ล้าง
+          </button>
+        </div>
+        {symbols.length === 0 && <p className="text-sm text-muted">ยังไม่มีหุ้นในพอร์ต / แผน DCA</p>}
+        <div className="divide-y divide-line rounded-xl bg-panel2 px-3">
+          {symbols.map((s) => (
+            <label key={s} className="flex min-h-12 items-center gap-3">
+              <span className="flex-1 font-medium">{shortName(s)}</span>
+              <span className="num w-16 text-right text-xs text-muted">ตอนนี้ {(rows.find((r) => r.symbol === s)?.weight ?? 0).toFixed(0)}%</span>
+              <input
+                className="field num w-20! text-right"
+                inputMode="decimal"
+                aria-label={`เป้า ${shortName(s)} %`}
+                placeholder="0"
+                value={vals[s] ?? ''}
+                onChange={(e) => setVals({ ...vals, [s]: e.target.value.replace(',', '.') })}
+              />
+              <span className="text-sm text-muted">%</span>
+            </label>
+          ))}
+        </div>
+        <p className={`num text-sm ${ok || bad ? '' : 'text-accent-ink'}`}>
+          {bad ? <span className="text-down">ใส่ตัวเลข 0–100</span> : Math.abs(sum - 100) < 0.05 ? 'รวม 100% พอดี' : sum < 100 ? `รวม ${+sum.toFixed(1)}% · เหลืออีก ${+(100 - sum).toFixed(1)}%` : `รวม ${+sum.toFixed(1)}% · เกิน ${+(sum - 100).toFixed(1)}%`}
+        </p>
+        <label className="flex items-center gap-3">
+          <span className="flex-1 text-sm">เตือนเมื่อเพี้ยนเกิน</span>
+          <input className="field num w-20! text-right" inputMode="decimal" value={drift} onChange={(e) => setDrift(e.target.value)} aria-label="เตือนเมื่อเพี้ยนเกิน %" />
+          <span className="text-sm text-muted">%</span>
+        </label>
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {Object.keys(saved).length ? (
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                useSettings.getState().set({ targets: {} });
+                onClose();
+              }}
+            >
+              ลบเป้าสัดส่วน
+            </button>
+          ) : (
+            <button className="btn-ghost" onClick={onClose}>
+              ยกเลิก
+            </button>
+          )}
+          <button
+            className="btn-primary disabled:opacity-40"
+            disabled={!ok}
+            onClick={() => {
+              const targets: Record<string, number> = {};
+              for (const s of symbols) {
+                const v = pctIn(vals[s] ?? '');
+                if (v) targets[s] = v;
+              }
+              useSettings.getState().set({ targets, targetDrift: driftN });
+              onClose();
+            }}
+          >
+            บันทึก
+          </button>
+        </div>
+      </div>
+    </BottomSheet>
+  );
+}
+
+/** Now vs target per holding, and how to split the next money so the mix moves back (buy only). */
+export function TargetCard({ compact = false }: { compact?: boolean }) {
+  const targets = useSettings((s) => s.targets);
+  const limit = useSettings((s) => s.targetDrift);
+  const ccy = useSettings((s) => s.displayCcy);
+  const { rows } = usePortfolioView();
+  const money = useMoney();
+  const thb = useUsdThb();
+  const dcaUsd = useDcaMonthlyUsd();
+  const [edit, setEdit] = useState(false);
+  const [open, setOpen] = useState(false);
+  const useThb = ccy === 'THB' && !!thb;
+  const [cash, setCash] = useState<string | null>(null);
+  const cashDefault = dcaUsd > 0 ? String(Math.round(useThb ? dcaUsd * thb! : dcaUsd)) : '';
+  const cashText = cash ?? cashDefault;
+  const cashUsd = (Number(cashText) || 0) / (useThb ? thb! : 1);
+  const has = Object.keys(targets).length > 0;
+  const plan = useMemo(() => rebalance(rows, targets, cashUsd), [rows, targets, cashUsd]);
+
+  if (compact) {
+    if (!has || plan.drift < limit) return null;
+    return (
+      <>
+        <button className="mt-3 flex min-h-12 w-full items-center gap-2 rounded-2xl bg-accent/10 px-4 text-left text-sm" onClick={() => setOpen(true)}>
+          <Icon name="target" size={18} className="text-accent-ink" />
+          <span className="flex-1">
+            สัดส่วนเพี้ยนจากเป้า <b className="num">{plan.drift.toFixed(1)}%</b> · ดูว่าควรซื้ออะไร
+          </span>
+          <Icon name="next" size={16} className="text-muted" />
+        </button>
+        {open && (
+          <BottomSheet title="สัดส่วนเป้าหมาย" onClose={() => setOpen(false)}>
+            <TargetCard />
+          </BottomSheet>
+        )}
+      </>
+    );
+  }
+  if (!has)
+    return (
+      <>
+        <button className="flex min-h-12 w-full items-center gap-2 rounded-2xl border border-dashed border-line px-4 text-left text-sm text-muted" onClick={() => setEdit(true)}>
+          <Icon name="target" size={18} /> ตั้งสัดส่วนเป้าหมาย เช่น หุ้น US 60% · คริปโต 40%
+        </button>
+        {edit && <TargetEditor onClose={() => setEdit(false)} />}
+      </>
+    );
+  const shown = plan.rows.filter((r) => r.target > 0 || r.value > 0);
+  return (
+    <section className="rounded-[22px] bg-panel p-4">
+      <button className="flex w-full items-center gap-2 text-left" onClick={() => setEdit(true)} aria-label="แก้สัดส่วนเป้าหมาย">
+        <span className="flex-1 text-sm">
+          เพี้ยนสูงสุด <b className={`num ${plan.drift >= limit ? 'text-accent-ink' : ''}`}>{plan.drift.toFixed(1)}%</b> <span className="text-muted">(เตือนเมื่อเกิน {limit}%)</span>
+        </span>
+        <Icon name="pencil" size={15} className="text-muted" />
+      </button>
+      <ul className="mt-3 space-y-2.5">
+        {shown.map((r) => (
+          <li key={r.symbol}>
+            <div className="flex items-baseline justify-between text-sm">
+              <span className="font-medium">{shortName(r.symbol)}</span>
+              <span className="num text-xs text-muted">
+                ตอนนี้ <b className={Math.abs(r.now - r.target) >= limit ? 'text-accent-ink' : 'text-fg'}>{r.now.toFixed(1)}%</b> · เป้า {r.target}%
+              </span>
+            </div>
+            <div className="relative mt-1 h-2 rounded-full bg-panel2">
+              <div className="h-full rounded-full bg-accent/70" style={{ width: `${Math.min(100, r.now)}%` }} />
+              <div className="absolute -top-1 h-4 w-0.5 rounded bg-fg" style={{ left: `calc(${Math.min(100, r.target)}% - 1px)` }} aria-hidden />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <label className="mt-4 flex items-center gap-2">
+        <span className="flex-1 text-sm">เงินที่จะลงรอบนี้ ({useThb ? '฿' : '$'})</span>
+        <input className="field num w-32! text-right" inputMode="decimal" placeholder="0" value={cashText} onChange={(e) => setCash(e.target.value.replace(/,/g, ''))} aria-label="เงินที่จะลงรอบนี้" />
+      </label>
+      {dcaUsd > 0 && cash == null && <p className="mt-1 text-xs text-muted">ค่าเริ่มต้น = แผน DCA ต่อเดือน</p>}
+      {cashUsd > 0 && (
+        <div className="mt-2 rounded-xl bg-panel2 p-3">
+          <div className="mb-1 text-xs text-muted">แนะนำให้ซื้อ (ไม่ต้องขาย)</div>
+          {plan.rows.filter((r) => r.buy > 0.005).length ? (
+            plan.rows
+              .filter((r) => r.buy > 0.005)
+              .map((r) => (
+                <div key={r.symbol} className="num flex justify-between py-0.5 text-sm">
+                  <span>{shortName(r.symbol)}</span>
+                  <b>{money(r.buy)}</b>
+                </div>
+              ))
+          ) : (
+            <p className="text-sm text-muted">ทุกตัวอยู่ที่เป้าหรือเกินแล้ว</p>
+          )}
+        </div>
+      )}
+      {edit && <TargetEditor onClose={() => setEdit(false)} />}
+    </section>
   );
 }

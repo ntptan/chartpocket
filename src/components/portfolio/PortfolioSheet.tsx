@@ -17,7 +17,7 @@ import { TradeForm, type TradeMode } from './TradeForm';
 import { BUY_TAG, DcaDueCards, DcaTab } from './Dca';
 import { PortfolioGrowth, SymbolGrowth } from './Growth';
 import { useDca } from '../../store/dcaStore';
-import { DividendCalendar, GoalCard, YearDetail } from './Plan';
+import { DividendCalendar, GoalCard, TargetCard, YearDetail } from './Plan';
 
 type Tab = 'holdings' | 'dca' | 'history' | 'summary';
 type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
@@ -867,6 +867,7 @@ export function PortfolioPage() {
         <div>
           <Hero />
           <GoalCard compact />
+          <TargetCard compact />
           <QuickActions onForm={setForm} onDca={() => setTab('dca')} />
           <DcaDueCards onBuy={buyDca} />
         </div>
@@ -919,6 +920,8 @@ export function PortfolioPage() {
               <DividendCalendar />
             </div>
           </div>
+          <SectionHead>สัดส่วนเป้าหมาย</SectionHead>
+          <TargetCard />
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
           <Years />
           <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>

@@ -5,7 +5,9 @@ import { projectDca } from '../../lib/dca';
 import { shortName } from '../../lib/data/symbols';
 import { fmtPct, pnlClass } from '../../lib/format';
 import { ALLOC_COLORS, useMoney, usePortfolioView, useUsdThb } from '../../lib/hooks/usePortfolioView';
-import { usePortfolioHistory } from '../../lib/hooks/usePortfolioHistory';
+import { useDailyCloses, usePortfolioHistory } from '../../lib/hooks/usePortfolioHistory';
+import { benchmarkValues, cashFlows, periodRate, xirr } from '../../lib/portfolio/returns';
+import { todayIso } from '../../lib/format';
 import type { HistoryPoint } from '../../lib/portfolio/history';
 import { Segmented, Switch } from '../layout/BottomSheet';
 import { GrowthChart, type ChartLine } from '../common/GrowthChart';
@@ -57,6 +59,38 @@ function useDcaMonthly() {
   }, [plans, thb]);
 }
 
+export const BENCHMARKS: [string, string][] = [
+  ['US:SPY', 'S&P 500'],
+  ['US:QQQ', 'Nasdaq 100'],
+  ['BINANCE:BTCUSDT', 'Bitcoin'],
+];
+const benchName = (s: string) => BENCHMARKS.find((b) => b[0] === s)?.[1] ?? shortName(s);
+
+/**
+ * Money-weighted return of the whole trade log (XIRR) and the same flows put into the benchmark.
+ * shortcut: benchmark history stops at ~1000 daily closes, older flows buy at the first close we have.
+ */
+function useReturns(points: HistoryPoint[], endValue: number) {
+  const { usdTrades } = usePortfolioView();
+  const bench = useSettings((s) => s.benchmark);
+  const tz = useSettings((s) => s.timezone);
+  const first = points[0]?.date;
+  const days = first ? Math.max(30, Math.round((Date.now() - Date.parse(first)) / DAY) + 5) : 30;
+  const closes = useDailyCloses(bench && first ? bench : null, days);
+  return useMemo(() => {
+    const flows = cashFlows(usdTrades);
+    const today = todayIso(tz);
+    const span = first ? Math.max(1, Math.round((Date.parse(today) - Date.parse(first)) / DAY)) : 0;
+    const mine = flows.length ? xirr(flows, endValue, today) : null;
+    const dates = points.map((p) => p.date);
+    const bv = bench && closes?.length ? benchmarkValues(flows, closes, dates) : null;
+    const bEnd = bv?.[bv.length - 1] ?? null;
+    const theirs = bEnd != null ? xirr(flows, bEnd, today) : null;
+    const byDate = new Map(bv ? dates.map((d, i) => [d, bv[i]] as const) : []);
+    return { mine, theirs, span, bench, bEnd, byDate };
+  }, [usdTrades, endValue, tz, first, points, bench, closes]);
+}
+
 function addMonthsMs(ms: number, n: number) {
   const d = new Date(ms);
   d.setUTCMonth(d.getUTCMonth() + n);
@@ -73,6 +107,7 @@ export function PortfolioGrowth() {
   const [view, setView] = useState<'total' | 'each'>('total');
   const [range, setRange] = useState('3m');
   const [forecast, setForecast] = useState(false);
+  const ret = useReturns(points, totals.value);
 
   // replace today's point with live prices so the chart ends where the hero number is
   const pts = useMemo<HistoryPoint[]>(() => {
@@ -111,6 +146,8 @@ export function PortfolioGrowth() {
       { label: 'มูลค่าพอร์ต', color: 'var(--accent)', values: pad(pts.map((p) => p.value), nf), area: true, width: 2.5 },
       { label: 'เงินที่ลง', color: 'var(--muted)', values: pad(pts.map((p) => p.invested), nf), dash: true, width: 1.5 },
     ];
+    if (ret.bench && ret.byDate.size)
+      lines.push({ label: `ถ้าซื้อ ${benchName(ret.bench)}`, color: '#5b8def', values: pad(pts.map((p) => ret.byDate.get(p.date) ?? null), nf), width: 1.5 });
     if (showForecast) {
       const lead = Array<number | null>(pts.length - 1).fill(null);
       lines.push(
@@ -174,6 +211,7 @@ export function PortfolioGrowth() {
           </button>
         ))}
       </div>
+      {view === 'total' && <ReturnStrip ret={ret} endValue={totals.value} />}
       {view === 'total' && (
         <div className="mt-2 rounded-xl bg-panel2 px-3">
           <Switch
@@ -194,6 +232,49 @@ export function PortfolioGrowth() {
           ยังไม่รวม {missing.map(shortName).join(', ')} ในกราฟ — ดึงราคาย้อนหลังไม่ได้ ลองใหม่ภายหลัง
         </p>
       )}
+    </div>
+  );
+}
+
+const pctText = (r: number | null) => (r == null ? '—' : fmtPct(r * 100));
+
+/** Return per year (or since the start when under a year) and the benchmark beside it. */
+function ReturnStrip({ ret, endValue }: { ret: ReturnType<typeof useReturns>; endValue: number }) {
+  const money = useMoney();
+  const set = useSettings((s) => s.set);
+  const short = ret.span < 365;
+  // under a year a per-year rate blows small moves up: show the rate over the period instead
+  const show = (r: number | null) => (r == null ? null : short ? periodRate(r, ret.span) : r);
+  const mine = show(ret.mine);
+  const theirs = show(ret.theirs);
+  const label = short ? `ตั้งแต่เริ่ม (${ret.span} วัน)` : 'ผลตอบแทนต่อปี';
+  return (
+    <div className="mt-2 rounded-xl bg-panel2 p-3">
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <div className="text-xs text-muted">{label} · ของฉัน</div>
+          <div className={`num text-lg font-semibold ${pnlClass(mine ?? 0)}`}>{pctText(mine)}</div>
+        </div>
+        <div>
+          <div className="text-xs text-muted">{ret.bench ? `ถ้าซื้อ ${benchName(ret.bench)}` : 'เทียบกับดัชนี'}</div>
+          <div className={`num text-lg font-semibold ${ret.bench ? pnlClass(theirs ?? 0) : 'text-muted'}`}>{ret.bench ? pctText(theirs) : 'ปิดอยู่'}</div>
+        </div>
+      </div>
+      {ret.bench && ret.bEnd != null && (
+        <p className="num mt-1 text-xs text-muted">
+          เงินก้อนเดียวกัน วันเดียวกัน ซื้อ {benchName(ret.bench)} แทน ตอนนี้จะมี {money(ret.bEnd)} ·{' '}
+          <span className={pnlClass(endValue - ret.bEnd)}>{endValue >= ret.bEnd ? 'คุณชนะ' : 'คุณตาม'} {money(Math.abs(endValue - ret.bEnd))}</span>
+        </p>
+      )}
+      <div className="no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto">
+        <span className="shrink-0 text-xs text-muted">เทียบกับ</span>
+        {[...BENCHMARKS, [null, 'ไม่เทียบ'] as const].map(([k, l]) => (
+          <button key={l} aria-pressed={ret.bench === k} className={`min-h-8 shrink-0 rounded-full px-3 text-xs font-medium ${ret.bench === k ? 'bg-fg text-bg' : 'bg-panel text-muted'}`} onClick={() => set({ benchmark: k })}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">คิดแบบ XIRR: นับจังหวะเงินเข้าออกจริง (ซื้อ ขาย ปันผล) จึงเหมาะกับการ DCA กว่า % กำไรธรรมดา</p>
     </div>
   );
 }
