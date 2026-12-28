@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { BitkubSync } from './BitkubSync';
 import { DEFAULT_BINANCE_REST, DEFAULT_BINANCE_WS, useSettings } from '../../store/settingsStore';
 import { toast } from '../../store/uiStore';
 import { authError, sendPasswordReset, setPassword, signInWithEmail, signInWithPassword, signOut, signUpWithPassword, useAuth } from '../../store/authStore';
@@ -347,7 +348,7 @@ function UsStocks() {
   );
 }
 
-type SheetKey = 'account' | 'push' | 'us' | 'crypto' | 'csv' | 'about';
+type SheetKey = 'account' | 'push' | 'us' | 'crypto' | 'csv' | 'bitkub' | 'about';
 
 const PUSH_LABEL: Record<PushState, string> = {
   on: 'เปิดอยู่',
@@ -365,6 +366,7 @@ const SHEET_TITLE: Record<SheetKey, string> = {
   us: 'ราคาหุ้น US แบบเรียลไทม์ (Alpaca)',
   crypto: 'แหล่งข้อมูลคริปโต',
   csv: 'นำเข้า / ส่งออก CSV',
+  bitkub: 'เชื่อม Bitkub',
   about: 'เกี่ยวกับแอป',
 };
 
@@ -543,6 +545,7 @@ export function SettingsPage() {
 
         <Group title="ข้อมูลของฉัน" note="สำรองรายการซื้อขายเป็นไฟล์ หรือนำเข้าจากแอปโบรกเกอร์">
           <Row icon="download" label="นำเข้า / ส่งออก CSV" onClick={() => setSheet('csv')} />
+          <Row icon="wallet" label="เชื่อม Bitkub (ดึงประวัติซื้อขาย)" value={localStorage.getItem('cp-bitkub') ? 'มี key ในเครื่อง' : undefined} onClick={() => setSheet('bitkub')} />
         </Group>
 
         <Group title="แอป">
@@ -557,6 +560,7 @@ export function SettingsPage() {
           {sheet === 'push' && <PushControls />}
           {sheet === 'us' && <UsStocks />}
           {sheet === 'csv' && <CsvTools />}
+          {sheet === 'bitkub' && <BitkubSync />}
           {sheet === 'crypto' && (
             <div className="space-y-3">
               <p className="text-sm text-muted">เปลี่ยนเฉพาะเมื่อโหลดราคาคริปโตไม่ได้ เช่น เครือข่ายบล็อก ลองใช้ https://api.binance.com และ wss://stream.binance.com:9443/ws</p>
