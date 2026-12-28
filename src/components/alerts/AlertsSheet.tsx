@@ -9,7 +9,7 @@ import { linePrice } from '../../lib/alerts';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useSettings } from '../../store/settingsStore';
 import { useAuth } from '../../store/authStore';
-import { useLast } from '../chart/ChartView';
+import { useLast } from '../chart/chartState';
 import { computePortfolio } from '../../lib/portfolio';
 import { enablePush, isIos, pushState, type PushState } from '../../lib/push';
 import { fmtDateTimeTh, fmtPrice } from '../../lib/format';

@@ -6,14 +6,14 @@ import { useDrawings } from '../../store/drawingStore';
 import { useUi } from '../../store/uiStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useReplay } from '../../store/replayStore';
-import { useHover, useLast } from '../chart/ChartView';
+import { useHover, useLast } from '../chart/chartState';
 import { chartCtl } from '../chart/chartCtl';
 import { tfLabel } from '../chart/ChartLegend';
-import { CHART_TYPES } from '../indicators/IndicatorsSheet';
+import { CHART_TYPES } from '../indicators/chartTypes';
 import { ReplayControls } from './Header';
 import { fmtPct, fmtPrice } from '../../lib/format';
 import { shortName } from '../../lib/data/symbols';
-import { MarketBadge } from '../markets/MarketsPage';
+import { MarketBadge } from '../markets/MarketBadge';
 import { Icon } from '../common/Icon';
 
 const Div = () => <span className="mx-1 h-6 w-px shrink-0 bg-line" />;

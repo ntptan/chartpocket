@@ -10,11 +10,11 @@ import { fmtPct, fmtPrice, fmtQty, pnlClass } from '../../lib/format';
 import { isStock, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
 import { WatchList } from '../markets/WatchPanel';
-import { MarketBadge } from '../markets/MarketsPage';
+import { MarketBadge } from '../markets/MarketBadge';
 import { describe as describeAlert } from '../alerts/AlertsSheet';
 import { describe as describeDrawing, toolOf } from './drawings/DrawSheet';
 import { indicatorName } from './ChartLegend';
-import { useLast } from './ChartView';
+import { useLast } from './chartState';
 import { MoodWindow } from './MoodWindow';
 import { tfLabel } from './ChartLegend';
 

@@ -104,3 +104,9 @@ export const hasAlpaca = (): boolean => {
   const s = useSettings.getState();
   return !!(s.alpacaKey && s.alpacaSecret);
 };
+
+/** Changes one of the extra desktop charts (layout 2 / 4). */
+export function setSlot(i: number, p: Partial<DeskSlot>) {
+  const st = useSettings.getState();
+  st.set({ deskSlots: st.deskSlots.map((s, k) => (k === i ? { ...s, ...p } : s)) });
+}

@@ -3,7 +3,7 @@ import { CandlestickSeries, createChart, CrosshairMode, type IChartApi, type ISe
 import type { Candle, Timeframe } from '../../types';
 import { TF_SECONDS, TIMEFRAMES } from '../../types';
 import { useChart } from '../../store/chartStore';
-import { useSettings, type DeskSlot } from '../../store/settingsStore';
+import { setSlot, useSettings } from '../../store/settingsStore';
 import { useDrawings } from '../../store/drawingStore';
 import { useUi } from '../../store/uiStore';
 import { providerFor } from '../../lib/data/providers';
@@ -20,11 +20,6 @@ import { Icon } from '../common/Icon';
 const T = (t: number) => t as UTCTimestamp;
 
 /** set one of the extra charts */
-export function setSlot(i: number, p: Partial<DeskSlot>) {
-  const st = useSettings.getState();
-  st.set({ deskSlots: st.deskSlots.map((s, k) => (k === i ? { ...s, ...p } : s)) });
-}
-
 /**
  * An extra chart beside the main one (computer layout 2 / 4): its own symbol and timeframe,
  * the overlay indicators and the drawings of that symbol, live. Editing happens on the main chart:

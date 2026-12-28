@@ -1,13 +1,12 @@
 import { useAutoDcaDone } from './components/portfolio/Dca';
 import { autoBitkub } from './components/settings/BitkubSync';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { lazyNamed } from './lib/lazy';
+import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { SideNav } from './components/layout/SideNav';
-import { DrawRail } from './components/chart/DrawRail';
-import { RightDock } from './components/chart/RightDock';
 import { DeskToolbar, toggleFullscreen } from './components/layout/DeskToolbar';
-import { DeskBottomBar } from './components/layout/DeskBottomBar';
 import { chartCtl } from './components/chart/chartCtl';
-import { useLast } from './components/chart/ChartView';
+import { useLast } from './components/chart/chartState';
 import { BottomSheet } from './components/layout/BottomSheet';
 import { shortcutFor, SHORTCUT_HELP } from './lib/shortcuts';
 import { useDrawings } from './store/drawingStore';
@@ -16,16 +15,9 @@ import { Header } from './components/layout/Header';
 import { TimeframeBar } from './components/layout/TimeframeBar';
 import { BottomNav } from './components/layout/BottomNav';
 import { Toasts } from './components/layout/Toasts';
-import { ChartView } from './components/chart/ChartView';
-import { MiniChart } from './components/chart/MiniChart';
 import { useDesktop } from './lib/hooks/useDesktop';
 import { SearchSheet } from './components/search/SymbolSearch';
-import { ChartTypeSheet, IndicatorsSheet } from './components/indicators/IndicatorsSheet';
-import { DrawSheet } from './components/chart/drawings/DrawSheet';
-import { MarketsPage } from './components/markets/MarketsPage';
-import { AlertsPage } from './components/alerts/AlertsSheet';
 import { PortfolioPage } from './components/portfolio/PortfolioSheet';
-import { SettingsPage } from './components/settings/SettingsSheet';
 import { UpdateBanner } from './components/layout/UpdateBanner';
 import { TABS, useUi } from './store/uiStore';
 import { useSettings } from './store/settingsStore';
@@ -175,6 +167,24 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
   );
 }
 
+// loaded on demand so the first page (portfolio) opens without parsing the chart library
+const loadChart = () => import('./components/chart/ChartView');
+const loadIndicators = () => import('./components/indicators/IndicatorsSheet');
+const loadMarkets = () => import('./components/markets/MarketsPage');
+const loadAlerts = () => import('./components/alerts/AlertsSheet');
+const loadSettings = () => import('./components/settings/SettingsSheet');
+const ChartView = lazyNamed(loadChart, 'ChartView');
+const MiniChart = lazyNamed(() => import('./components/chart/MiniChart'), 'MiniChart');
+const DrawRail = lazyNamed(() => import('./components/chart/DrawRail'), 'DrawRail');
+const RightDock = lazyNamed(() => import('./components/chart/RightDock'), 'RightDock');
+const DeskBottomBar = lazyNamed(() => import('./components/layout/DeskBottomBar'), 'DeskBottomBar');
+const IndicatorsSheet = lazyNamed(loadIndicators, 'IndicatorsSheet');
+const ChartTypeSheet = lazyNamed(loadIndicators, 'ChartTypeSheet');
+const DrawSheet = lazyNamed(() => import('./components/chart/drawings/DrawSheet'), 'DrawSheet');
+const MarketsPage = lazyNamed(loadMarkets, 'MarketsPage');
+const AlertsPage = lazyNamed(loadAlerts, 'AlertsPage');
+const SettingsPage = lazyNamed(loadSettings, 'SettingsPage');
+
 export default function App() {
   const sheet = useUi((s) => s.sheet);
   const tab = useUi((s) => s.tab);
@@ -187,6 +197,18 @@ export default function App() {
   const showHelp = useMemo(() => () => setHelp(true), []);
   useLiveQuotes();
   useShortcuts(showHelp);
+  // build the chart once the first page has painted (or right away when it is the first page)
+  const [chartOn, setChartOn] = useState(tab === 'chart');
+  useEffect(() => {
+    if (tab === 'chart') return setChartOn(true);
+    const t = setTimeout(() => {
+      setChartOn(true);
+      void loadMarkets().catch(() => {}); // warm the other sections so switching stays instant
+      void loadAlerts().catch(() => {});
+      void loadSettings().catch(() => {});
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [tab]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -234,27 +256,41 @@ export default function App() {
         {/* isolate: the chart library's pane-resize handle has z-index 50 and would float above the pages;
             invisible on other sections: still mounted and sized, but not painted or hoverable behind the page */}
         <div className={`isolate flex min-h-0 flex-1 ${tab === 'chart' ? '' : 'invisible'}`}>
-          <DrawRail />
-          <div className={multi ? `grid min-h-0 min-w-0 flex-1 gap-px bg-line ${layout === 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}` : 'flex min-h-0 min-w-0 flex-1'}>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
-              <ChartView />
-              <DeskBottomBar />
-            </div>
-            {multi && Array.from({ length: layout - 1 }, (_, i) => <MiniChart key={i} index={i} />)}
-          </div>
-          <RightDock />
+          {chartOn && (
+            <ErrorBoundary place="chart">
+              <Suspense fallback={null}>
+                <DrawRail />
+                <div className={multi ? `grid min-h-0 min-w-0 flex-1 gap-px bg-line ${layout === 4 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2'}` : 'flex min-h-0 min-w-0 flex-1'}>
+                  <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-bg">
+                    <ChartView />
+                    <DeskBottomBar />
+                  </div>
+                  {multi && Array.from({ length: layout - 1 }, (_, i) => <MiniChart key={i} index={i} />)}
+                </div>
+                <RightDock />
+              </Suspense>
+            </ErrorBoundary>
+          )}
         </div>
         <TimeframeBar />
-        {tab === 'markets' && <MarketsPage />}
-        {tab === 'portfolio' && <PortfolioPage />}
-        {tab === 'alerts' && <AlertsPage />}
-        {tab === 'settings' && <SettingsPage />}
+        <ErrorBoundary key={tab} place={tab}>
+          <Suspense fallback={null}>
+            {tab === 'markets' && <MarketsPage />}
+            {tab === 'portfolio' && <PortfolioPage />}
+            {tab === 'alerts' && <AlertsPage />}
+            {tab === 'settings' && <SettingsPage />}
+          </Suspense>
+        </ErrorBoundary>
       </main>
       <BottomNav />
-      {sheet === 'search' && <SearchSheet />}
-      {sheet === 'chartType' && <ChartTypeSheet />}
-      {sheet === 'indicators' && <IndicatorsSheet />}
-      {sheet === 'draw' && <DrawSheet />}
+      <ErrorBoundary key={sheet ?? ''} place={`sheet:${sheet}`}>
+        <Suspense fallback={null}>
+          {sheet === 'search' && <SearchSheet />}
+          {sheet === 'chartType' && <ChartTypeSheet />}
+          {sheet === 'indicators' && <IndicatorsSheet />}
+          {sheet === 'draw' && <DrawSheet />}
+        </Suspense>
+      </ErrorBoundary>
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <UpdateBanner />
       <Toasts />

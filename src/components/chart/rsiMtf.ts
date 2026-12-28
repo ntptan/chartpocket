@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { rsiZone, type RsiZone } from '../../lib/indicators';
 import { providerFor } from '../../lib/data/providers';
 import type { Candle, IndicatorConfig, Timeframe } from '../../types';
-import { useLast } from './ChartView';
+import { useLast } from './chartState';
 
 export const MTF_TFS: Timeframe[] = ['4h', '1d', '1w', '1M'];
 export const mtfLabel = (t: Timeframe) => (t === '1d' ? '1D' : t === '1w' ? '1W' : t);

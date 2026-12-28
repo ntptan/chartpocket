@@ -20,7 +20,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { create } from 'zustand';
+import { useHover, useLast } from './chartState';
 import type { Candle, Drawing, DrawingPoint, DrawingType } from '../../types';
 import { TF_SECONDS } from '../../types';
 import { useChart } from '../../store/chartStore';
@@ -101,30 +101,6 @@ import { DrawingToolbar } from './drawings/DrawingToolbar';
 
 const MAX_BARS = 5000;
 const T = (t: number) => t as UTCTimestamp;
-
-/** Hovered bar (long-press crosshair) for the OHLC legend. */
-export const useHover = create<{ bar: Candle | null; price: number | null; set: (b: Candle | null, p: number | null) => void }>((set) => ({
-  bar: null,
-  price: null,
-  set: (bar, price) => set({ bar, price }),
-}));
-
-/** Last price / change for the header; the latest bar for the desktop legend. */
-export const useLast = create<{
-  price: number | null;
-  ref: number | null;
-  bar: Candle | null;
-  prev: Candle | null;
-  set: (p: number | null, r: number | null) => void;
-  setBars: (c: Candle[]) => void;
-}>((set) => ({
-  price: null,
-  ref: null,
-  bar: null,
-  prev: null,
-  set: (price, ref) => set({ price, ref }),
-  setBars: (c) => set({ bar: c[c.length - 1] ? { ...c[c.length - 1] } : null, prev: c[c.length - 2] ?? null }),
-}));
 
 export function themeOptions(dark: boolean) {
   return {

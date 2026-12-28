@@ -30,7 +30,7 @@ import { FIB_LEVELS, TEXT_ON } from './DrawingsPrimitive';
 import { TOOLS } from './DrawSheet';
 import { FIB_EXT_LEVELS } from '../../../lib/drawGeom';
 import { anchorPrice, zoneAlerts } from '../../../lib/drawAlerts';
-import { useLast } from '../ChartView';
+import { useLast } from '../chartState';
 
 /**
  * The info / style strip of a selected drawing: low and wide along the bottom of the chart, above the

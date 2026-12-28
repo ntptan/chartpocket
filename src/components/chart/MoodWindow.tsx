@@ -7,7 +7,7 @@ import { useChart } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { Icon } from '../common/Icon';
-import { useLast } from './ChartView';
+import { useLast } from './chartState';
 import { mtfLabel, useRsiMtf, type MtfRow } from './rsiMtf';
 
 const ZONES: [number, number, string][] = [

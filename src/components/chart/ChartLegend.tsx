@@ -5,7 +5,7 @@ import { useUi } from '../../store/uiStore';
 import { fmtPrice, fmtVol } from '../../lib/format';
 import { marketLabel, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
-import { useHover, useLast } from './ChartView';
+import { useHover, useLast } from './chartState';
 import { useLegend } from './chartCtl';
 import { mtfLabel, useRsiMtf } from './rsiMtf';
 import type { IndicatorConfig, Timeframe } from '../../types';

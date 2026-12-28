@@ -1,7 +1,8 @@
 import { COMPARE_COLORS, MAX_COMPARE } from '../../lib/compare';
 import { shortName } from '../../lib/data/symbols';
 import { useEffect, useRef, useState } from 'react';
-import type { ChartType, IndicatorConfig } from '../../types';
+import type { IndicatorConfig } from '../../types';
+import { CHART_TYPES } from './chartTypes';
 import { INDICATOR_DEFAULTS, useChart, type IndicatorDef } from '../../store/chartStore';
 import { toast, useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
@@ -405,13 +406,6 @@ export function IndicatorsSheet() {
     </BottomSheet>
   );
 }
-
-export const CHART_TYPES: [ChartType, string, string][] = [
-  ['candle', 'แท่งเทียน', 'candle'],
-  ['heikin', 'Heikin-Ashi', 'candle'],
-  ['line', 'เส้น', 'line'],
-  ['area', 'พื้นที่', 'area'],
-];
 
 export function ChartTypeSheet() {
   const close = useUi((s) => s.close);

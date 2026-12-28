@@ -31,6 +31,12 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://pehbhgfgqscpthyquide.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlaGJoZ2ZncXNjcHRoeXF1aWRlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNzE2NjYsImV4cCI6MjExMjk0NzY2Nn0.5iviOVnXbQcw3xneTEbAUGRLNVj5pfk1bP3kPdxSmLc' }}
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY || 'BPgMv2tcGmyYLhjVWATC23MonMThh9ynpamqWJqxA5DlgIrufsOGR1ywjGLTG5AaGWCrLQuyx5gCYrj9nSmzi1E' }}
+      # open every section on a phone and a computer screen (network mocked); any crash stops the deploy
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: |
+          npx vite preview --port 4173 &
+          sleep 3
+          npm run smoke
       # SPA fallback for deep links
       - run: cp dist/index.html dist/404.html
       - uses: actions/configure-pages@v5

@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { SymbolInfo } from '../../types';
 import { searchAll } from '../../lib/data/providers';
 import { info } from '../../lib/data/symbols';
-import { useSettings } from '../../store/settingsStore';
+import { setSlot, useSettings } from '../../store/settingsStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
-import { setSlot } from '../chart/MiniChart';
 
 /** Search box + results list, reusable inside other forms. */
 /** `first`: ids listed on top while the box is empty (e.g. stocks you hold, when selling); the watchlist follows */
