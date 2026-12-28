@@ -42,9 +42,75 @@ async function call<T>(cred: Cred, body: Record<string, unknown>): Promise<T> {
 const bkError = (d: { code?: string; message?: string; error?: number }) =>
   d.code !== undefined && d.code !== '0' ? `Bitkub: ${d.message ?? d.code}` : d.error ? `Bitkub ตอบ error ${d.error}` : '';
 
+/** Balances + every fill not imported yet (tags `bk:<txn>`), compared with what the app holds after adding them. */
+async function fetchBitkub(cred: Cred, tz: string, step: (s: string) => void): Promise<Preview> {
+  step('กำลังดึงยอดคงเหลือ…');
+  const bal = await call<{ code?: string; message?: string; data?: { currency: string; total: string }[] }>(cred, { op: 'balances' });
+  const e1 = bkError(bal);
+  if (e1) throw new Error(e1);
+  const held = new Map((bal.data ?? []).filter((b) => b.currency !== 'THB' && Number(b.total) > 0).map((b) => [b.currency, Number(b.total)]));
+  const trades = usePortfolio.getState().trades.filter((t) => !t.deletedAt);
+  const have = new Set(trades.flatMap((t) => t.tags ?? []));
+  // coins sold to zero drop out of the balances: also re-check ones imported before
+  const coins = new Set(held.keys());
+  for (const t of trades) if (t.account === 'Bitkub') coins.add(t.symbol.replace(/^BINANCE:/, '').replace(/USDT$/, ''));
+  const fresh: NewTrade[] = [];
+  const warn: string[] = [];
+  for (const coin of coins) {
+    if (!/^[A-Z0-9]{1,15}$/.test(coin)) continue;
+    step(`กำลังดึงประวัติ ${coin}…`);
+    // shortcut: stops at 50 pages × 100 fills per coin, enough for a personal account
+    for (let page = 1; page <= 50; page++) {
+      const h = await call<{ error?: number; code?: string; message?: string; result?: BkFill[]; pagination?: { next?: number | null } }>(cred, { op: 'history', sym: `${coin}_THB`, page });
+      const e2 = bkError(h);
+      if (e2) {
+        warn.push(`${coin}: ${e2}`);
+        break;
+      }
+      for (const f of h.result ?? []) {
+        if (have.has(bkTag(f))) continue;
+        const z = zonedParts(f.ts, tz);
+        const d = `${z.y}-${String(z.mo).padStart(2, '0')}-${String(z.d).padStart(2, '0')}`;
+        const rate = (await fx.rateOn(d)) ?? (await fx.latest());
+        const t = rate ? fromBitkub(f, coin, rate, tz) : null;
+        if (t) {
+          fresh.push(t);
+          have.add(bkTag(f));
+        } else warn.push(`${coin}: ข้ามรายการ ${f.txn_id} (ไม่มีเรตบาท / ข้อมูลไม่ครบ)`);
+      }
+      if (!h.pagination?.next) break;
+    }
+  }
+  const after = computePortfolio([...trades, ...fresh.map((t, i) => ({ ...t, id: `_bk${i}`, createdAt: 0, updatedAt: 0 }))]).holdings;
+  const rows = [...coins].map((coin) => ({
+    coin,
+    bitkub: held.get(coin) ?? 0,
+    app: after[`BINANCE:${coin}USDT`]?.qty ?? 0,
+    added: fresh.filter((t) => t.symbol === `BINANCE:${coin}USDT`).length,
+  }));
+  return { rows, trades: fresh, warn };
+}
+
+const AUTO = 'cp-bitkub-auto';
+const AUTO_AT = 'cp-bitkub-at';
+/** App start: add new Bitkub fills by itself (key saved + auto on), at most every 6 hours. */
+export async function autoBitkub() {
+  const cred = loadCred();
+  if (!cred.key || !cred.secret || localStorage.getItem(AUTO) === '0') return;
+  if (Date.now() - Number(localStorage.getItem(AUTO_AT) || 0) < 6 * 3600_000) return;
+  localStorage.setItem(AUTO_AT, String(Date.now()));
+  try {
+    const p = await fetchBitkub(cred, useSettings.getState().timezone, () => {});
+    if (p.trades.length) toast(`เพิ่ม ${usePortfolio.getState().addMany(p.trades)} รายการใหม่จาก Bitkub`, 'success');
+  } catch (e) {
+    console.warn('bitkub auto', (e as Error).message);
+  }
+}
+
 export function BitkubSync() {
   const [cred, setCred] = useState(loadCred);
   const [remember, setRemember] = useState(true);
+  const [auto, setAuto] = useState(() => localStorage.getItem(AUTO) !== '0');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -56,51 +122,7 @@ export function BitkubSync() {
     if (remember) localStorage.setItem(KEY, JSON.stringify(cred));
     else localStorage.removeItem(KEY);
     try {
-      setBusy('กำลังดึงยอดคงเหลือ…');
-      const bal = await call<{ code?: string; message?: string; data?: { currency: string; total: string }[] }>(cred, { op: 'balances' });
-      const e1 = bkError(bal);
-      if (e1) throw new Error(e1);
-      const held = new Map((bal.data ?? []).filter((b) => b.currency !== 'THB' && Number(b.total) > 0).map((b) => [b.currency, Number(b.total)]));
-      const trades = usePortfolio.getState().trades.filter((t) => !t.deletedAt);
-      const have = new Set(trades.flatMap((t) => t.tags ?? []));
-      // coins sold to zero drop out of the balances: also re-check ones imported before
-      const coins = new Set(held.keys());
-      for (const t of trades) if (t.account === 'Bitkub') coins.add(t.symbol.replace(/^BINANCE:/, '').replace(/USDT$/, ''));
-      const fresh: NewTrade[] = [];
-      const warn: string[] = [];
-      for (const coin of coins) {
-        if (!/^[A-Z0-9]{1,15}$/.test(coin)) continue;
-        setBusy(`กำลังดึงประวัติ ${coin}…`);
-        // shortcut: stops at 50 pages × 100 fills per coin, enough for a personal account
-        for (let page = 1; page <= 50; page++) {
-          const h = await call<{ error?: number; code?: string; message?: string; result?: BkFill[]; pagination?: { next?: number | null } }>(cred, { op: 'history', sym: `${coin}_THB`, page });
-          const e2 = bkError(h);
-          if (e2) {
-            warn.push(`${coin}: ${e2}`);
-            break;
-          }
-          for (const f of h.result ?? []) {
-            if (have.has(bkTag(f))) continue;
-            const z = zonedParts(f.ts, tz);
-            const d = `${z.y}-${String(z.mo).padStart(2, '0')}-${String(z.d).padStart(2, '0')}`;
-            const rate = (await fx.rateOn(d)) ?? (await fx.latest());
-            const t = rate ? fromBitkub(f, coin, rate, tz) : null;
-            if (t) {
-              fresh.push(t);
-              have.add(bkTag(f));
-            } else warn.push(`${coin}: ข้ามรายการ ${f.txn_id} (ไม่มีเรตบาท / ข้อมูลไม่ครบ)`);
-          }
-          if (!h.pagination?.next) break;
-        }
-      }
-      const after = computePortfolio([...trades, ...fresh.map((t, i) => ({ ...t, id: `_bk${i}`, createdAt: 0, updatedAt: 0 }))]).holdings;
-      const rows = [...coins].map((coin) => ({
-        coin,
-        bitkub: held.get(coin) ?? 0,
-        app: after[`BINANCE:${coin}USDT`]?.qty ?? 0,
-        added: fresh.filter((t) => t.symbol === `BINANCE:${coin}USDT`).length,
-      }));
-      setPreview({ rows, trades: fresh, warn });
+      setPreview(await fetchBitkub(cred, tz, setBusy));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -132,6 +154,19 @@ export function BitkubSync() {
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input type="checkbox" className="h-5 w-5" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
         จำไว้ในเครื่องนี้ (ไม่ส่งขึ้นบัญชี / ไม่ซิงก์ไปเครื่องอื่น)
+      </label>
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={auto && remember}
+          disabled={!remember}
+          onChange={(e) => {
+            setAuto(e.target.checked);
+            localStorage.setItem(AUTO, e.target.checked ? '1' : '0');
+          }}
+        />
+        ดึงรายการใหม่อัตโนมัติเมื่อเปิดแอป (ทุก 6 ชม.)
       </label>
       <div className="grid grid-cols-2 gap-2">
         <button className="btn-primary" disabled={!ready || !!busy} onClick={() => void run()}>

@@ -1,4 +1,5 @@
 import { useAutoDcaDone } from './components/portfolio/Dca';
+import { autoBitkub } from './components/settings/BitkubSync';
 import { useEffect, useMemo, useState } from 'react';
 import { SideNav } from './components/layout/SideNav';
 import { DrawRail } from './components/chart/DrawRail';
@@ -194,6 +195,11 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => startSync(), []);
+  // after the cloud sync had time to bring trades from other devices (their bk: tags stop duplicates)
+  useEffect(() => {
+    const t = setTimeout(() => void autoBitkub(), 20_000);
+    return () => clearTimeout(t);
+  }, []);
   useAutoDcaDone();
 
   // open a symbol from a notification tap (#symbol=US:AAPL or SW message)

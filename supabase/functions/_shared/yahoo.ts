@@ -296,3 +296,69 @@ export async function yahooSearch(query: string, withSet = false): Promise<{ tic
       return { ticker: id.slice(id.indexOf(':') + 1), name: x.longname ?? x.shortname ?? x.symbol, id, market };
     });
 }
+
+// ── earnings / dividend dates ────────────────────────────────────────────────
+export interface YEvents {
+  /** next earnings date at the exchange (YYYY-MM-DD) */
+  earnings: string | null;
+  /** Yahoo gave a range, not a confirmed date */
+  earningsEst: boolean;
+  /** next ex-dividend date Yahoo announced (may be in the past) */
+  exDiv: string | null;
+  /** past ex-dividend dates with the amount per share, oldest first */
+  divs: { date: string; amount: number }[];
+}
+
+const BROWSER = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15' };
+let crumb: { c: string; cookie: string; at: number } | null = null;
+
+/** quoteSummary needs a session cookie + crumb (else 401); kept for 6 hours */
+async function yCrumb(): Promise<{ c: string; cookie: string } | null> {
+  if (crumb && Date.now() - crumb.at < 6 * 3600_000) return crumb;
+  const r = await fetch('https://fc.yahoo.com', { headers: BROWSER, redirect: 'manual' });
+  await r.body?.cancel();
+  const cookie = (r.headers.getSetCookie?.() ?? [])
+    .map((c) => c.split(';')[0])
+    .filter(Boolean)
+    .join('; ');
+  if (!cookie) return null;
+  const t = await fetch(`${HOSTS[1]}/v1/test/getcrumb`, { headers: { ...BROWSER, cookie } });
+  const c = (await t.text()).trim();
+  if (!t.ok || !c || c.length > 40 || /[<\s]/.test(c)) return null;
+  crumb = { c, cookie, at: Date.now() };
+  return crumb;
+}
+
+const dayIn = (sec: number, tz: string) => new Date(sec * 1000).toLocaleDateString('en-CA', { timeZone: tz });
+
+async function calendar(sym: string): Promise<{ earnings: string | null; earningsEst: boolean; exDiv: string | null } | null> {
+  const k = await yCrumb();
+  if (!k) return null;
+  const r = await fetch(`${HOSTS[1]}/v10/finance/quoteSummary/${encodeURIComponent(toYahoo(sym))}?modules=calendarEvents&crumb=${encodeURIComponent(k.c)}`, {
+    headers: { ...BROWSER, cookie: k.cookie },
+  });
+  if (r.status === 401) crumb = null;
+  if (!r.ok) return null;
+  // deno-lint-ignore no-explicit-any
+  const c = ((await r.json()) as any)?.quoteSummary?.result?.[0]?.calendarEvents;
+  const e: { raw?: number }[] = c?.earnings?.earningsDate ?? [];
+  const tz = exchangeOf(sym).tz;
+  return {
+    earnings: e[0]?.raw ? dayIn(e[0].raw, tz) : null,
+    earningsEst: !!c?.earnings?.isEarningsDateEstimate || e.length > 1,
+    // date-only field: midnight UTC
+    exDiv: c?.exDividendDate?.raw ? dayIn(c.exDividendDate.raw, 'UTC') : null,
+  };
+}
+
+export async function yahooEvents(sym: string): Promise<YEvents> {
+  const [cal, ch] = await Promise.allSettled([calendar(sym), chart(sym, 'range=5y&interval=1mo&events=div')]);
+  const tz = exchangeOf(sym).tz;
+  const raw = ch.status === 'fulfilled' ? ((ch.value as unknown as { events?: { dividends?: Record<string, { date: number; amount: number }> } }).events?.dividends ?? {}) : {};
+  const divs = Object.values(raw)
+    .filter((d) => d.date > 0 && d.amount > 0)
+    .sort((a, b) => a.date - b.date)
+    .map((d) => ({ date: dayIn(d.date, tz), amount: d.amount }));
+  const c = cal.status === 'fulfilled' ? cal.value : null;
+  return { earnings: c?.earnings ?? null, earningsEst: c?.earningsEst ?? false, exDiv: c?.exDiv ?? null, divs };
+}

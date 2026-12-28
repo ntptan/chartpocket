@@ -379,3 +379,56 @@ export function inQuietHours(nowMin: number, start?: number | null, end?: number
   if (start < end) return nowMin >= start && nowMin < end;
   return nowMin >= start || nowMin < end;
 }
+
+// ── earnings / ex-dividend dates (Yahoo via us-data / check-alerts) ──────────
+export interface MarketEvents {
+  earnings: string | null;
+  earningsEst: boolean;
+  exDiv: string | null;
+  divs: { date: string; amount: number }[];
+}
+
+export interface UpcomingEvent {
+  symbol: string;
+  kind: 'earnings' | 'exdiv';
+  date: string; // YYYY-MM-DD at the exchange
+  /** guessed: earnings range / ex-div date from the usual gap between past dividends */
+  est: boolean;
+  /** ex-div: last dividend per share */
+  amount?: number;
+}
+
+const dayMs = 86_400_000;
+const isoAdd = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * dayMs).toISOString().slice(0, 10);
+
+/** Next earnings and ex-dividend date on or after `today`; ex-div guessed from the median gap of past ones. */
+export function upcomingEvents(symbol: string, ev: MarketEvents, today: string): UpcomingEvent[] {
+  const out: UpcomingEvent[] = [];
+  if (ev.earnings && ev.earnings >= today) out.push({ symbol, kind: 'earnings', date: ev.earnings, est: ev.earningsEst });
+  const divs = ev.divs.filter((d) => d.date < today);
+  const amount = ev.divs[ev.divs.length - 1]?.amount;
+  if (ev.exDiv && ev.exDiv >= today) out.push({ symbol, kind: 'exdiv', date: ev.exDiv, est: false, amount });
+  else if (divs.length >= 2) {
+    const gaps = divs.slice(1).map((d, i) => (Date.parse(d.date) - Date.parse(divs[i].date)) / dayMs).sort((a, b) => a - b);
+    const gap = Math.round(gaps[Math.floor(gaps.length / 2)]);
+    const last = divs[divs.length - 1].date;
+    // stopped paying: no guess when the last one is far overdue
+    if (gap >= 20 && Date.parse(today) - Date.parse(last) < gap * 1.5 * dayMs) {
+      let d = isoAdd(last, gap);
+      while (d < today) d = isoAdd(d, gap);
+      out.push({ symbol, kind: 'exdiv', date: d, est: true, amount });
+    }
+  }
+  return out;
+}
+
+/** "พรุ่งนี้ NVDA ประกาศงบ · KO ขึ้น XD" for the morning summary, or '' when nothing is on today/tomorrow. */
+export function eventsNote(events: UpcomingEvent[], today: string): string {
+  const tomorrow = isoAdd(today, 1);
+  const say = (e: UpcomingEvent) => `${shortSymbol(e.symbol)} ${e.kind === 'earnings' ? 'ประกาศงบ' : 'ขึ้น XD'}${e.est ? ' (ประมาณ)' : ''}`;
+  const part = (d: string, label: string) => {
+    const list = events.filter((e) => e.date === d);
+    return list.length ? `${label} ${list.map(say).join(', ')}` : '';
+  };
+  return [part(today, 'วันนี้'), part(tomorrow, 'พรุ่งนี้')].filter(Boolean).join(' · ');
+}

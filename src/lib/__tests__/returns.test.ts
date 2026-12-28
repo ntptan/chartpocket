@@ -60,3 +60,24 @@ describe('rebalance', () => {
     expect(b).toEqual({ A: 100, C: 0 });
   });
 });
+
+import { reasonStats } from '../portfolio/plan';
+describe('reasonStats', () => {
+  it('counts each sale under its own and its buys\' tags, skips app tags', () => {
+    const trades = [
+      { id: 'b1', symbol: 'A', type: 'buy', date: '2026-01-01', tags: ['RSI ต่ำ', 'dca:x'] },
+      { id: 's1', symbol: 'A', type: 'sell', date: '2026-02-01', tags: ['ถึงเป้า'] },
+      { id: 'b2', symbol: 'B', type: 'buy', date: '2026-01-05', tags: ['RSI ต่ำ', 'Bitkub'], account: 'Bitkub' },
+      { id: 's2', symbol: 'B', type: 'sell', date: '2026-03-01' },
+      { id: 'b3', symbol: 'A', type: 'buy', date: '2026-04-01', tags: ['ตามข่าว'] },
+    ];
+    const r = reasonStats(trades, [
+      { tradeId: 's1', symbol: 'A', date: '2026-02-01', pnl: 10 },
+      { tradeId: 's2', symbol: 'B', date: '2026-03-01', pnl: -4 },
+    ]);
+    expect(r).toEqual([
+      { tag: 'RSI ต่ำ', count: 2, wins: 1, pnl: 6 },
+      { tag: 'ถึงเป้า', count: 1, wins: 1, pnl: 10 },
+    ]);
+  });
+});

@@ -114,3 +114,35 @@ export function symbolYear(res: PortfolioResult, year: string): SymbolYearRow[] 
   }
   return [...map.values()].sort((a, b) => b.pnl + b.dividends - (a.pnl + a.dividends));
 }
+
+export interface ReasonStat {
+  tag: string;
+  count: number;
+  wins: number;
+  pnl: number;
+}
+
+/**
+ * Win rate per journal tag: each sale counts under its own tags and the tags of the buys of that symbol before it.
+ * App tags with ':' (dca:<id>, bk:<txn>) and the account name are not reasons.
+ */
+export function reasonStats(
+  trades: { id: string; symbol: string; type: string; date: string; tags?: string[]; account?: string }[],
+  realized: { tradeId: string; symbol: string; date: string; pnl: number }[],
+): ReasonStat[] {
+  const by: Record<string, ReasonStat> = {};
+  const byId = new Map(trades.map((t) => [t.id, t]));
+  for (const e of realized) {
+    const sell = byId.get(e.tradeId);
+    const src = [sell, ...trades.filter((t) => t.type === 'buy' && t.symbol === e.symbol && t.date <= e.date)];
+    const tags = new Set<string>();
+    for (const t of src) for (const g of t?.tags ?? []) if (g && !g.includes(':') && g !== t?.account) tags.add(g);
+    for (const g of tags) {
+      const s = (by[g] ??= { tag: g, count: 0, wins: 0, pnl: 0 });
+      s.count++;
+      if (e.pnl > 0) s.wins++;
+      s.pnl += e.pnl;
+    }
+  }
+  return Object.values(by).sort((a, b) => b.count - a.count || b.pnl - a.pnl);
+}

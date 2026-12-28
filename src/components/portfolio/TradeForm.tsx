@@ -53,6 +53,11 @@ const group = (v: string) => {
 /** baht amounts and the rate: 2 decimals; USD prices keep 8 significant digits (small coins) */
 const fix = (v: number, baht: boolean) => String(baht ? +v.toFixed(2) : +v.toPrecision(8));
 
+// journal chips: stored as plain tags, so reasonStats() can group sales by them
+const BUY_REASONS = ['ย่อเข้าแนวรับ', 'เบรกแนวต้าน', 'RSI ต่ำ', 'ตามข่าว / งบ', 'ถือยาว'];
+const SELL_REASONS = ['ถึงเป้ากำไร', 'ตัดขาดทุน', 'หลุดแนวรับ', 'ปรับพอร์ต', 'ต้องใช้เงิน'];
+const MOODS = ['มั่นใจ', 'ลังเล', 'กลัวตกรถ', 'ใจร้อน'];
+
 export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDelete }: Props) {
   const tz = useSettings((s) => s.timezone);
   const trades = usePortfolio((s) => s.trades);
@@ -68,6 +73,10 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   const [account, setAccount] = useState(initial?.account ?? '');
   const [note, setNote] = useState(initial?.note ?? '');
   const [tags, setTags] = useState((initial?.tags ?? []).join(', '));
+  const tagList = tags
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
   const [picking, setPicking] = useState(!initial?.symbol);
   const [priceHint, setPriceHint] = useState('');
   const [fxTouched, setFxTouched] = useState(!!initial?.fxRate);
@@ -237,10 +246,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
       fxRate: n(fxRate),
       account: account.trim() || undefined,
       note: note.trim() || undefined,
-      tags: tags
-        .split(',')
-        .map((x) => x.trim())
-        .filter(Boolean),
+      tags: tagList,
       source: mode === 'opening' ? 'opening' : (initial?.source ?? 'manual'),
     };
     const st = usePortfolio.getState();
@@ -470,17 +476,43 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
         )}
       </div>
 
+      {(type === 'buy' || type === 'sell') && mode !== 'opening' && (
+        <div className="rounded-xl bg-panel2 p-3">
+          <span className="label">บันทึกการเทรด (เหตุผล / อารมณ์)</span>
+          <div className="flex flex-wrap gap-1.5">
+            {[...(type === 'buy' ? BUY_REASONS : SELL_REASONS), ...MOODS].map((t) => {
+              const on = tagList.includes(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={on}
+                  className={`min-h-9 rounded-full px-3 text-xs font-medium ${on ? 'bg-accent text-on-accent' : 'border border-line text-muted'}`}
+                  onClick={() => setTags((on ? tagList.filter((x) => x !== t) : [...tagList, t]).join(', '))}
+                >
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+          <input className="field mt-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder={type === 'buy' ? 'แผน: เป้าขาย / จุดตัดขาดทุน / ทำไมซื้อ' : 'ทำไมขาย / ได้บทเรียนอะไร'} aria-label="โน้ต" />
+          <p className="mt-1 text-xs text-muted">ดูอัตราชนะแยกตามเหตุผลได้ที่ พอร์ต → สรุป</p>
+        </div>
+      )}
+
       <details className="rounded-xl bg-panel2 px-3 py-2">
-        <summary className="min-h-9 cursor-pointer py-1 text-sm text-muted">เพิ่มเติม: บัญชี โน้ต แท็ก</summary>
+        <summary className="min-h-9 cursor-pointer py-1 text-sm text-muted">เพิ่มเติม: บัญชี{type === 'buy' || type === 'sell' ? '' : ' โน้ต'} แท็ก</summary>
         <div className="mt-2 space-y-3 pb-2">
           <label className="block">
             <span className="label">บัญชี / โบรกเกอร์</span>
             <input className="field" value={account} onChange={(e) => setAccount(e.target.value)} />
           </label>
-          <label className="block">
-            <span className="label">โน้ต</span>
-            <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="ทำไมถึงซื้อ/ขาย" />
-          </label>
+          {!((type === 'buy' || type === 'sell') && mode !== 'opening') && (
+            <label className="block">
+              <span className="label">โน้ต</span>
+              <input className="field" value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          )}
           <label className="block">
             <span className="label">แท็ก (คั่นด้วย ,)</span>
             <input className="field" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="ระยะยาว, ช้อนตอนลง" />

@@ -8,12 +8,12 @@
 //   BINANCE_REST           (optional, default https://data-api.binance.vision)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { evaluateAlert, inQuietHours, portfolioSummary, type EAlert, type EvalContext, type SummaryRow } from '../_shared/alerts.ts';
+import { evaluateAlert, eventsNote, inQuietHours, portfolioSummary, upcomingEvents, type EAlert, type EvalContext, type SummaryRow, type UpcomingEvent } from '../_shared/alerts.ts';
 import { computePortfolio, unrealized, type PTrade } from '../_shared/portfolio.ts';
 import { emaValues, rsiValues } from '../_shared/indicators.ts';
 import { barClosedJustNow, marketSession, minutesToOpen, setBarEnd, setHoliday, setSession, usBarEnd } from '../_shared/marketClock.ts';
 import { daysLate, pendingRound, shouldRemind } from '../_shared/dca.ts';
-import { yahooCandles, yahooQuotes, yahooUsdThb } from '../_shared/yahoo.ts';
+import { yahooCandles, yahooEvents, yahooQuotes, yahooUsdThb, type YEvents } from '../_shared/yahoo.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const BINANCE = env('BINANCE_REST') || 'https://data-api.binance.vision';
@@ -358,6 +358,7 @@ async function run(): Promise<Record<string, unknown>> {
 
   const settingsCache: Record<string, { quiet_start: string | null; quiet_end: string | null; timezone: string; display_ccy?: string | null } | null> = {};
   const indicatorCache: Record<string, Bars> = {};
+  const eventsCache: Record<string, Promise<YEvents | null>> = {};
   let fired = 0;
   const userSettings = async (u: string) => {
     if (!(u in settingsCache)) {
@@ -426,6 +427,20 @@ async function run(): Promise<Record<string, unknown>> {
         rows.push({ symbol: h.symbol, value: h.qty * q.price * f, change: h.qty * (q.price - q.ref) * f, pct: q.ref ? ((q.price - q.ref) / q.ref) * 100 : 0 });
       }
       ctx.summary = portfolioSummary(rows, st?.display_ccy === 'THB' && usdThb ? usdThb : undefined) ?? undefined;
+      // earnings / XD of held stocks today or tomorrow — fetched only in the minutes the summary goes out
+      const at = /^(\d{1,2}):(\d{2})$/.exec(a.params.at ?? '');
+      if (ctx.summary && at && (ctx.localMin - (+at[1] * 60 + +at[2]) + 1440) % 1440 < 2) {
+        const today = new Date(now).toLocaleDateString('en-CA', { timeZone: st?.timezone || 'Asia/Bangkok' });
+        const ev: UpcomingEvent[] = [];
+        for (const r of rows) {
+          if (!r.symbol.startsWith('US:') && !r.symbol.startsWith('SET:')) continue;
+          eventsCache[r.symbol] ??= yahooEvents(r.symbol).catch(() => null);
+          const e = await eventsCache[r.symbol];
+          if (e) ev.push(...upcomingEvents(r.symbol, e, today));
+        }
+        const note = eventsNote(ev, today);
+        if (note) ctx.summary += `\n${note}`;
+      }
     }
     if (a.type === 'indicator' && a.symbol && a.params.tf) {
       if (!barMayHaveClosed(a.params.tf, a.symbol, now)) continue;

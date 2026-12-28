@@ -8,6 +8,7 @@ import { shortName } from '../../lib/data/symbols';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
 import { rebalance } from '../../lib/portfolio/rebalance';
+import { useUpcomingEvents } from '../../lib/data/events';
 
 const monthsUntil = (ym: string) => {
   const [y, m] = ym.split('-').map(Number);
@@ -443,5 +444,40 @@ export function TargetCard({ compact = false }: { compact?: boolean }) {
       )}
       {edit && <TargetEditor onClose={() => setEdit(false)} />}
     </section>
+  );
+}
+
+/** Next earnings and ex-dividend dates of the stocks held (Yahoo), 90 days ahead. */
+export function EventsCalendar() {
+  const { rows } = usePortfolioView();
+  const tz = useSettings((s) => s.timezone);
+  const money = useMoney();
+  const today = todayIso(tz);
+  const stocks = useMemo(() => rows.filter((r) => r.category !== 'crypto').map((r) => r.symbol).sort(), [rows]);
+  const { list, loading } = useUpcomingEvents(stocks, today);
+  const until = new Date(Date.parse(`${today}T00:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
+  const soon = list.filter((e) => e.date <= until);
+  if (!stocks.length) return <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">ถือหุ้น US / หุ้นไทย แล้วแอปจะบอกวันประกาศงบและวันขึ้น XD ให้</p>;
+  if (!soon.length) return <p className="rounded-xl bg-panel px-3 py-3 text-sm text-muted">{loading ? 'กำลังโหลด…' : 'ไม่มีงบ / XD ใน 90 วันข้างหน้า'}</p>;
+  return (
+    <div>
+      <ul className="divide-y divide-line rounded-xl bg-panel px-3">
+        {soon.map((e) => {
+          const r = rows.find((x) => x.symbol === e.symbol);
+          const get = e.kind === 'exdiv' && e.amount && r ? e.amount * r.h.qty * r.fx : null;
+          return (
+            <li key={`${e.symbol}${e.kind}`} className="flex min-h-12 items-center gap-3 py-2">
+              <span className="num w-16 shrink-0 text-sm text-muted">{fmtDateTh(e.date).replace(/ \d+$/, '')}</span>
+              <span className="min-w-0 flex-1">
+                <b>{shortName(e.symbol)}</b> {e.kind === 'earnings' ? 'ประกาศงบ' : 'ขึ้น XD'}
+                {e.est && <span className="text-xs text-muted"> (ประมาณ)</span>}
+              </span>
+              {get != null && <span className="num text-sm text-muted">≈ {money(get)}</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1.5 text-xs text-muted">ต้องถือหุ้นก่อนวัน XD จึงได้ปันผลรอบนั้น · ยอดปันผลคาดจากรอบล่าสุด ก่อนหักภาษี · เปิดแจ้งเตือน "สรุปพอร์ตทุกเช้า" แล้วจะบอกล่วงหน้า 1 วัน</p>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { reasonStats } from '../../lib/portfolio/plan';
 import type { Trade, TradeType } from '../../types';
 import { usePortfolio } from '../../store/portfolioStore';
 import { useUi, toast } from '../../store/uiStore';
@@ -17,7 +18,7 @@ import { TradeForm, type TradeMode } from './TradeForm';
 import { BUY_TAG, DcaDueCards, DcaTab } from './Dca';
 import { PortfolioGrowth, SymbolGrowth } from './Growth';
 import { useDca } from '../../store/dcaStore';
-import { DividendCalendar, GoalCard, TargetCard, YearDetail } from './Plan';
+import { DividendCalendar, EventsCalendar, GoalCard, TargetCard, YearDetail } from './Plan';
 
 type Tab = 'holdings' | 'dca' | 'history' | 'summary';
 type FormState = { mode: TradeMode; initial?: Partial<Trade>; editId?: string; dca?: { id: string; round: string; amount: number; currency: 'THB' | 'USD' } };
@@ -506,6 +507,45 @@ function RecentlyDeleted() {
 /* ───────────── by year / allocation / csv ───────────── */
 
 /** How the closed trades went: win rate, average win / loss, profit factor, best / worst, by month. */
+/** Journal: win rate per reason / mood tag (from the trade form chips and tags). */
+function ReasonStatsCard() {
+  const { res } = usePortfolioView();
+  const trades = usePortfolio((x) => x.trades);
+  const money = useMoney();
+  const list = useMemo(() => reasonStats(trades.filter((t) => !t.deletedAt), res.realized), [trades, res]);
+  if (!res.realized.length) return null;
+  return (
+    <div className="mt-3 rounded-2xl bg-panel p-4">
+      <h3 className="mb-2 text-sm font-semibold">ผลตามเหตุผลที่บันทึก</h3>
+      {list.length ? (
+        <table className="num w-full text-sm">
+          <thead className="text-xs text-muted">
+            <tr>
+              <th className="text-left font-normal">เหตุผล / แท็ก</th>
+              <th className="text-right font-normal">ขาย</th>
+              <th className="text-right font-normal">ชนะ</th>
+              <th className="text-right font-normal">กำไรรวม</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.slice(0, 12).map((r) => (
+              <tr key={r.tag}>
+                <td className="py-1">{r.tag}</td>
+                <td className="text-right">{r.count}</td>
+                <td className="text-right">{Math.round((r.wins / r.count) * 100)}%</td>
+                <td className={`text-right ${pnlClass(r.pnl)}`}>{money(r.pnl, { signed: true })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-muted">ยังไม่มีเหตุผลในรายการที่ขายแล้ว — ตอนบันทึกซื้อ/ขาย แตะชิปเหตุผล แล้วแอปจะสรุปว่าแบบไหนได้ผล</p>
+      )}
+      {list.length > 0 && <p className="mt-2 text-xs text-muted">นับการขายแต่ละครั้งตามเหตุผลของการขายนั้น + เหตุผลตอนซื้อหุ้นตัวนั้นก่อนหน้า</p>}
+    </div>
+  );
+}
+
 function TradeStatsCard() {
   const { res } = usePortfolioView();
   const money = useMoney();
@@ -908,6 +948,7 @@ export function PortfolioPage() {
             <div>
               <SectionHead>สถิติการขาย</SectionHead>
               <TradeStatsCard />
+              <ReasonStatsCard />
             </div>
           </div>
           <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
@@ -920,8 +961,16 @@ export function PortfolioPage() {
               <DividendCalendar />
             </div>
           </div>
-          <SectionHead>สัดส่วนเป้าหมาย</SectionHead>
-          <TargetCard />
+          <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+            <div>
+              <SectionHead>สัดส่วนเป้าหมาย</SectionHead>
+              <TargetCard />
+            </div>
+            <div>
+              <SectionHead>วันประกาศงบ / ขึ้น XD</SectionHead>
+              <EventsCalendar />
+            </div>
+          </div>
           <SectionHead>สรุปรายปี (กำไรที่ขายแล้ว + ปันผล)</SectionHead>
           <Years />
           <p className="mt-3 text-xs text-muted">นำเข้า / ส่งออกไฟล์ CSV อยู่ที่ ตั้งค่า → ข้อมูลของฉัน</p>

@@ -90,3 +90,6 @@ export const usFree: DataProvider = {
     return poll(tick);
   },
 };
+
+/** Next earnings date + ex-dividend dates of a US / Thai stock (Yahoo, via us-data). */
+export const stockEvents = (id: string) => call<import('../alerts').MarketEvents>({ fn: 'events', s: tickerOf(id) });

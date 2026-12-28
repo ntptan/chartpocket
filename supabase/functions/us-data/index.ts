@@ -1,8 +1,9 @@
 // Keyless US stock prices for the app (Yahoo Finance via the server — the browser can't call Yahoo: no CORS).
 // GET ?fn=quotes&s=AAPL,NVDA,SET:PTT | ?fn=candles&s=AAPL&tf=1d&limit=500[&end=unix] | ?fn=search&q=nvd[&th=1] | ?fn=fx[&date=YYYY-MM-DD] (THB per USD)
+// | ?fn=events&s=AAPL (next earnings date, ex-dividend dates)
 // Thai stocks (SET) go by their app id SET:PTT (Yahoo PTT.BK).
 // Public read-only market data, so no auth; responses are cached briefly to stay gentle on Yahoo.
-import { yahooCandles, yahooQuotes, yahooSearch, yahooUsdThbOn } from '../_shared/yahoo.ts';
+import { yahooCandles, yahooEvents, yahooQuotes, yahooSearch, yahooUsdThbOn } from '../_shared/yahoo.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -11,7 +12,7 @@ const CORS = {
 };
 
 const cache = new Map<string, { at: number; body: string }>();
-const TTL: Record<string, number> = { quotes: 10_000, candles: 20_000, search: 3600_000, fx: 600_000 };
+const TTL: Record<string, number> = { quotes: 10_000, candles: 20_000, search: 3600_000, fx: 600_000, events: 6 * 3600_000 };
 
 const TICKER = /^(SET:)?[A-Z][A-Z0-9.\-&]{0,11}$/;
 
@@ -33,6 +34,11 @@ async function run(fn: string, p: URLSearchParams): Promise<unknown> {
     const limit = Math.min(Math.max(+(p.get('limit') ?? 500) || 500, 1), 1000);
     const end = p.get('end') ? +p.get('end')! : undefined;
     return yahooCandles(s, p.get('tf') ?? '1d', limit, end);
+  }
+  if (fn === 'events') {
+    const s = (p.get('s') ?? '').toUpperCase();
+    if (!TICKER.test(s)) throw new Error('bad symbol');
+    return yahooEvents(s);
   }
   if (fn === 'search') return yahooSearch((p.get('q') ?? '').slice(0, 40), p.get('th') === '1');
   if (fn === 'fx') {
