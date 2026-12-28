@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChartType, IndicatorConfig } from '../../types';
 import { INDICATOR_DEFAULTS, useChart, type IndicatorDef } from '../../store/chartStore';
 import { toast, useUi } from '../../store/uiStore';
+import { useSettings } from '../../store/settingsStore';
 import { BottomSheet } from '../layout/BottomSheet';
 import { Icon } from '../common/Icon';
 import { COLORS } from '../chart/drawings/DrawingToolbar';
@@ -215,6 +216,7 @@ export function IndicatorsSheet() {
   const st = useChart.getState();
   const compare = useChart((s) => s.compare);
   const templates = useChart((s) => s.templates);
+  const mine = useSettings();
   const [tplName, setTplName] = useState('');
   const panes = list.filter((c) => c.visible && INDICATOR_DEFAULTS[c.kind].pane).length;
 
@@ -259,6 +261,20 @@ export function IndicatorsSheet() {
           <p className="rounded-xl border border-dashed border-line px-3 py-3 text-sm text-muted">ยังไม่มีอินดิเคเตอร์บนกราฟ เริ่มจากชุดสำเร็จรูป หรือแตะตัวที่ต้องการด้านล่าง</p>
         )}
       </section>
+
+      <h3 className="label mt-5">พอร์ตของฉันบนกราฟ</h3>
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ['showTradeMarkers', 'จุดซื้อขาย (B / S)'],
+            ['showAvgCostLine', 'เส้นทุนเฉลี่ย (AVG)'],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} className={`chip flex items-center gap-1.5 ${mine[k] ? 'chip-on' : ''}`} aria-pressed={mine[k]} onClick={() => mine.set({ [k]: !mine[k] })}>
+            <Icon name={mine[k] ? 'eye' : 'eyeOff'} size={14} /> {label}
+          </button>
+        ))}
+      </div>
 
       <h3 className="label mt-5">เปรียบเทียบกับหุ้นอื่น (เส้น %)</h3>
       <div className="flex flex-wrap gap-2">
