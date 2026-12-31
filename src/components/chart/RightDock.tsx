@@ -7,7 +7,7 @@ import { useDrawings } from '../../store/drawingStore';
 import { useWatchlist } from '../../store/watchlistStore';
 import { usePortfolioView, useMoney } from '../../lib/hooks/usePortfolioView';
 import { fmtPct, fmtPrice, fmtQty, pnlClass } from '../../lib/format';
-import { isStock, shortName } from '../../lib/data/symbols';
+import { isCrypto, shortName } from '../../lib/data/symbols';
 import { Icon } from '../common/Icon';
 import { WatchList } from '../markets/WatchPanel';
 import { MarketBadge } from '../markets/MarketBadge';
@@ -62,7 +62,7 @@ function InfoPanel() {
       <p className="mt-0.5 text-[12px] text-muted"><MarketBadge symbol={symbol} /></p>
       <p className="num mt-3 text-[28px] leading-none font-bold">{fmtPrice(price)}</p>
       <p className={`num mt-1 text-[13px] font-semibold ${pnlClass(ch)}`}>
-        {ch == null ? '—' : `${ch >= 0 ? '+' : ''}${fmtPrice(ch)}`} ({fmtPct(pct)}) <span className="font-normal text-muted">{isStock(symbol) ? 'วันนี้' : '24 ชม.'}</span>
+        {ch == null ? '—' : `${ch >= 0 ? '+' : ''}${fmtPrice(ch)}`} ({fmtPct(pct)}) <span className="font-normal text-muted">{isCrypto(symbol) ? '24 ชม.' : 'วันนี้'}</span>
       </p>
 
       {bar && (

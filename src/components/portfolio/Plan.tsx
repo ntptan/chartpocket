@@ -453,7 +453,7 @@ export function EventsCalendar() {
   const tz = useSettings((s) => s.timezone);
   const money = useMoney();
   const today = todayIso(tz);
-  const stocks = useMemo(() => rows.filter((r) => r.category !== 'crypto').map((r) => r.symbol).sort(), [rows]);
+  const stocks = useMemo(() => rows.filter((r) => r.category === 'us' || r.category === 'th').map((r) => r.symbol).sort(), [rows]);
   const { list, loading } = useUpcomingEvents(stocks, today);
   const until = new Date(Date.parse(`${today}T00:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
   const soon = list.filter((e) => e.date <= until);

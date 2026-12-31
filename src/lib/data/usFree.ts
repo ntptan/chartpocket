@@ -4,9 +4,11 @@ import type { Candle, SymbolInfo } from '../../types';
 import { ProviderError, type DataProvider, type Quote } from './DataProvider';
 import { getJson } from './http';
 import { marketSession, setSession } from './marketClock';
-import { rankMatches } from './symbols';
+import { GOLD_TH, rankMatches } from './symbols';
 import { US_POPULAR } from './usPopular';
 import { TH_POPULAR } from './thPopular';
+
+const GOLD: SymbolInfo[] = [{ id: GOLD_TH, market: 'GOLD', ticker: 'ทองคำแท่ง', name: 'ทองคำแท่ง 96.5% · ราคาสมาคมค้าทองคำ (gold)' }];
 
 const BASE = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 /** what the server takes: AAPL for US stocks, SET:PTT for Thai ones */
@@ -65,7 +67,7 @@ export const usFree: DataProvider = {
   },
 
   async searchSymbols(query) {
-    const local = [...rankMatches(US_POPULAR, query, 30), ...rankMatches(TH_POPULAR, query, query.trim() ? 30 : 8)];
+    const local = [...rankMatches(US_POPULAR, query, 30), ...rankMatches(GOLD, query), ...rankMatches(TH_POPULAR, query, query.trim() ? 30 : 8)];
     if (query.trim().length < 1) return local;
     try {
       const rows = await call<{ ticker: string; name: string; id?: string; market?: 'US' | 'SET' }[]>({ fn: 'search', q: query.trim(), th: '1' });

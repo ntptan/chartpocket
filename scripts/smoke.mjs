@@ -38,6 +38,7 @@ async function mock(ctx) {
       const fn = u.searchParams.get('fn');
       if (fn === 'candles') return r.fulfill({ json: klines('1d', null, 200).map((a) => ({ time: a[0] / 1000, open: +a[1] / 300, high: +a[2] / 300, low: +a[3] / 300, close: +a[4] / 300, volume: 1000 })) });
       if (fn === 'fx') return r.fulfill({ json: { rate: 34.2 } });
+      if (fn === 'quotes') return r.fulfill({ json: (u.searchParams.get('s') || '').split(',').map((symbol) => ({ symbol, price: 57300, ref: 57050, time: NOW })) });
       return r.fulfill({ json: [] });
     }
     if (u.host.includes('alternative.me')) return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { data: [{ value: '40', value_classification: 'Fear', timestamp: String(NOW) }] } });
@@ -49,7 +50,7 @@ async function mock(ctx) {
 
 const day = (k) => new Date(Date.now() + k * 864e5).toISOString().slice(0, 10);
 const trade = (id, symbol, type, d, qty, price) => ({ id, symbol, type, date: day(d), qty, price, fee: 0, tags: [], source: 'manual', createdAt: 1, updatedAt: 1 });
-const TRADES = [trade('a', 'BINANCE:BTCUSDT', 'buy', -60, 0.1, 50000), trade('b', 'US:NVDA', 'buy', -30, 5, 150), trade('c', 'BINANCE:BTCUSDT', 'sell', -10, 0.02, 58000)];
+const TRADES = [trade('a', 'BINANCE:BTCUSDT', 'buy', -60, 0.1, 50000), trade('b', 'US:NVDA', 'buy', -30, 5, 150), trade('c', 'BINANCE:BTCUSDT', 'sell', -10, 0.02, 58000), trade('d', 'GOLD:ทองคำแท่ง', 'buy', -20, 1, 55000)];
 
 async function run(browser, name, opts) {
   const ctx = await browser.newContext(opts);

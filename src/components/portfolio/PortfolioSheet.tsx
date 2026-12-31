@@ -143,7 +143,7 @@ function Holdings({ onOpen }: { onOpen: (s: string) => void }) {
   const sorted = [...rows].sort((a, b) =>
     sort === 'name' ? a.symbol.localeCompare(b.symbol) : sort === 'pnl' ? b.pnl - a.pnl : sort === 'pct' ? b.pct - a.pct : b.value - a.value,
   );
-  const groups = (['us', 'th', 'crypto'] as Category[]).map((c) => ({ c, list: sorted.filter((r) => r.category === c) })).filter((g) => g.list.length);
+  const groups = (['us', 'th', 'gold', 'crypto'] as Category[]).map((c) => ({ c, list: sorted.filter((r) => r.category === c) })).filter((g) => g.list.length);
 
   return (
     <>
@@ -681,7 +681,7 @@ function Allocation() {
   const R = 70;
   const C = 2 * Math.PI * R;
   let acc = 0;
-  const cats = (['us', 'th', 'crypto'] as Category[])
+  const cats = (['us', 'th', 'gold', 'crypto'] as Category[])
     .map((c) => ({ c, v: rows.filter((r) => r.category === c).reduce((a, r) => a + r.value, 0) }))
     .filter((x) => x.v > 0);
   return (

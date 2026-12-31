@@ -6,7 +6,7 @@ import { useUi, toast } from '../../store/uiStore';
 import { computePortfolio, qtyHeldAt } from '../../lib/portfolio';
 import { sellPnl } from '../../lib/portfolio/calc';
 import { providerFor } from '../../lib/data/providers';
-import { isSET, isStock, isUS, shortName } from '../../lib/data/symbols';
+import { isGold, isSET, isStock, isThb, isUS, shortName } from '../../lib/data/symbols';
 import { fx } from '../../lib/fx';
 import { zonedToUtc } from '../../lib/time';
 import { fmtDateTh, fmtPct, fmtPrice, fmtQty, pnlClass, todayIso } from '../../lib/format';
@@ -64,7 +64,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   const [symbol, setSymbol] = useState(initial?.symbol ?? '');
   const [type, setType] = useState<TradeType>(initial?.type ?? 'buy');
   const [date, setDate] = useState(initial?.date ?? todayIso(tz));
-  const [time, setTime] = useState(initial?.time ?? '');
+  // new entry: the current time (usually logged right after the trade)
+  const [time, setTime] = useState(() => initial?.time ?? (initial?.date ? '' : new Date().toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false })));
   const [qty, setQty] = useState(str(initial?.qty));
   const [price, setPrice] = useState(str(initial?.price));
   const [fee, setFee] = useState(str(initial?.fee ?? 0));
@@ -87,9 +88,9 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   const [amount, setAmount] = useState('');
   // crypto / US prices can be typed in baht (e.g. bought on a Thai exchange): saved as USD ÷ the rate, rate kept on the trade
   const [inThb, setInThb] = useState(() => !editId && localStorage.getItem(CCY_KEY) === 'THB');
-  const thb = inThb && !!symbol && !isSET(symbol);
+  const thb = inThb && !!symbol && !isThb(symbol);
   useEffect(() => {
-    if ((budget && (budget.currency === 'THB') !== isSET(symbol)) || thb) fx.latest().then(setThbNow);
+    if ((budget && (budget.currency === 'THB') !== isThb(symbol)) || thb) fx.latest().then(setThbNow);
   }, [budget?.currency, symbol, thb]); // eslint-disable-line react-hooks/exhaustive-deps
   // DCA budget → quantity (fractional shares / coins)
   useEffect(() => {
@@ -98,7 +99,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     const p = Number(price.replace(/,/g, '')) / (thb ? rateNow || NaN : 1);
     const thbRate = rateNow;
     // the budget in the symbol's own currency (Thai stocks are priced in baht)
-    const own = isSET(symbol) ? 'THB' : 'USD';
+    const own = isThb(symbol) ? 'THB' : 'USD';
     const rate = budget.currency === own ? 1 : thbRate ? (own === 'THB' ? thbRate : 1 / thbRate) : 0;
     if (!(p > 0) || !rate) return;
     setQty(String(+((budget.amount * rate) / p).toFixed(isStock(symbol) ? 4 : 6)));
@@ -111,18 +112,19 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     if (!symbol || (type !== 'buy' && type !== 'sell')) return;
     const req = ++priceReq.current;
     const p = providerFor(symbol);
-    const isNow = date === todayIso(tz) && !time;
+    const at = time ? Math.floor(zonedToUtc(date, time, tz) / 1000) : 0;
+    // within the last 5 minutes counts as now: the live price, not a bar that may not exist yet
+    const isNow = date === todayIso(tz) && (!time || at >= Date.now() / 1000 - 300);
     const daily = () =>
       p
         .getCandles(symbol, '1d', { endTime: Math.floor(zonedToUtc(date, '23:59', tz) / 1000) + 1, limit: 1 })
         .then((c) => (c.length ? { v: c[c.length - 1].close, hint: `ราคาปิดวันที่ ${fmtDateTh(date)}` } : null));
-    const at = time ? Math.floor(zonedToUtc(date, time, tz) / 1000) : 0;
     const job: Promise<{ v: number; hint: string } | null> = isNow
       ? p.getQuotes([symbol]).then((q) => (q[0]?.price != null ? { v: q[0].price, hint: 'ราคาล่าสุด' } : null))
       : !time
         ? daily()
         : p
-            .getCandles(symbol, isStock(symbol) ? '5m' : '1m', { endTime: at + 1, limit: 1 })
+            .getCandles(symbol, isStock(symbol) ? '5m' : isGold(symbol) ? '1h' : '1m', { endTime: at + 1, limit: 1 })
             .then((c) => {
               const b = c[c.length - 1];
               // no intraday bar near that moment (old date, market closed) → the day's close
@@ -139,7 +141,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
           if (force) toast('ดึงราคาเวลานั้นไม่ได้');
           return;
         }
-        setPrice((cur) => (force || cur === '' || priceHint !== '' ? fix(got.v * r, thb || isSET(symbol)) : cur));
+        setPrice((cur) => (force || cur === '' || priceHint !== '' ? fix(got.v * r, thb || isThb(symbol)) : cur));
         if (force || price === '' || priceHint !== '') setPriceHint(got.hint);
       })
       .catch(() => force && req === priceReq.current && toast('ดึงราคาเวลานั้นไม่ได้'))
@@ -193,8 +195,8 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
   const own = (v: number | undefined) => (v === undefined || !thb ? v : rateN > 0 ? v / rateN : undefined);
   const prTyped = useAmt && opening ? (q > 0 && amtN > 0 ? amtN / q : undefined) : n(price);
   const pr = own(prTyped) ?? 0;
-  const cur = isSET(symbol) || thb ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT';
-  const unit = !symbol ? '' : isStock(symbol) ? 'หุ้น' : shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '');
+  const cur = isThb(symbol) || thb ? 'บาท' : isUS(symbol) ? 'USD' : 'USDT';
+  const unit = !symbol ? '' : isGold(symbol) ? 'บาททอง' : isStock(symbol) ? 'หุ้น' : shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '');
   const money = (v: number) => String(+v.toFixed(2));
   const switchBy = (b: boolean) => {
     if (b === byAmt) return;
@@ -202,7 +204,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
     localStorage.setItem(BY_KEY, b ? 'amt' : 'qty');
     // carry over what's typed so far
     if (b) setAmount(q > 0 && (opening ? (prTyped ?? 0) : prT) > 0 ? money(opening ? q * (prTyped ?? 0) : q * prT + sideFee) : '');
-    else if (opening) setPrice(prTyped ? fix(prTyped, thb || isSET(symbol)) : '');
+    else if (opening) setPrice(prTyped ? fix(prTyped, thb || isThb(symbol)) : '');
     else {
       setQty(q > 0 ? String(q) : '');
       setQtyTouched(q > 0);
@@ -325,7 +327,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
         </label>
       </div>
 
-      {symbol && !isSET(symbol) && type !== 'split' && (
+      {symbol && !isThb(symbol) && type !== 'split' && (
         <div>
           <span className="label">กรอกราคาเป็น</span>
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-panel2 p-1" role="group" aria-label="สกุลเงินที่กรอก">
@@ -392,7 +394,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
             </label>
           ) : (
           <label>
-            <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : `จำนวน${!symbol ? '' : isStock(symbol) ? ' (หุ้น)' : ` (${shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '')})`}`}</span>
+            <span className="label">{type === 'split' ? '1 หุ้นเดิมเป็นกี่หุ้น' : type === 'dividend' ? 'จำนวนหุ้น (ไม่ใส่ก็ได้)' : `${isGold(symbol) ? 'น้ำหนัก (บาท)' : 'จำนวน'}${!symbol || isGold(symbol) ? '' : isStock(symbol) ? ' (หุ้น)' : ` (${shortName(symbol).replace(/(USDT|USDC|FDUSD|BUSD)$/, '')})`}`}</span>
             <input
               className="field num"
               inputMode="decimal"
@@ -526,7 +528,7 @@ export function TradeForm({ mode, initial, editId, onDone, onSaved, budget, onDe
       {(type === 'buy' || type === 'sell') && q > 0 && pr > 0 && (() => {
         const sum = q * pr + (type === 'buy' ? 1 : -1) * feeN;
         const m2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const baht = thb && rateN > 0 ? `฿${m2(sum * rateN)} ≈ $${m2(sum)}` : isSET(symbol) ? `฿${m2(sum)}` : `$${m2(sum)}${rateN > 0 ? ` ≈ ฿${m2(sum * rateN)}` : ''}`;
+        const baht = thb && rateN > 0 ? `฿${m2(sum * rateN)} ≈ $${m2(sum)}` : isThb(symbol) ? `฿${m2(sum)}` : `$${m2(sum)}${rateN > 0 ? ` ≈ ฿${m2(sum * rateN)}` : ''}`;
         return (
           <p className="num text-sm text-muted">
             {type === 'buy' ? 'จ่ายรวม' : 'ได้รับรวม'}: {baht}

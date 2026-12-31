@@ -20,6 +20,13 @@ export function isSET(id: string): boolean {
   return id.startsWith('SET:');
 }
 
+/** Thai gold bar 96.5%, baht per baht-weight (Gold Traders Association price) */
+export const GOLD_TH = 'GOLD:ทองคำแท่ง';
+export const isGold = (id: string) => id.startsWith('GOLD:');
+/** priced in baht: Thai stocks and Thai gold */
+export const isThb = (id: string) => isSET(id) || isGold(id);
+export const isCrypto = (id: string) => !isStock(id) && !isGold(id);
+
 /** Stock (US or Thai) — not crypto. */
 export function isStock(id: string): boolean {
   return isUS(id) || isSET(id);
@@ -27,7 +34,7 @@ export function isStock(id: string): boolean {
 
 /** 'หุ้น US' / 'หุ้นไทย' / 'คริปโต' */
 export function marketLabel(id: string): string {
-  return isUS(id) ? 'หุ้น US' : isSET(id) ? 'หุ้นไทย' : 'คริปโต';
+  return isUS(id) ? 'หุ้น US' : isSET(id) ? 'หุ้นไทย' : isGold(id) ? 'ทองคำ' : 'คริปโต';
 }
 
 export function info(id: string, name?: string): SymbolInfo {

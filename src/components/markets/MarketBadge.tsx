@@ -1,6 +1,6 @@
 // Market open/closed badge, used on the chart header too (kept apart so the markets page can load lazily).
 import { useEffect, useState } from 'react';
-import { isSET, isUS } from '../../lib/data/symbols';
+import { isGold, isSET, isUS } from '../../lib/data/symbols';
 import { providerFor } from '../../lib/data/providers';
 import { marketSession, openCountdownTh, SESSION_LABEL, SET_LABEL, setHoliday, setSession, type MarketSession } from '../../lib/data/marketClock';
 
@@ -19,6 +19,7 @@ const SESSION_DOT: Record<MarketSession, string> = { open: 'bg-up', pre: 'bg-acc
 export function MarketBadge({ symbol }: { symbol: string }) {
   if (isUS(symbol)) return <SessionBadge />;
   if (isSET(symbol)) return <SetBadge symbol={symbol} />;
+  if (isGold(symbol)) return <>ราคารับซื้อ · สมาคมค้าทองคำ</>;
   return <>คริปโต · เปิด 24 ชม.</>;
 }
 

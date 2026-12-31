@@ -1,7 +1,7 @@
 // Small window on the chart: crypto Fear & Greed index, and (with "RSI หลาย TF" on) which timeframes are oversold.
 import { useEffect, useState } from 'react';
 import { fetchFng, fngAgo, fngZone, FNG_COLOR, FNG_TH, type FngPoint } from '../../lib/data/fearGreed';
-import { isStock } from '../../lib/data/symbols';
+import { isCrypto } from '../../lib/data/symbols';
 import { fmtPrice } from '../../lib/format';
 import { useChart } from '../../store/chartStore';
 import { useUi } from '../../store/uiStore';
@@ -112,8 +112,8 @@ export function MoodWindow({ className = '', docked = false }: { className?: str
   const low = useRsiMtf((s) => s.low);
   const high = useRsiMtf((s) => s.high);
   const price = useLast((s) => s.price);
-  // the index is for crypto: on a stock only the RSI part shows
-  const crypto = !isStock(useChart((s) => s.symbol));
+  // the index is for crypto: on a stock / gold only the RSI part shows
+  const crypto = isCrypto(useChart((s) => s.symbol));
 
   useEffect(() => {
     if (!show || !crypto) return;

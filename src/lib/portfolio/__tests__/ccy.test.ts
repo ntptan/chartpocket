@@ -7,6 +7,7 @@ const t = (p: Partial<PTrade>): PTrade => ({ id: Math.random().toString(), symbo
 describe('ccy', () => {
   it('knows the currency of a symbol', () => {
     expect(ccyOf('SET:PTT')).toBe('THB');
+    expect(ccyOf('GOLD:ทองคำแท่ง')).toBe('THB');
     expect(ccyOf('US:AAPL')).toBe('USD');
     expect(ccyOf('BTCUSDT')).toBe('USD');
     expect(usdPer('SET:PTT', 33)).toBeCloseTo(1 / 33);

@@ -157,6 +157,9 @@ async function closedBars(symbol: string, tf: string): Promise<Bars> {
   return { closes: rows.map((k) => +k[4]), volumes: rows.map((k) => +k[5]), lastEnd: rows.length ? rows[rows.length - 1][6] + 1 : null };
 }
 
+/** priced in baht: Thai stocks and Thai gold */
+const inThb = (s: string) => s.startsWith('SET:') || s.startsWith('GOLD:');
+
 const cv = (rows: { close: number; volume: number }[]) => ({ closes: rows.map((b) => b.close), volumes: rows.map((b) => b.volume ?? 0) });
 
 /**
@@ -166,6 +169,8 @@ const cv = (rows: { close: number; volume: number }[]) => ({ closes: rows.map((b
 function barMayHaveClosed(tf: string, symbol: string, nowMs: number): boolean {
   const m = TF_MIN[tf];
   if (!m) return false;
+  // shortcut: Thai gold has no indicator alerts (its bars are derived from COMEX × THB), add if asked
+  if (symbol.startsWith('GOLD:')) return false;
   if (symbol.startsWith('SET:')) {
     if (tf === '1d') return setSession(nowMs - 60_000) === 'open' && setSession(nowMs) !== 'open';
     return setSession(nowMs - 60_000) === 'open';
@@ -330,11 +335,11 @@ async function run(): Promise<Record<string, unknown>> {
     }
   }
   const all = [...syms];
-  const thSyms = all.filter((s) => s.startsWith('SET:'));
+  const thSyms = all.filter(inThb);
   const [cq, uq, tq, fxq] = await Promise.allSettled([
     binanceQuotes(all.filter((s) => s.startsWith('BINANCE:'))),
     alpacaQuotes(all.filter((s) => s.startsWith('US:'))),
-    // Thai stocks: always Yahoo (.BK)
+    // Thai stocks: always Yahoo (.BK) · Thai gold: Gold Traders Association
     thSyms.length ? yahooQuotes(thSyms) : Promise.resolve([]),
     // baht → USD for portfolio totals that hold Thai stocks, and for amounts shown in baht
     thSyms.length || alerts.some((a) => a.type === 'summary' || a.type === 'portfolio') ? yahooUsdThb() : Promise.resolve(null),
@@ -345,7 +350,8 @@ async function run(): Promise<Record<string, unknown>> {
   if (tq.status === 'fulfilled')
     for (const q of tq.value) {
       quotes[q.symbol] = { price: q.price, ref: q.ref };
-      setLast = Math.max(setLast, q.time);
+      // gold trades on Saturdays and SET holidays
+      if (q.symbol.startsWith('SET:')) setLast = Math.max(setLast, q.time);
     }
   const usdThb = fxq.status === 'fulfilled' ? fxq.value : null;
   const setOpen = setSession(now) === 'open' && !setHoliday(setLast || null, now);
@@ -392,7 +398,7 @@ async function run(): Promise<Record<string, unknown>> {
       let complete = true;
       for (const h of Object.values(p.holdings)) {
         // Thai stocks are in baht: add up in USD (skip the alert without a rate)
-        const f = h.symbol.startsWith('SET:') ? (usdThb ? 1 / usdThb : NaN) : 1;
+        const f = inThb(h.symbol) ? (usdThb ? 1 / usdThb : NaN) : 1;
         if (Number.isNaN(f)) {
           complete = false;
           break;
@@ -422,7 +428,7 @@ async function run(): Promise<Record<string, unknown>> {
       for (const h of Object.values(p.holdings)) {
         if (h.qty <= 0) continue;
         const q = quotes[h.symbol];
-        const f = h.symbol.startsWith('SET:') ? (usdThb ? 1 / usdThb : NaN) : 1;
+        const f = inThb(h.symbol) ? (usdThb ? 1 / usdThb : NaN) : 1;
         if (!q || Number.isNaN(f)) continue;
         rows.push({ symbol: h.symbol, value: h.qty * q.price * f, change: h.qty * (q.price - q.ref) * f, pct: q.ref ? ((q.price - q.ref) / q.ref) * 100 : 0 });
       }

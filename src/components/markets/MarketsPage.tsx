@@ -3,7 +3,7 @@ import { useWatchlist } from '../../store/watchlistStore';
 import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { fmtPct, fmtPrice, fmtQty, vibrate } from '../../lib/format';
-import { isSET, isStock, isUS, marketLabel, shortName } from '../../lib/data/symbols';
+import { isCrypto, isGold, isSET, isUS, marketLabel, shortName } from '../../lib/data/symbols';
 import { SessionBadge } from './MarketBadge';
 import { useSparkline } from '../../lib/hooks/useSparkline';
 import { useMoney, usePortfolioView } from '../../lib/hooks/usePortfolioView';
@@ -108,7 +108,8 @@ export function MarketsPage() {
   const skipHeld = filter === 'all' && showHeld && !editing;
   const us = symbols.filter((s) => isUS(s) && !(skipHeld && held.includes(s)));
   const th = symbols.filter((s) => isSET(s) && !(skipHeld && held.includes(s)));
-  const crypto = symbols.filter((s) => !isStock(s) && !(skipHeld && held.includes(s)));
+  const gold = symbols.filter((s) => isGold(s) && !(skipHeld && held.includes(s)));
+  const crypto = symbols.filter((s) => isCrypto(s) && !(skipHeld && held.includes(s)));
   const heldSub = (id: string) => {
     const r = rows.find((x) => x.symbol === id);
     return r ? `ถือ ${fmtQty(r.h.qty)} · ${money(r.value)}` : undefined;
@@ -154,7 +155,7 @@ export function MarketsPage() {
             ['all', 'ทั้งหมด'],
             ['held', `ที่ถืออยู่ ${held.length || ''}`],
             ['us', 'หุ้น US'],
-            ...(symbols.some(isSET) || filter === 'th' ? ([['th', 'หุ้นไทย']] as [Filter, string][]) : []),
+            ...(symbols.some((s) => isSET(s) || isGold(s)) || filter === 'th' ? ([['th', gold.length && !th.length ? 'ทองคำ' : gold.length ? 'ไทย · ทอง' : 'หุ้นไทย']] as [Filter, string][]) : []),
             ['crypto', 'คริปโต'],
           ]}
         />
@@ -164,14 +165,15 @@ export function MarketsPage() {
         {(filter === 'all' || filter === 'held') && showHeld && section('ที่ถืออยู่', held, false)}
         {(filter === 'all' || filter === 'us') && section('หุ้น US', us, true)}
         {(filter === 'all' || filter === 'th') && section('หุ้นไทย', th, true)}
+        {(filter === 'all' || filter === 'th') && section('ทองคำ', gold, true)}
         {(filter === 'all' || filter === 'crypto') && section('คริปโต', crypto, true)}
       </div>
-      {filter === 'all' && !editing && symbols.length > 0 && !us.length && !th.length && !crypto.length && (
+      {filter === 'all' && !editing && symbols.length > 0 && !us.length && !th.length && !gold.length && !crypto.length && (
         <button className="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-dashed border-line text-sm text-muted" onClick={() => setEditing(true)}>
           แก้ไขรายการติดตาม ({symbols.length})
         </button>
       )}
-      {((filter === 'us' && !us.length) || (filter === 'th' && !th.length) || (filter === 'crypto' && !crypto.length) || (filter === 'held' && !held.length) || (filter === 'all' && !symbols.length && !held.length)) && (
+      {((filter === 'us' && !us.length) || (filter === 'th' && !th.length && !gold.length) || (filter === 'crypto' && !crypto.length) || (filter === 'held' && !held.length) || (filter === 'all' && !symbols.length && !held.length)) && (
         <div className="py-10 text-center">
           <p className="text-sm text-muted">{filter === 'held' ? 'ยังไม่มีหุ้นในพอร์ต' : 'ยังไม่มีรายการ'}</p>
           <button className="btn-primary mt-3" onClick={() => (filter === 'held' ? open('portfolio', { form: { mode: 'opening' } }) : open('search'))}>

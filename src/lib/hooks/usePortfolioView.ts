@@ -4,11 +4,11 @@ import { useUi } from '../../store/uiStore';
 import { useSettings } from '../../store/settingsStore';
 import { computePortfolio, type PHolding } from '../portfolio';
 import { fx } from '../fx';
-import { isUS, isSET } from '../data/symbols';
+import { isGold, isUS, isSET } from '../data/symbols';
 import { tradesInUsd, usdPer } from '../portfolio/ccy';
 
-export type Category = 'us' | 'th' | 'crypto';
-export const CATEGORY_LABEL: Record<Category, string> = { us: 'หุ้น US', th: 'หุ้นไทย', crypto: 'คริปโต' };
+export type Category = 'us' | 'th' | 'gold' | 'crypto';
+export const CATEGORY_LABEL: Record<Category, string> = { us: 'หุ้น US', th: 'หุ้นไทย', gold: 'ทองคำ', crypto: 'คริปโต' };
 
 export interface HoldingView {
   /** in the symbol's own currency (baht for SET) */
@@ -88,7 +88,7 @@ export function usePortfolioView() {
       h,
       fx,
       symbol: h.symbol,
-      category: isUS(h.symbol) ? 'us' : isSET(h.symbol) ? 'th' : 'crypto',
+      category: isUS(h.symbol) ? 'us' : isSET(h.symbol) ? 'th' : isGold(h.symbol) ? 'gold' : 'crypto',
       price,
       value: v,
       cost: c,

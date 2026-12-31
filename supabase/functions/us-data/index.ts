@@ -14,7 +14,8 @@ const CORS = {
 const cache = new Map<string, { at: number; body: string }>();
 const TTL: Record<string, number> = { quotes: 10_000, candles: 20_000, search: 3600_000, fx: 600_000, events: 6 * 3600_000 };
 
-const TICKER = /^(SET:)?[A-Z][A-Z0-9.\-&]{0,11}$/;
+// GOLD:ทองคำแท่ง = Thai gold bar
+const TICKER = /^(SET:)?[A-Z][A-Z0-9.\-&]{0,11}$|^GOLD:[\u0E00-\u0E7F]{1,20}$/;
 
 function json(body: string, status = 200, maxAge = 0) {
   return new Response(body, {

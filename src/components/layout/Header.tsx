@@ -5,7 +5,7 @@ import { useWatchlist } from '../../store/watchlistStore';
 import { useHover, useLast } from '../chart/chartState';
 import { chartCtl } from '../chart/chartCtl';
 import { fmtPct, fmtPrice, fmtVol } from '../../lib/format';
-import { isStock, shortName } from '../../lib/data/symbols';
+import { isCrypto, shortName } from '../../lib/data/symbols';
 import { MarketBadge } from '../markets/MarketBadge';
 import { Icon } from '../common/Icon';
 import { useReplay } from '../../store/replayStore';
@@ -103,7 +103,7 @@ export function Header() {
         <div className="ml-auto pr-2 text-right">
           <div className="num text-[20px] leading-tight font-bold">{fmtPrice(price)}</div>
           <div className={`num text-xs font-medium ${up ? 'text-up' : 'text-down'}`}>
-            {fmtPct(ch)} <span className="font-normal text-muted">{isStock(symbol) ? 'วันนี้' : '24 ชม.'}</span>
+            {fmtPct(ch)} <span className="font-normal text-muted">{isCrypto(symbol) ? '24 ชม.' : 'วันนี้'}</span>
           </div>
         </div>
       </div>
