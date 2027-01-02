@@ -412,6 +412,12 @@ export function ChartView() {
         mainRef.current?.setData(toMainRef.current(rows));
         volRef.current?.setData(volData(rows));
         chartRef.current?.timeScale().resetTimeScale();
+        // the zoom the user left this timeframe at (reset puts it back to the default spacing)
+        const z = useChart.getState().zoom[tf];
+        if (z && z >= 0.1 && z <= 100) {
+          chartRef.current?.timeScale().applyOptions({ barSpacing: z });
+          chartRef.current?.timeScale().scrollToRealTime();
+        }
         chartRef.current?.priceScale('right').setAutoScale(true);
         setStatus('ok');
         setDataVersion((v) => v + 1);
@@ -495,12 +501,21 @@ export function ChartView() {
 
   useEffect(() => {
     const chart = chartRef.current!;
+    let saveT: ReturnType<typeof setTimeout> | undefined;
     const onRange = (range: { from: number; to: number } | null) => {
+      // remember the zoom once the pinch / scroll settles (replay has its own view)
+      clearTimeout(saveT);
+      saveT = setTimeout(() => {
+        if (!fullRef.current && candlesRef.current.length) useChart.getState().setZoom(useChart.getState().tf, chart.timeScale().options().barSpacing);
+      }, 600);
       if (!range || range.from > 30) return;
       void loadOlder();
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
-    return () => chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
+    return () => {
+      clearTimeout(saveT);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
+    };
   }, [loadOlder]);
 
   // the latest wave count of this symbol, when none of it is on screen (switched to a shorter timeframe, scrolled away)

@@ -58,6 +58,9 @@ interface ChartState {
   /** indicator pane height as a share of the main pane (id → ratio), kept after the user drags a pane border */
   paneRatio: Record<string, number>;
   setPaneRatio: (r: Record<string, number>) => void;
+  /** horizontal zoom (bar spacing in px) per timeframe, kept across reopen */
+  zoom: Record<string, number>;
+  setZoom: (tf: string, barSpacing: number) => void;
   /** other symbols drawn over this one as % lines */
   compare: string[];
   addCompare: (s: string) => void;
@@ -128,6 +131,8 @@ export const useChart = create<ChartState>()(
         }),
       removeTemplate: (id) => set((s) => ({ templates: s.templates.filter((t) => t.id !== id), prefsAt: Date.now() })),
       paneRatio: {},
+      zoom: {},
+      setZoom: (tf, barSpacing) => set((s) => (Math.abs((s.zoom[tf] ?? 0) - barSpacing) < 0.01 ? s : { zoom: { ...s.zoom, [tf]: barSpacing } })),
       // keep only indicators that still exist
       setPaneRatio: (r) =>
         set((s) => ({ paneRatio: Object.fromEntries(Object.entries({ ...s.paneRatio, ...r }).filter(([id]) => s.indicators.some((c) => c.id === id))) })),
